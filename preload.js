@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("crossmac", {
   pickDmg: () => ipcRenderer.invoke("pick-dmg"),
   inspectDmg: (filePath) => ipcRenderer.invoke("inspect-dmg", String(filePath)),
   installDmg: (filePath, options) => ipcRenderer.invoke("install-dmg", String(filePath), options || {}),
+  installExternalBottle: (filePath, options) => ipcRenderer.invoke("install-external-bottle", String(filePath), options || {}),
+  setBottleMode: (bottleId, mode) => ipcRenderer.invoke("set-bottle-mode", String(bottleId), String(mode)),
   launchBottle: (bottleId) => ipcRenderer.invoke("launch-bottle", String(bottleId)),
   uninstallBottle: (bottleId) => ipcRenderer.invoke("uninstall-bottle", String(bottleId)),
   restoreBottle: (trashId, shortcuts) => ipcRenderer.invoke("restore-bottle", String(trashId), shortcuts),

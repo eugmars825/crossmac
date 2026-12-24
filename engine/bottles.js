@@ -5,9 +5,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { inspectMacPackage } = require("./inspector");
-const { DEFAULT_OPTIONAL_RUNNER, normalizeOptionalRunner } = require("./optional-runner");
+const optionalRunner = require("./optional-runner");
+const { DEFAULT_OPTIONAL_RUNNER, normalizeOptionalRunner } = optionalRunner;
 const paths = require("./paths");
-const { matchRecipe } = require("./recipes");
+const { matchRecipe, writeBottleIcons } = require("./recipes");
 const winOs = require("./windows-os");
 
 function sanitizeId(raw) {
@@ -81,8 +82,12 @@ function hydrateBottle(bottleDir) {
   }
   const desktopLnk = winOs.desktopShortcutPath(meta.name);
   const startLnk = winOs.startMenuShortcutPath(meta.name);
+  const supportsNative = meta.supportsNative !== false && meta.launchMode !== "external-runner";
+  const preferredMode = !supportsNative || meta.preferredMode === "external" ? "external" : "native";
   return {
     ...meta,
+    supportsNative,
+    preferredMode,
     bottleDir,
     iconDataUrl,
     diskBytes: meta.diskBytes || dirSizeBytes(bottleDir),
@@ -198,6 +203,8 @@ async function installFromDmg(dmgPath, options = {}, onProgress = () => {}, nati
       skippedNative: result.skippedNative || [],
       options: result.options || {},
       diskBytes,
+      supportsNative: true,
+      preferredMode: "native",
       installedAt: Date.now(),
       installElapsedMs: Date.now() - started,
       lastLaunchedAt: null,
@@ -215,6 +222,7 @@ async function installFromDmg(dmgPath, options = {}, onProgress = () => {}, nati
           const prevMeta = JSON.parse(fs.readFileSync(existingManifestPath, "utf8"));
           bottle.lastLaunchedAt = prevMeta.lastLaunchedAt || null;
           bottle.launchCount = prevMeta.launchCount || 0;
+          if (prevMeta.preferredMode === "external") bottle.preferredMode = "external";
         } catch { /* ignore */ }
       }
       bottle.diskBytes = dirSizeBytes(stagingDir);
@@ -260,13 +268,47 @@ async function installFromDmg(dmgPath, options = {}, onProgress = () => {}, nati
   }
 }
 
-function launchBottle(bottleId, extraEnv = {}) {
+function launchBottle(bottleId, extraEnv = {}, onRunnerLog = () => {}) {
   const bottleDir = path.join(paths.bottlesDir(), bottleId);
   const manifestPath = path.join(bottleDir, "bottle.json");
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Bottle not found: ${bottleId}`);
   }
   const bottle = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const wantsExternal = bottle.preferredMode === "external" || bottle.launchMode === "external-runner";
+
+  if (wantsExternal) {
+    const runnerCfg = readSettings().optionalRunner;
+    if (!runnerCfg.enabled) {
+      throw new Error("Enable Optional macOS-only runner in Settings to launch this app in External Runner mode.");
+    }
+    const hasSource = Boolean(bottle.sourcePath && fs.existsSync(bottle.sourcePath));
+    if (!hasSource) {
+      const canTryWsmBundle = Boolean(bottle.bundleId) &&
+        (runnerCfg.provider === "auto" || runnerCfg.provider === "wsm") &&
+        Boolean(optionalRunner.findOptionalWsm());
+      if (!canTryWsmBundle) {
+        const fallbackMsg = bottle.supportsNative === false || bottle.launchMode === "external-runner"
+          ? "Re-add the package from its .dmg or .zip."
+          : "Re-add the package or switch back to Zero-VM Native mode.";
+        throw new Error(`Original package not found: ${bottle.sourcePath || "missing"}. ${fallbackMsg}`);
+      }
+    }
+    bottle.lastLaunchedAt = Date.now();
+    bottle.launchCount = (bottle.launchCount || 0) + 1;
+    fs.writeFileSync(manifestPath, JSON.stringify(bottle, null, 2) + "\n", "utf8");
+    return optionalRunner.launchOptionalRunner(
+      hasSource ? bottle.sourcePath : "",
+      runnerCfg,
+      onRunnerLog,
+      { bundleId: bottle.bundleId || "" }
+    ).then((res) => ({
+      ...res,
+      bottleId,
+      mode: "external",
+    }));
+  }
+
   const env = { ...process.env, ...extraEnv };
   let proc;
 
@@ -317,7 +359,123 @@ function launchBottle(bottleId, extraEnv = {}) {
   bottle.launchCount = (bottle.launchCount || 0) + 1;
   fs.writeFileSync(manifestPath, JSON.stringify(bottle, null, 2) + "\n", "utf8");
 
-  return { ok: true, pid: proc.pid, bottleId };
+  return { ok: true, pid: proc.pid, bottleId, mode: "native" };
+}
+
+async function installExternalBottle(dmgPath, options = {}, onProgress = () => {}, nativeImage = null) {
+  const started = Date.now();
+  onProgress(15, "Inspecting macOS package...");
+  const inspection = await inspectMacPackage(dmgPath);
+  const id = sanitizeId(inspection.bundleId || inspection.appName);
+  const bottlesRoot = paths.bottlesDir();
+  const bottleDir = path.join(bottlesRoot, id);
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const stagingDir = path.join(bottlesRoot, `.staging-${id}-${stamp}`);
+  const prevDir = path.join(bottlesRoot, `.prev-${id}-${stamp}`);
+  const hadExisting = fs.existsSync(bottleDir);
+  let movedOld = false;
+
+  fs.mkdirSync(stagingDir, { recursive: true });
+  fs.mkdirSync(path.join(stagingDir, "userData"), { recursive: true });
+
+  try {
+    onProgress(55, "Converting macOS icon to Windows .ico...");
+    const icons = await writeBottleIcons({ inspection, bottleDir: stagingDir, nativeImage });
+
+    const bottle = {
+      id,
+      name: inspection.appName,
+      bundleId: inspection.bundleId,
+      version: inspection.version,
+      engine: inspection.engine,
+      recipeId: "external-runner",
+      recipeName: "External Runner Bottle",
+      launchMode: "external-runner",
+      supportsNative: false,
+      preferredMode: "external",
+      mainEntry: "",
+      appDir: "app",
+      resourcesDir: "resources",
+      userDataDir: "userData",
+      iconPath: icons.iconIcoPath ? "icon.ico" : null,
+      iconPngPath: icons.iconPngPath ? "icon.png" : null,
+      sourcePath: inspection.sourcePath,
+      skippedNative: [],
+      options: {},
+      diskBytes: dirSizeBytes(stagingDir),
+      installedAt: Date.now(),
+      installElapsedMs: Date.now() - started,
+      lastLaunchedAt: null,
+      launchCount: 0,
+    };
+
+    if (hadExisting) {
+      const existingManifestPath = path.join(bottleDir, "bottle.json");
+      if (fs.existsSync(existingManifestPath)) {
+        try {
+          const prevMeta = JSON.parse(fs.readFileSync(existingManifestPath, "utf8"));
+          bottle.lastLaunchedAt = prevMeta.lastLaunchedAt || null;
+          bottle.launchCount = prevMeta.launchCount || 0;
+        } catch { /* ignore */ }
+      }
+    }
+
+    fs.writeFileSync(path.join(stagingDir, "bottle.json"), JSON.stringify(bottle, null, 2) + "\n", "utf8");
+
+    if (hadExisting) {
+      try {
+        fs.renameSync(bottleDir, prevDir);
+        movedOld = true;
+      } catch (err) {
+        if (err && (err.code === "EBUSY" || err.code === "EPERM" || err.code === "EACCES")) {
+          throw new Error(`Close ${inspection.appName} before updating this bottle.`);
+        }
+        throw err;
+      }
+    }
+
+    fs.renameSync(stagingDir, bottleDir);
+    if (movedOld) {
+      try { fs.rmSync(prevDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+
+    onProgress(90, "Creating Windows shortcuts...");
+    const createDesktop = options.desktopShortcut !== false;
+    const createStart = options.startMenuShortcut !== false;
+    if (createDesktop || createStart) {
+      await applyShortcutsForBottle({ ...bottle, bottleDir }, { desktop: createDesktop, startMenu: createStart });
+    }
+
+    onProgress(100, "Ready in External Runner mode");
+    return hydrateBottle(bottleDir);
+  } catch (err) {
+    if (movedOld && !fs.existsSync(bottleDir) && fs.existsSync(prevDir)) {
+      try { fs.renameSync(prevDir, bottleDir); } catch { /* ignore */ }
+    }
+    try {
+      if (fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true });
+    } catch { /* ignore */ }
+    throw err;
+  }
+}
+
+function setBottleMode(bottleId, mode) {
+  if (mode !== "native" && mode !== "external") {
+    throw new Error(`Invalid launch mode: ${mode}`);
+  }
+  const bottleDir = path.join(paths.bottlesDir(), bottleId);
+  const manifestPath = path.join(bottleDir, "bottle.json");
+  if (!fs.existsSync(manifestPath)) {
+    throw new Error(`Bottle not found: ${bottleId}`);
+  }
+  const bottle = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const supportsNative = bottle.supportsNative !== false && bottle.launchMode !== "external-runner";
+  if (mode === "native" && !supportsNative) {
+    throw new Error(`${bottle.name} is a compiled macOS-only binary and requires External Runner mode.`);
+  }
+  bottle.preferredMode = mode;
+  fs.writeFileSync(manifestPath, JSON.stringify(bottle, null, 2) + "\n", "utf8");
+  return hydrateBottle(bottleDir);
 }
 
 function uninstallBottle(bottleId) {
@@ -388,6 +546,8 @@ module.exports = {
   listBottles,
   hydrateBottle,
   installFromDmg,
+  installExternalBottle,
+  setBottleMode,
   launchBottle,
   uninstallBottle,
   restoreBottle,

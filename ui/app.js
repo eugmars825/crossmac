@@ -5,6 +5,8 @@ const api = window.crossmac;
 let allBottles = [];
 let currentView = "bottles";
 let currentInspection = null;
+let inspectorMode = "native";
+let inspectorRunnerDet = null;
 let currentDetailsBottle = null;
 let installing = false;
 let runningOptional = false;
@@ -252,13 +254,16 @@ function renderBottles() {
     const iconHtml = b.iconDataUrl
       ? `<img class="bottle-icon" src="${b.iconDataUrl}" alt="" width="48" height="48">`
       : `<div class="bottle-icon-fallback" aria-hidden="true">${initial}</div>`;
-    const engineBadge = b.recipeId === "freehand"
-      ? badgeHtml("success", "Native Recipe", ICONS.check)
-      : badgeHtml(
-        "success",
-        escapeHtml(b.engine === "java" ? "Java Native" : b.engine === "web" ? "Web Native" : "Native Electron"),
-        ICONS.container
-      );
+    const isExternal = b.preferredMode === "external" || b.launchMode === "external-runner";
+    const engineBadge = isExternal
+      ? badgeHtml("warning", "External Runner", ICONS.container)
+      : b.recipeId === "freehand"
+        ? badgeHtml("success", "Native Recipe", ICONS.check)
+        : badgeHtml(
+          "success",
+          escapeHtml(b.engine === "java" ? "Java Native" : b.engine === "web" ? "Web Native" : "Native Electron"),
+          ICONS.container
+        );
     const shortcutBadge = b.shortcuts?.desktop || b.shortcuts?.startMenu
       ? badgeHtml("neutral", "Shortcut ready")
       : "";
@@ -306,8 +311,12 @@ function renderBottles() {
           btn.disabled = true;
           btn.innerHTML = `<span>Launching...</span>`;
           try {
-            await api.launchBottle(id);
-            toast(`Launched ${bottle.name}`);
+            const res = await api.launchBottle(id);
+            if (res && res.ok === false) {
+              toast(cleanErr(res.error || "Launch failed."), { isError: true });
+            } else {
+              toast(res?.mode === "external" ? `Ran ${bottle.name} via ${res.runner || "External Runner"}` : `Launched ${bottle.name}`);
+            }
             setTimeout(() => refreshBottles({ silent: true }), 450);
           } catch (err) {
             toast(`Could not launch ${bottle.name}: ${cleanErr(err)}`, { isError: true });
@@ -373,6 +382,42 @@ async function removeBottleWithUndo(bottle) {
   }
 }
 
+function renderDetailsGridAndMode(bottle) {
+  const isExternal = bottle.preferredMode === "external" || bottle.launchMode === "external-runner";
+  const supportsNative = bottle.supportsNative !== false && bottle.launchMode !== "external-runner";
+  $("det-grid").innerHTML = [
+    ["Recipe", bottle.recipeName || bottle.recipeId],
+    ["Launch mode", isExternal ? "External Runner" : "Zero-VM Native"],
+    ["Disk size", fmtBytes(bottle.diskBytes)],
+    ["Install time", bottle.installElapsedMs ? `${(bottle.installElapsedMs / 1000).toFixed(1)} s` : "Not recorded"],
+    ["Launches", String(bottle.launchCount || 0)],
+    ["Last launched", fmtRel(bottle.lastLaunchedAt)],
+  ].map(([k, v]) => `<div class="det-item"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join("");
+
+  const runnerEnabled = getOptionalRunnerConfig().enabled;
+  $("det-mode-native").disabled = !supportsNative;
+  $("det-mode-native").classList.toggle("active", !isExternal);
+  $("det-mode-native").setAttribute("aria-pressed", String(!isExternal));
+  $("det-mode-external").disabled = !runnerEnabled && !isExternal;
+  $("det-mode-external").classList.toggle("active", isExternal);
+  $("det-mode-external").setAttribute("aria-pressed", String(isExternal));
+
+  const note = $("det-mode-note");
+  if (!supportsNative) {
+    note.hidden = false;
+    note.textContent = "Compiled macOS binary requires External Runner mode.";
+  } else if (isExternal && !runnerEnabled) {
+    note.hidden = false;
+    note.textContent = "Enable Optional macOS-only runner in Settings before launching in External Runner mode.";
+  } else if (!runnerEnabled) {
+    note.hidden = false;
+    note.textContent = "Optional VM / External Runner mode is off by default (requires heavy setup and multi-GB macOS image for WSM). Activate it in Settings only if this app needs it.";
+  } else {
+    note.hidden = true;
+    note.textContent = "";
+  }
+}
+
 function openDetails(bottle, triggerEl = null) {
   currentDetailsBottle = bottle;
   const img = $("det-icon");
@@ -389,14 +434,7 @@ function openDetails(bottle, triggerEl = null) {
   $("det-name").textContent = bottle.name;
   $("det-version").textContent = `v${bottle.version}`;
   $("det-meta").textContent = bottle.bundleId;
-  $("det-grid").innerHTML = [
-    ["Recipe", bottle.recipeName || bottle.recipeId],
-    ["Launch mode", bottle.launchMode],
-    ["Disk size", fmtBytes(bottle.diskBytes)],
-    ["Install time", bottle.installElapsedMs ? `${(bottle.installElapsedMs / 1000).toFixed(1)} s` : "Not recorded"],
-    ["Launches", String(bottle.launchCount || 0)],
-    ["Last launched", fmtRel(bottle.lastLaunchedAt)],
-  ].map(([k, v]) => `<div class="det-item"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join("");
+  renderDetailsGridAndMode(bottle);
 
   $("det-desktop").checked = Boolean(bottle.shortcuts?.desktop);
   $("det-startmenu").checked = Boolean(bottle.shortcuts?.startMenu);
@@ -445,10 +483,20 @@ async function detectRunnersUI() {
   statusEl.textContent = "Scanning for optional runners...";
   try {
     const det = await api.detectOptionalRunners();
+    let wsmStatus = "not installed";
+    if (det.wsm.available) {
+      wsmStatus = det.wsm.launcherPath ? "found (wsmlaunch)" : "found";
+      if (det.wsm.doctor) {
+        const checks = [];
+        if (det.wsm.doctor.whpx !== null) checks.push(`WHPX ${det.wsm.doctor.whpx ? "ok" : "missing"}`);
+        if (det.wsm.doctor.vulkan !== null) checks.push(`Vulkan ${det.wsm.doctor.vulkan ? "ok" : "missing"}`);
+        if (checks.length) wsmStatus += ` [${checks.join(", ")}]`;
+      }
+    }
     const parts = [
       `Custom: ${det.custom.available ? det.custom.detail : "not set"}`,
       `WSL2 / Darling: ${det.wslDarling.available ? "ready" : "not found"}`,
-      `WSM: ${det.wsm.available ? "found" : "not installed"}`,
+      `WSM: ${wsmStatus}`,
     ];
     const active = det.resolved ? `Active: ${det.resolved.label}. ` : "No matching runner ready. ";
     statusEl.textContent = active + parts.join(" · ");
@@ -461,12 +509,80 @@ async function detectRunnersUI() {
   }
 }
 
+function applyInspectorMode(mode, { moveFocus = false } = {}) {
+  if (!currentInspection) return;
+  const info = currentInspection;
+  const isMacOnly = info.compatibility === "macos-only";
+  const runnerCfg = getOptionalRunnerConfig();
+  inspectorMode = mode === "external" ? "external" : "native";
+
+  // Keep Zero-VM apps clean until the user explicitly activates Mode 2.
+  $("insp-mode-bar").hidden = !runnerCfg.enabled && !isMacOnly;
+  $("insp-mode-native").disabled = isMacOnly;
+  $("insp-mode-native").classList.toggle("active", inspectorMode === "native");
+  $("insp-mode-native").setAttribute("aria-pressed", String(inspectorMode === "native"));
+  $("insp-mode-external").classList.toggle("active", inspectorMode === "external");
+  $("insp-mode-external").setAttribute("aria-pressed", String(inspectorMode === "external"));
+
+  $("insp-config-runner").hidden = true;
+  $("insp-config-runner").textContent = isMacOnly && !runnerCfg.enabled
+    ? "Activate optional VM mode"
+    : "Configure optional runner";
+  $("insp-run-optional").hidden = true;
+  $("insp-install").hidden = true;
+  $("insp-choose-other").hidden = true;
+  $("insp-cancel").textContent = "Cancel";
+
+  if (inspectorMode === "native") {
+    if (isMacOnly) {
+      $("insp-options").hidden = true;
+      $("insp-config-runner").hidden = false;
+      $("insp-choose-other").hidden = false;
+      $("insp-cancel").textContent = "Close";
+      if (moveFocus) $("insp-choose-other").focus();
+    } else {
+      $("insp-options").hidden = false;
+      $("insp-install").hidden = false;
+      $("insp-install").disabled = false;
+      $("insp-install-label").textContent = info.estimatedInstallSec
+        ? `Install & Launch (~${info.estimatedInstallSec}s)`
+        : "Install & Launch";
+      if (moveFocus) $("insp-install").focus();
+    }
+    return;
+  }
+
+  // External Runner mode
+  if (runnerCfg.enabled && inspectorRunnerDet && inspectorRunnerDet.resolved) {
+    $("insp-options").hidden = false;
+    $("insp-run-optional").hidden = false;
+    $("insp-run-optional").disabled = false;
+    $("insp-run-optional").textContent = `Add & Run (${inspectorRunnerDet.resolved.label})`;
+    if (isMacOnly) {
+      $("insp-choose-other").hidden = false;
+      $("insp-cancel").textContent = "Close";
+    }
+    if (moveFocus) $("insp-run-optional").focus();
+  } else {
+    $("insp-options").hidden = true;
+    $("insp-run-optional").hidden = false;
+    $("insp-run-optional").disabled = true;
+    $("insp-run-optional").textContent = runnerCfg.enabled ? "No optional runner ready" : "Optional runner is off";
+    $("insp-config-runner").hidden = false;
+    $("insp-choose-other").hidden = false;
+    $("insp-cancel").textContent = "Close";
+    if (moveFocus) $("insp-config-runner").focus();
+  }
+}
+
 async function openInspectorForPath(filePath, triggerEl = null) {
   if (!filePath || installing || runningOptional) return;
   if ($("details-overlay").classList.contains("open")) {
     closeDetails();
   }
   currentInspection = null;
+  inspectorRunnerDet = null;
+  $("insp-mode-bar").hidden = true;
   $("insp-name").textContent = "Inspecting package...";
   $("insp-version").textContent = "";
   $("insp-meta").textContent = filePath;
@@ -528,40 +644,15 @@ async function openInspectorForPath(filePath, triggerEl = null) {
     $("insp-summary").textContent = info.summary;
     $("insp-details").innerHTML = (info.details || []).map((d) => `<li>${escapeHtml(d)}</li>`).join("");
 
-    if (info.compatibility === "macos-only") {
-      $("insp-options").hidden = true;
-      $("insp-install").hidden = true;
-      $("insp-choose-other").hidden = false;
-      $("insp-cancel").textContent = "Close";
-      const runnerCfg = getOptionalRunnerConfig();
-      if (runnerCfg.enabled) {
-        const det = await api.detectOptionalRunners().catch(() => null);
-        if (det && det.resolved) {
-          $("insp-run-optional").hidden = false;
-          $("insp-run-optional").disabled = false;
-          $("insp-run-optional").textContent = `Run with ${det.resolved.label}`;
-          $("insp-run-optional").focus();
-        } else {
-          $("insp-run-optional").hidden = false;
-          $("insp-run-optional").disabled = true;
-          $("insp-run-optional").textContent = "No optional runner ready";
-          $("insp-config-runner").hidden = false;
-          $("insp-config-runner").focus();
-        }
-      } else {
-        $("insp-config-runner").hidden = false;
-        $("insp-choose-other").focus();
-      }
-    } else {
-      $("insp-options").hidden = false;
-      $("insp-install").hidden = false;
-      $("insp-install").disabled = false;
-      $("insp-install-label").textContent = info.estimatedInstallSec
-        ? `Install & Launch (~${info.estimatedInstallSec}s)`
-        : "Install & Launch";
-      $("insp-install").focus();
+    if (getOptionalRunnerConfig().enabled) {
+      inspectorRunnerDet = await api.detectOptionalRunners().catch(() => null);
     }
+    const defaultMode = info.compatibility === "macos-only" && getOptionalRunnerConfig().enabled
+      ? "external"
+      : "native";
+    applyInspectorMode(defaultMode, { moveFocus: true });
   } catch (err) {
+    $("insp-mode-bar").hidden = true;
     $("insp-name").textContent = "Could not inspect package";
     $("insp-summary").textContent = "";
     $("insp-icon-fallback").textContent = "!";
@@ -750,13 +841,39 @@ $("det-launch").addEventListener("click", async () => {
   if (!currentDetailsBottle) return;
   const b = currentDetailsBottle;
   try {
-    await api.launchBottle(b.id);
-    toast(`Launched ${b.name}`);
-    closeDetails();
+    const res = await api.launchBottle(b.id);
+    if (res && res.ok === false) {
+      toast(cleanErr(res.error || "Launch failed."), { isError: true });
+    } else {
+      toast(res?.mode === "external" ? `Ran ${b.name} via ${res.runner || "External Runner"}` : `Launched ${b.name}`);
+      closeDetails();
+    }
     setTimeout(() => refreshBottles({ silent: true }), 450);
   } catch (err) {
     toast(`Could not launch ${b.name}: ${cleanErr(err)}`, { isError: true });
   }
+});
+
+const switchDetailsMode = async (mode) => {
+  if (!currentDetailsBottle) return;
+  try {
+    currentDetailsBottle = await api.setBottleMode(currentDetailsBottle.id, mode);
+    renderDetailsGridAndMode(currentDetailsBottle);
+    await refreshBottles({ silent: true });
+    toast(`Switched ${currentDetailsBottle.name} to ${mode === "external" ? "External Runner" : "Zero-VM Native"}`);
+  } catch (err) {
+    toast(cleanErr(err), { isError: true });
+  }
+};
+$("det-mode-native").addEventListener("click", () => switchDetailsMode("native"));
+$("det-mode-external").addEventListener("click", () => switchDetailsMode("external"));
+
+$("insp-mode-native").addEventListener("click", () => applyInspectorMode("native"));
+$("insp-mode-external").addEventListener("click", async () => {
+  if (getOptionalRunnerConfig().enabled && !inspectorRunnerDet) {
+    inspectorRunnerDet = await api.detectOptionalRunners().catch(() => null);
+  }
+  applyInspectorMode("external");
 });
 $("det-remove").addEventListener("click", async () => {
   if (!currentDetailsBottle) return;
@@ -918,6 +1035,13 @@ $("insp-run-optional").addEventListener("click", async () => {
   $("insp-runner-log").hidden = false;
   $("insp-runner-log").textContent = "Starting optional runner...\n";
   try {
+    if (currentInspection.compatibility === "macos-only") {
+      await api.installExternalBottle(currentInspection.sourcePath, {
+        desktopShortcut: $("insp-desktop").checked,
+        startMenuShortcut: $("insp-startmenu").checked,
+      });
+      await refreshBottles({ silent: true });
+    }
     const res = await api.runOptionalRunner(currentInspection.sourcePath);
     if (!res.ok) {
       $("insp-error").hidden = false;

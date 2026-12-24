@@ -12,7 +12,8 @@ const { promisify } = require("node:util");
 const execFileAsync = promisify(execFile);
 
 const UPSTREAM_LINKS = Object.freeze({
-  wsm: "https://github.com/mxhm11cr/WSM",
+  wsm: "https://github.com/mxhm11cr/WSM/releases",
+  wsmRepo: "https://github.com/mxhm11cr/WSM",
   darling: "https://github.com/darlinghq/darling",
 });
 
@@ -92,17 +93,123 @@ function buildCustomInvocation(template, targetPath) {
 }
 
 function findOptionalWsm() {
-  const candidates = [];
-  if (process.env.WSM_BIN) candidates.push(process.env.WSM_BIN);
+  const dirs = [];
+  const wsmCandidates = [];
+  const launcherCandidates = [];
+
+  if (process.env.WSM_BIN) {
+    const raw = process.env.WSM_BIN;
+    const base = path.basename(raw).toLowerCase();
+    if (base === "wsmlaunch.exe") launcherCandidates.push(raw);
+    else wsmCandidates.push(raw);
+    dirs.push(path.dirname(raw));
+  }
+  if (process.env.WSM_LAUNCH_BIN) {
+    launcherCandidates.push(process.env.WSM_LAUNCH_BIN);
+    dirs.push(path.dirname(process.env.WSM_LAUNCH_BIN));
+  }
+
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  candidates.push(path.join(localAppData, "Programs", "WSM", "bin", "wsm.exe"));
+  dirs.push(path.join(localAppData, "Programs", "WSM", "bin"));
   for (const dir of (process.env.PATH || "").split(path.delimiter)) {
-    if (dir) candidates.push(path.join(dir, "wsm.exe"));
+    if (dir) dirs.push(dir);
   }
-  for (const cand of candidates) {
-    if (cand && fs.existsSync(cand)) return cand;
+
+  for (const dir of dirs) {
+    if (!dir) continue;
+    wsmCandidates.push(path.join(dir, "wsm.exe"));
+    launcherCandidates.push(path.join(dir, "wsmlaunch.exe"));
   }
-  return null;
+
+  const wsmPath = wsmCandidates.find((c) => c && fs.existsSync(c)) || null;
+  const launcherPath = launcherCandidates.find((c) => c && fs.existsSync(c)) || null;
+  if (!wsmPath && !launcherPath) return null;
+  return { wsmPath, launcherPath };
+}
+
+async function isBundleRegisteredInWsm(wsmPath, bundleId) {
+  const targetId = String(bundleId || "").trim().toLowerCase();
+  if (!wsmPath || !targetId) return false;
+  try {
+    const { stdout } = await execFileAsync(wsmPath, ["apps"], {
+      windowsHide: true,
+      timeout: 3000,
+    });
+    const parsed = JSON.parse(String(stdout || "[]"));
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.apps)
+        ? parsed.apps
+        : [];
+    return list.some((entry) => {
+      if (!entry || typeof entry !== "object") return false;
+      const cand = entry.bundleId || entry.bundle_id || entry.id || "";
+      return String(cand).trim().toLowerCase() === targetId;
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function probeWsmDoctor(wsmPath) {
+  if (!wsmPath) return null;
+  let output = "";
+  let ok = false;
+  try {
+    const res = await execFileAsync(wsmPath, ["doctor"], {
+      windowsHide: true,
+      timeout: 3500,
+    });
+    output = `${res.stdout || ""}\n${res.stderr || ""}`.trim();
+    ok = true;
+  } catch (err) {
+    output = `${err?.stdout || ""}\n${err?.stderr || ""}`.trim();
+    if (!output) return null;
+    ok = false;
+  }
+
+  const parseCheck = (keyword) => {
+    const line = output
+      .split(/\r?\n/)
+      .find((l) => l.toLowerCase().includes(keyword));
+    if (!line) return null;
+    const low = line.toLowerCase();
+    if (/(missing|fail|error|unavailable|disabled|not\s+(?:found|available|supported|enabled))/.test(low)) {
+      return false;
+    }
+    if (/(ok|pass|ready|available|supported|enabled|detected)/.test(low)) {
+      return true;
+    }
+    return null;
+  };
+
+  return {
+    ok,
+    whpx: parseCheck("whpx"),
+    vulkan: parseCheck("vulkan"),
+    raw: output,
+  };
+}
+
+function buildWsmInvocation(wsmInfo, targetPath, { bundleId = "", registeredInWsm = false } = {}) {
+  const info = typeof wsmInfo === "string"
+    ? { wsmPath: wsmInfo, launcherPath: null }
+    : (wsmInfo || {});
+  const wsmPath = info.wsmPath || null;
+  const launcherPath = info.launcherPath || null;
+  const cleanBundle = String(bundleId || "").trim();
+  const cleanTarget = String(targetPath || "").trim();
+
+  if (registeredInWsm && cleanBundle && launcherPath) {
+    return { exe: launcherPath, args: [cleanBundle], action: "launch-bundle" };
+  }
+  if (launcherPath && cleanTarget) {
+    return { exe: launcherPath, args: ["--install", cleanTarget], action: "install" };
+  }
+  if (wsmPath && cleanTarget) {
+    return { exe: wsmPath, args: ["open", cleanTarget], action: "open" };
+  }
+  throw new Error("No usable WSM executable or target path available.");
 }
 
 function findWslExecutable() {
@@ -145,11 +252,15 @@ async function detectOptionalRunners(rawConfig) {
     label: "Custom runner",
     detail: customTokens.length > 0 ? customTokens[0] : "No custom command configured",
   };
-  const wsmPath = findOptionalWsm();
+  const wsmInfo = findOptionalWsm();
+  const doctor = wsmInfo && wsmInfo.wsmPath ? await probeWsmDoctor(wsmInfo.wsmPath) : null;
   const wsm = {
-    available: Boolean(wsmPath),
-    label: "WSM",
-    path: wsmPath,
+    available: Boolean(wsmInfo),
+    label: "WSM (macOS VM)",
+    path: wsmInfo ? (wsmInfo.launcherPath || wsmInfo.wsmPath) : null,
+    wsmPath: wsmInfo ? wsmInfo.wsmPath : null,
+    launcherPath: wsmInfo ? wsmInfo.launcherPath : null,
+    doctor,
   };
   const wslDarling = await detectWslDarling();
   const wslInfo = {
@@ -182,15 +293,15 @@ async function detectOptionalRunners(rawConfig) {
   };
 }
 
-async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}) {
+async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, extraOpts = {}) {
   const cfg = normalizeOptionalRunner(rawConfig);
   if (!cfg.enabled) {
     throw new Error("Optional macOS-only runner is disabled. Enable it in Settings first.");
   }
-  const absTarget = path.resolve(String(targetPath || ""));
-  if (!absTarget || !fs.existsSync(absTarget)) {
-    throw new Error(`Target file not found: ${absTarget}`);
-  }
+  const hasRawTarget = Boolean(String(targetPath || "").trim());
+  const absTarget = hasRawTarget ? path.resolve(String(targetPath)) : "";
+  const targetExists = Boolean(absTarget && fs.existsSync(absTarget));
+  const bundleId = String(extraOpts?.bundleId || "").trim();
 
   const detected = await detectOptionalRunners(cfg);
   if (!detected.resolved) {
@@ -203,13 +314,37 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}) {
   const runnerLabel = detected.resolved.label;
 
   if (runnerId === "custom") {
+    if (!targetExists) {
+      throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
+    }
     const inv = buildCustomInvocation(cfg.customCommand, absTarget);
     exe = inv.exe;
     args = inv.args;
   } else if (runnerId === "wsm") {
-    exe = detected.wsm.path;
-    args = ["open", absTarget];
+    const registeredInWsm = bundleId && detected.wsm.wsmPath
+      ? await isBundleRegisteredInWsm(detected.wsm.wsmPath, bundleId)
+      : false;
+    if (!targetExists && !registeredInWsm) {
+      throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
+    }
+    const inv = buildWsmInvocation(
+      detected.wsm,
+      targetExists ? absTarget : "",
+      { bundleId, registeredInWsm }
+    );
+    exe = inv.exe;
+    args = inv.args;
+    if (inv.action === "launch-bundle") {
+      onLog(`[WSM] Launching registered app ${bundleId} via ${path.basename(exe)}\n`);
+    } else if (inv.action === "install") {
+      onLog(`[WSM] Installing ${path.basename(absTarget)} via ${path.basename(exe)} --install\n`);
+    } else {
+      onLog(`[WSM] Opening ${path.basename(absTarget)} via ${path.basename(exe)} open\n`);
+    }
   } else if (runnerId === "wsl-darling") {
+    if (!targetExists) {
+      throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
+    }
     exe = detected.wslDarling.wslPath;
     const { stdout } = await execFileAsync(exe, ["--", "wslpath", "-a", absTarget], {
       windowsHide: true,
@@ -252,6 +387,9 @@ module.exports = {
   tokenizeCommand,
   buildCustomInvocation,
   findOptionalWsm,
+  isBundleRegisteredInWsm,
+  probeWsmDoctor,
+  buildWsmInvocation,
   detectWslDarling,
   detectOptionalRunners,
   launchOptionalRunner,

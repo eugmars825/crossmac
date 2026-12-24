@@ -15,31 +15,40 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing the opt-in Optional macOS-only runner panel with backend selector, custom command, and upstream links to WSM and Darling" width="840"><br>
-  <em>Optional macOS-only runner (off by default): connect a custom command, WSL2 / Darling, or a user-installed WSM binary with direct links to upstream GitHub projects.</em>
+  <img src="docs/screenshots/two-mode-switch.png" alt="CrossMac Bottle Details showing per-app Zero-VM Native and External Runner mode switching for Freehand" width="840"><br>
+  <em>Two-mode per-app switching: switch compatible bottles between <strong>Zero-VM Native</strong> and <strong>External Runner</strong> while keeping <code>userData</code> intact.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing the opt-in Optional macOS-only runner panel with backend selector, custom command, and upstream links to WSM Official Releases and Darling" width="840"><br>
+  <em>Optional macOS-only runner (off by default): activate only when an app requires compiled Apple frameworks, with honest heavy-setup and multi-GB macOS image disclosure.</em>
 </p>
 
 ## Downloads
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `44d128981ac80a6291c3827ec09b3b2c48243274c80a5f8f9fb8d718043eaba9` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `5de3c9fc976ebac7ff8937400e2decf1fac86bf8ce355c8831c18e12294b74b4` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `d0ee1834278cbfe23155a976e3550dc7afd784647c21c7096012da132aab8688` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `9c2d5d10e8c8bc3aabee63d35c04372a20446db686b5381f2437f63ab45c23f2` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
 
 ## What's New in v1.1.0
 
-- **Opt-in Optional macOS-Only Runner (off by default)**: Keeps CrossMac 100% zero-VM out of the box. When enabled in **Settings**, compiled Swift, Objective-C, AppKit, and Metal Mach-O binaries can be handed off to an external runner you install yourself:
+- **Two-Mode Per-App Switching (`Zero-VM Native` | `External Runner`)**:
+  - Mode 2 stays **dormant and off by default** so CrossMac remains 100% zero-VM out of the box. Zero-VM apps keep the Inspector mode bar hidden until you opt in.
+  - Switch compatible bottles between **Zero-VM Native** and **External Runner** inside Bottle Details while preserving `userData`.
+  - Compiled `macOS-Only Binary` packages stay clearly marked with **Activate optional VM mode** when Mode 2 is off, and require External Runner mode if added as a bottle.
+- **Opt-in Optional macOS-Only Runner (off by default)**:
+  - Honest disclosure that WSM requires heavy setup and a multi-GB macOS image you install yourself. CrossMac never bundles, downloads, or requires a VM.
   - **Custom command** template with safe argument tokenization (no shell injection) and `{path}` placeholder substitution.
   - **WSL2 / Darling** detection (`wsl.exe -- which darling`) with automatic Windows-to-Linux path translation.
-  - **WSM** detection (if you install it yourself) without bundling or requiring it.
+  - **Real `mxhm11cr/WSM` CLI and launcher integration**: detects both `wsm.exe` and `wsmlaunch.exe`, checks registered apps via `wsm.exe apps`, probes WHPX and Vulkan readiness via `wsm.exe doctor`, launches registered bundles directly with `wsmlaunch.exe <bundleId>` (even if the original `.dmg`/`.zip` moved), installs new packages with `wsmlaunch.exe --install <file>`, and falls back to `wsm.exe open <path>`.
 - **Direct upstream project links** inside Settings (only when opted in) using an allowlisted external-URL opener:
-  - **WSM (Windows Subsystem for macOS)**: [mxhm11cr/WSM](https://github.com/mxhm11cr/WSM)
-  - **Darling (macOS translation layer for Linux)**: [darlinghq/darling](https://github.com/darlinghq/darling)
-- **Live runner log streaming**: Stream stdout/stderr directly inside the Inspector sheet when launching through an optional runner.
-- **Inspector shortcut**: `macOS-Only Binary` packages now include a **Configure optional runner** button that jumps straight to the toggle in Settings.
+  - **WSM Official Releases (mxhm11cr/WSM)**: [github.com/mxhm11cr/WSM/releases](https://github.com/mxhm11cr/WSM/releases)
+  - **Darling (macOS translation layer for Linux)**: [github.com/darlinghq/darling](https://github.com/darlinghq/darling)
+- **Live runner log streaming**: Stream stdout/stderr and WSM action traces directly inside the Inspector sheet when launching through an optional runner.
 
 ## License and Third-Party Notices
 

@@ -54,11 +54,16 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 ### Detected immediately as macOS-only
 - **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
 - There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
-- **Optional external runner (v1.1.0, off by default)**: If you explicitly opt in under **Settings**, you can hand off `macOS-Only Binary` packages to an external runner you install yourself: a custom command template, [Darling](https://github.com/darlinghq/darling) in WSL2, or [WSM](https://github.com/mxhm11cr/WSM). CrossMac never bundles, downloads, or requires them.
+- **Optional external runner & two-mode per-app switching (v1.1.0, off by default)**: Mode 2 stays dormant unless you explicitly activate it in **Settings** because an app requires compiled Apple frameworks (Swift, AppKit, or Metal). Once enabled, compatible apps can switch per bottle between **Zero-VM Native** and **External Runner** while preserving `userData`. Supported external runners you install yourself: a custom command template, [Darling](https://github.com/darlinghq/darling) in WSL2, or [WSM](https://github.com/mxhm11cr/WSM/releases) (`wsmlaunch.exe --install <file>`, `wsmlaunch.exe <bundleId>`, `wsm.exe apps`, `wsm.exe doctor`, `wsm.exe open <path>` fallback). Note that WSM requires heavy setup and a multi-GB macOS image you install yourself. CrossMac never bundles, downloads, or requires them.
 
 <p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing opt-in Optional macOS-only runner with links to WSM and Darling on GitHub" width="880"><br>
-  <em>Optional macOS-only runner (v1.1.0, off by default): opt in to connect a custom command, WSL2 / Darling, or WSM with live detection and direct upstream GitHub links.</em>
+  <img src="docs/screenshots/two-mode-switch.png" alt="CrossMac Bottle Details showing the per-app Zero-VM Native and External Runner mode switcher for Freehand" width="880"><br>
+  <em>Two-mode per-app switching (v1.1.0): switch compatible bottles between <strong>Zero-VM Native</strong> and <strong>External Runner</strong> without losing app data, while keeping Mode 2 off by default.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing opt-in Optional macOS-only runner with WSM Official Releases and Darling links on GitHub" width="880"><br>
+  <em>Optional macOS-only runner (v1.1.0, off by default): activate only when an app needs it, with live detection, honest heavy-setup disclosure, and direct links to WSM Official Releases and Darling.</em>
 </p>
 
 ## Install (End Users)

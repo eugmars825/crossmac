@@ -247,7 +247,7 @@
                   <h2>Optional macOS-only runner</h2>
                   <span class="badge badge-neutral" id="opt-runner-badge">Off by default</span>
                 </div>
-                <p>Off by default to keep CrossMac zero-VM. Opt in to hand off compiled Swift, AppKit, and Metal binaries to an external runner you install yourself (Custom command, WSL2 / Darling, or WSM).</p>
+                <p>Off by default so CrossMac stays zero-VM. Activate only if an app requires compiled Apple frameworks (Swift, AppKit, or Metal). WSM requires heavy setup and a multi-GB macOS image you install yourself.</p>
               </div>
               <label class="toggle" for="opt-runner-enabled">
                 <input type="checkbox" id="opt-runner-enabled">
@@ -274,7 +274,7 @@
 
               <div class="runner-links">
                 <span class="runner-links-label">External upstream projects:</span>
-                <a href="https://github.com/mxhm11cr/WSM" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM">WSM on GitHub (mxhm11cr/WSM)</a>
+                <a href="https://github.com/mxhm11cr/WSM/releases" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM/releases">WSM Official Releases (mxhm11cr/WSM)</a>
                 <a href="https://github.com/darlinghq/darling" class="ext-link" data-external-url="https://github.com/darlinghq/darling">Darling on GitHub (darlinghq/darling)</a>
               </div>
 
@@ -316,6 +316,14 @@
           </div>
           <div class="insp-meta" id="insp-meta"></div>
           <div class="insp-badges" id="insp-badges"></div>
+        </div>
+      </div>
+
+      <div class="mode-switch-row" id="insp-mode-bar" hidden>
+        <span class="mode-switch-label">Mode</span>
+        <div class="segmented" role="group" aria-label="App execution mode">
+          <button type="button" class="seg-btn active" id="insp-mode-native" aria-pressed="true">Zero-VM Native</button>
+          <button type="button" class="seg-btn" id="insp-mode-external" aria-pressed="false">External Runner</button>
         </div>
       </div>
 
@@ -363,6 +371,16 @@
         </div>
       </div>
       <div class="det-grid" id="det-grid"></div>
+      <div class="mode-switch-block" id="det-mode-block">
+        <div class="mode-switch-row">
+          <span class="mode-switch-label">Launch mode</span>
+          <div class="segmented" role="group" aria-label="Bottle launch mode">
+            <button type="button" class="seg-btn active" id="det-mode-native" aria-pressed="true">Zero-VM Native</button>
+            <button type="button" class="seg-btn" id="det-mode-external" aria-pressed="false">External Runner</button>
+          </div>
+        </div>
+        <p class="mode-switch-note" id="det-mode-note" hidden></p>
+      </div>
       <div class="insp-options">
         <label class="toggle"><input type="checkbox" id="det-desktop"><span>Desktop shortcut</span></label>
         <label class="toggle"><input type="checkbox" id="det-startmenu"><span>Start Menu shortcut</span></label>

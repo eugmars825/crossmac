@@ -185,8 +185,25 @@ ipcMain.handle("install-dmg", async (_event, dmgPath, options) => {
   );
 });
 
-ipcMain.handle("launch-bottle", (_event, bottleId) => {
-  return bottles.launchBottle(String(bottleId));
+ipcMain.handle("install-external-bottle", async (_event, dmgPath, options) => {
+  return bottles.installExternalBottle(
+    String(dmgPath),
+    options || {},
+    (percent, message) => sendToWindow("install-progress", { percent, message }),
+    nativeImage
+  );
+});
+
+ipcMain.handle("set-bottle-mode", (_event, bottleId, mode) => {
+  return bottles.setBottleMode(String(bottleId), String(mode));
+});
+
+ipcMain.handle("launch-bottle", async (_event, bottleId) => {
+  return await bottles.launchBottle(
+    String(bottleId),
+    {},
+    (chunk) => sendToWindow("runner-log", chunk)
+  );
 });
 
 ipcMain.handle("uninstall-bottle", (_event, bottleId) => {

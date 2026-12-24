@@ -425,4 +425,4 @@ function matchRecipe(inspection) {
   return RECIPES.find((r) => r.match(inspection)) || null;
 }
 
-module.exports = { RECIPES, matchRecipe };
+module.exports = { RECIPES, matchRecipe, writeBottleIcons };

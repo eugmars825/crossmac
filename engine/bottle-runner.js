@@ -30,6 +30,42 @@ function runBottle(bottleDirArg) {
     throw new Error(`Bottle manifest not found: ${manifestPath}`);
   }
   const bottle = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  if (bottle.preferredMode === "external" || bottle.launchMode === "external-runner") {
+    const { app, dialog } = require("electron");
+    const { readSettings } = require("./bottles");
+    const { findOptionalWsm, launchOptionalRunner } = require("./optional-runner");
+    app.whenReady().then(async () => {
+      try {
+        const cfg = readSettings().optionalRunner;
+        if (!cfg || !cfg.enabled) {
+          throw new Error("Enable Optional macOS-only runner in CrossMac Settings to launch this app in External Runner mode.");
+        }
+        const hasSource = Boolean(bottle.sourcePath && fs.existsSync(bottle.sourcePath));
+        if (!hasSource) {
+          const canTryWsmBundle = Boolean(bottle.bundleId) &&
+            (cfg.provider === "auto" || cfg.provider === "wsm") &&
+            Boolean(findOptionalWsm());
+          if (!canTryWsmBundle) {
+            throw new Error(`Original package not found: ${bottle.sourcePath || "missing"}.`);
+          }
+        }
+        const res = await launchOptionalRunner(
+          hasSource ? bottle.sourcePath : "",
+          cfg,
+          () => {},
+          { bundleId: bottle.bundleId || "" }
+        );
+        if (!res.ok) {
+          dialog.showErrorBox("CrossMac External Runner", res.error || `Runner exited with code ${res.code}.`);
+        }
+      } catch (err) {
+        dialog.showErrorBox("CrossMac External Runner", err.message || String(err));
+      } finally {
+        app.quit();
+      }
+    });
+    return;
+  }
   const appDir = path.resolve(bottleDir, bottle.appDir || "app");
   const resourcesDir = path.resolve(bottleDir, bottle.resourcesDir || "resources");
   const userDataDir = path.resolve(bottleDir, bottle.userDataDir || "userData");
