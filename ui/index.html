@@ -239,6 +239,51 @@
             </div>
             <span class="badge badge-neutral" id="electron-badge">Checking...</span>
           </div>
+
+          <div class="setting-card setting-card-stack" id="opt-runner-card">
+            <div class="setting-head-row">
+              <div class="setting-info">
+                <div class="setting-title-row">
+                  <h2>Optional macOS-only runner</h2>
+                  <span class="badge badge-neutral" id="opt-runner-badge">Off by default</span>
+                </div>
+                <p>Off by default to keep CrossMac zero-VM. Opt in to hand off compiled Swift, AppKit, and Metal binaries to an external runner you install yourself (Custom command, WSL2 / Darling, or WSM).</p>
+              </div>
+              <label class="toggle" for="opt-runner-enabled">
+                <input type="checkbox" id="opt-runner-enabled">
+                <span>Enable</span>
+              </label>
+            </div>
+
+            <div class="opt-runner-config" id="opt-runner-config" hidden>
+              <div class="field-row">
+                <label class="field-label" for="opt-runner-provider">Runner backend</label>
+                <select id="opt-runner-provider" class="field-select">
+                  <option value="auto">Auto (first available)</option>
+                  <option value="custom">Custom command</option>
+                  <option value="wsl-darling">WSL2 / Darling</option>
+                  <option value="wsm">WSM (if installed)</option>
+                </select>
+              </div>
+
+              <div class="field-row" id="opt-runner-custom-wrap">
+                <label class="field-label" for="opt-runner-cmd">Custom command template</label>
+                <input id="opt-runner-cmd" class="field-input" type="text" placeholder='C:\Path\to\runner.exe open "{path}"' autocomplete="off" spellcheck="false">
+                <p class="field-hint">Use <code>{path}</code> where CrossMac should pass the dropped <code>.dmg</code> or <code>.zip</code> path.</p>
+              </div>
+
+              <div class="runner-links">
+                <span class="runner-links-label">External upstream projects:</span>
+                <a href="https://github.com/mxhm11cr/WSM" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM">WSM on GitHub (mxhm11cr/WSM)</a>
+                <a href="https://github.com/darlinghq/darling" class="ext-link" data-external-url="https://github.com/darlinghq/darling">Darling on GitHub (darlinghq/darling)</a>
+              </div>
+
+              <div class="runner-detect-row">
+                <div class="runner-status" id="opt-runner-status" role="status" aria-live="polite">Click Detect runners to scan this PC.</div>
+                <button class="btn btn-secondary" id="btn-detect-runners" type="button">Detect runners</button>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -282,11 +327,14 @@
         <label class="toggle"><input type="checkbox" id="insp-startmenu" checked><span>Start Menu shortcut</span></label>
       </div>
 
+      <pre class="runner-log" id="insp-runner-log" hidden></pre>
       <div class="insp-error" id="insp-error" role="alert" hidden></div>
 
       <div class="insp-actions">
         <button class="btn btn-secondary" id="insp-cancel" type="button">Cancel</button>
+        <button class="btn btn-secondary" id="insp-config-runner" type="button" hidden>Configure optional runner</button>
         <button class="btn btn-secondary" id="insp-choose-other" type="button" hidden>Choose another file</button>
+        <button class="btn btn-primary" id="insp-run-optional" type="button" hidden>Run with optional runner</button>
         <button class="btn btn-primary btn-progress" id="insp-install" type="button">
           <span class="btn-fill" id="insp-fill" aria-hidden="true"></span>
           <span class="btn-label" id="insp-install-label">Install &amp; Launch</span>

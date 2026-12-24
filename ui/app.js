@@ -7,11 +7,13 @@ let currentView = "bottles";
 let currentInspection = null;
 let currentDetailsBottle = null;
 let installing = false;
+let runningOptional = false;
 let settings = {
   theme: "dark",
   createDesktopShortcut: true,
   createStartMenuShortcut: true,
   sidebarCollapsed: false,
+  optionalRunner: { enabled: false, provider: "auto", customCommand: "" },
 };
 
 let activeModal = null;
@@ -406,8 +408,61 @@ function closeDetails() {
   currentDetailsBottle = null;
 }
 
+function getOptionalRunnerConfig() {
+  const raw = settings.optionalRunner && typeof settings.optionalRunner === "object"
+    ? settings.optionalRunner
+    : {};
+  return {
+    enabled: Boolean(raw.enabled),
+    provider: raw.provider || "auto",
+    customCommand: typeof raw.customCommand === "string" ? raw.customCommand : "",
+  };
+}
+
+function renderOptionalRunnerSettings() {
+  const cfg = getOptionalRunnerConfig();
+  $("opt-runner-enabled").checked = cfg.enabled;
+  $("opt-runner-config").hidden = !cfg.enabled;
+  $("opt-runner-provider").value = cfg.provider;
+  if (document.activeElement !== $("opt-runner-cmd")) {
+    $("opt-runner-cmd").value = cfg.customCommand;
+  }
+  $("opt-runner-custom-wrap").hidden = cfg.provider !== "custom" && cfg.provider !== "auto";
+  const badge = $("opt-runner-badge");
+  if (cfg.enabled) {
+    badge.className = "badge badge-success";
+    badge.innerHTML = `${ICONS.check}Enabled`;
+  } else {
+    badge.className = "badge badge-neutral";
+    badge.textContent = "Off by default";
+  }
+}
+
+async function detectRunnersUI() {
+  const statusEl = $("opt-runner-status");
+  const btn = $("btn-detect-runners");
+  btn.disabled = true;
+  statusEl.textContent = "Scanning for optional runners...";
+  try {
+    const det = await api.detectOptionalRunners();
+    const parts = [
+      `Custom: ${det.custom.available ? det.custom.detail : "not set"}`,
+      `WSL2 / Darling: ${det.wslDarling.available ? "ready" : "not found"}`,
+      `WSM: ${det.wsm.available ? "found" : "not installed"}`,
+    ];
+    const active = det.resolved ? `Active: ${det.resolved.label}. ` : "No matching runner ready. ";
+    statusEl.textContent = active + parts.join(" · ");
+    return det;
+  } catch (err) {
+    statusEl.textContent = `Detection failed: ${cleanErr(err)}`;
+    return null;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function openInspectorForPath(filePath, triggerEl = null) {
-  if (!filePath || installing) return;
+  if (!filePath || installing || runningOptional) return;
   if ($("details-overlay").classList.contains("open")) {
     closeDetails();
   }
@@ -421,11 +476,17 @@ async function openInspectorForPath(filePath, triggerEl = null) {
   $("insp-icon").hidden = true;
   $("insp-icon-fallback").hidden = false;
   $("insp-icon-fallback").textContent = "...";
+  $("insp-runner-log").hidden = true;
+  $("insp-runner-log").textContent = "";
   $("insp-error").hidden = true;
   $("insp-error").textContent = "";
   $("insp-options").hidden = true;
   $("insp-cancel").textContent = "Cancel";
+  $("insp-config-runner").hidden = true;
   $("insp-choose-other").hidden = true;
+  $("insp-run-optional").hidden = true;
+  $("insp-run-optional").disabled = false;
+  $("insp-run-optional").textContent = "Run with optional runner";
   $("insp-install").hidden = false;
   $("insp-install").disabled = true;
   $("insp-fill").style.width = "0%";
@@ -472,7 +533,25 @@ async function openInspectorForPath(filePath, triggerEl = null) {
       $("insp-install").hidden = true;
       $("insp-choose-other").hidden = false;
       $("insp-cancel").textContent = "Close";
-      $("insp-choose-other").focus();
+      const runnerCfg = getOptionalRunnerConfig();
+      if (runnerCfg.enabled) {
+        const det = await api.detectOptionalRunners().catch(() => null);
+        if (det && det.resolved) {
+          $("insp-run-optional").hidden = false;
+          $("insp-run-optional").disabled = false;
+          $("insp-run-optional").textContent = `Run with ${det.resolved.label}`;
+          $("insp-run-optional").focus();
+        } else {
+          $("insp-run-optional").hidden = false;
+          $("insp-run-optional").disabled = true;
+          $("insp-run-optional").textContent = "No optional runner ready";
+          $("insp-config-runner").hidden = false;
+          $("insp-config-runner").focus();
+        }
+      } else {
+        $("insp-config-runner").hidden = false;
+        $("insp-choose-other").focus();
+      }
     } else {
       $("insp-options").hidden = false;
       $("insp-install").hidden = false;
@@ -495,7 +574,7 @@ async function openInspectorForPath(filePath, triggerEl = null) {
 }
 
 function closeInspector() {
-  if (installing) return;
+  if (installing || runningOptional) return;
   closeModal($("inspector-overlay"));
   currentInspection = null;
 }
@@ -754,6 +833,110 @@ $("opt-startmenu").addEventListener("change", async (e) => {
   }
 });
 
+// Optional macOS-only runner settings (off by default)
+const saveOptionalRunner = async (patch) => {
+  const next = { ...getOptionalRunnerConfig(), ...(patch || {}) };
+  settings = await api.saveSettings({ optionalRunner: next });
+  renderOptionalRunnerSettings();
+  return settings.optionalRunner;
+};
+
+$("opt-runner-enabled").addEventListener("change", async (e) => {
+  const input = e.currentTarget;
+  try {
+    const saved = await saveOptionalRunner({ enabled: input.checked });
+    if (saved.enabled) await detectRunnersUI();
+    toast(saved.enabled ? "Optional runner enabled" : "Optional runner disabled");
+  } catch (err) {
+    input.checked = !input.checked;
+    toast(`Could not save optional runner setting: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("opt-runner-provider").addEventListener("change", async (e) => {
+  try {
+    await saveOptionalRunner({ provider: e.currentTarget.value });
+    if (getOptionalRunnerConfig().enabled) await detectRunnersUI();
+  } catch (err) {
+    toast(`Could not save runner backend: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+let cmdSaveTimer = null;
+$("opt-runner-cmd").addEventListener("input", (e) => {
+  const val = e.currentTarget.value;
+  clearTimeout(cmdSaveTimer);
+  cmdSaveTimer = setTimeout(async () => {
+    try {
+      await saveOptionalRunner({ customCommand: val });
+    } catch (err) {
+      toast(`Could not save custom command: ${cleanErr(err)}`, { isError: true });
+    }
+  }, 220);
+});
+$("opt-runner-cmd").addEventListener("change", async (e) => {
+  clearTimeout(cmdSaveTimer);
+  try {
+    await saveOptionalRunner({ customCommand: e.currentTarget.value });
+    if (getOptionalRunnerConfig().enabled) await detectRunnersUI();
+  } catch (err) {
+    toast(`Could not save custom command: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("btn-detect-runners").addEventListener("click", () => detectRunnersUI());
+
+document.querySelectorAll("[data-external-url]").forEach((el) => {
+  el.addEventListener("click", async (e) => {
+    e.preventDefault();
+    try {
+      await api.openExternalUrl(el.dataset.externalUrl);
+    } catch (err) {
+      toast(`Could not open link: ${cleanErr(err)}`, { isError: true });
+    }
+  });
+});
+
+$("insp-config-runner").addEventListener("click", () => {
+  closeInspector();
+  switchView("settings");
+  const target = $("opt-runner-enabled");
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  target.focus();
+});
+
+$("insp-run-optional").addEventListener("click", async () => {
+  if (!currentInspection || runningOptional) return;
+  runningOptional = true;
+  const runBtn = $("insp-run-optional");
+  const origText = runBtn.textContent;
+  runBtn.disabled = true;
+  runBtn.textContent = "Running...";
+  $("insp-cancel").disabled = true;
+  $("insp-close").disabled = true;
+  $("insp-error").hidden = true;
+  $("insp-runner-log").hidden = false;
+  $("insp-runner-log").textContent = "Starting optional runner...\n";
+  try {
+    const res = await api.runOptionalRunner(currentInspection.sourcePath);
+    if (!res.ok) {
+      $("insp-error").hidden = false;
+      $("insp-error").textContent = res.error || `Optional runner exited with code ${res.code}.`;
+    } else {
+      toast(`Completed via ${res.runner || "optional runner"}`);
+    }
+  } catch (err) {
+    $("insp-error").hidden = false;
+    $("insp-error").textContent = cleanErr(err);
+  } finally {
+    runningOptional = false;
+    $("insp-cancel").disabled = false;
+    $("insp-close").disabled = false;
+    runBtn.disabled = false;
+    runBtn.textContent = origText;
+  }
+});
+
 // Progress and open-file hooks
 api.onInstallProgress(({ percent, message }) => {
   if (!installing) return;
@@ -763,6 +946,13 @@ api.onInstallProgress(({ percent, message }) => {
 
 api.onOpenFile((filePath) => {
   openInspectorForPath(filePath);
+});
+
+api.onRunnerLog((chunk) => {
+  const el = $("insp-runner-log");
+  el.hidden = false;
+  el.textContent += chunk;
+  el.scrollTop = el.scrollHeight;
 });
 
 // Global drag-and-drop (Files only, never triggers on text selection drags)
@@ -838,5 +1028,6 @@ window.addEventListener("keydown", (e) => {
   applySidebarCollapsed(Boolean(settings.sidebarCollapsed));
   $("opt-desktop").checked = settings.createDesktopShortcut !== false;
   $("opt-startmenu").checked = settings.createStartMenuShortcut !== false;
+  renderOptionalRunnerSettings();
   await Promise.all([refreshBottles(), refreshSystemStatus()]);
 })();

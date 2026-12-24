@@ -1,7 +1,7 @@
 {
   "name": "crossmac",
   "productName": "CrossMac",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Run compatible macOS .dmg and .zip apps natively on Windows 10/11 like CrossOver, with zero macOS VM, Linux VM, or WSL.",
   "author": "CrossMac Contributors",
   "homepage": "https://github.com/eugmars825/crossmac",

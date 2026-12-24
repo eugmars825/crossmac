@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { inspectMacPackage } = require("./inspector");
+const { DEFAULT_OPTIONAL_RUNNER, normalizeOptionalRunner } = require("./optional-runner");
 const paths = require("./paths");
 const { matchRecipe } = require("./recipes");
 const winOs = require("./windows-os");
@@ -32,16 +33,36 @@ function dirSizeBytes(dir) {
 }
 
 function readSettings() {
+  const defaults = {
+    theme: "dark",
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    optionalRunner: { ...DEFAULT_OPTIONAL_RUNNER },
+  };
   try {
     const data = JSON.parse(fs.readFileSync(paths.configPath(), "utf8"));
-    return data && typeof data === "object" ? data : {};
+    if (!data || typeof data !== "object") return defaults;
+    return {
+      ...defaults,
+      ...data,
+      optionalRunner: normalizeOptionalRunner(data.optionalRunner),
+    };
   } catch {
-    return { theme: "dark", createDesktopShortcut: true, createStartMenuShortcut: true };
+    return defaults;
   }
 }
 
 function saveSettings(changes) {
-  const next = { ...readSettings(), ...(changes || {}) };
+  const current = readSettings();
+  const next = { ...current, ...(changes || {}) };
+  if (changes && Object.prototype.hasOwnProperty.call(changes, "optionalRunner")) {
+    next.optionalRunner = normalizeOptionalRunner({
+      ...current.optionalRunner,
+      ...(changes.optionalRunner || {}),
+    });
+  } else {
+    next.optionalRunner = normalizeOptionalRunner(current.optionalRunner);
+  }
   fs.mkdirSync(paths.getHome(), { recursive: true });
   fs.writeFileSync(paths.configPath(), JSON.stringify(next, null, 2) + "\n", "utf8");
   return next;

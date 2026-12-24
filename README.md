@@ -54,12 +54,18 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 ### Detected immediately as macOS-only
 - **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
 - There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
+- **Optional external runner (v1.1.0, off by default)**: If you explicitly opt in under **Settings**, you can hand off `macOS-Only Binary` packages to an external runner you install yourself: a custom command template, [Darling](https://github.com/darlinghq/darling) in WSL2, or [WSM](https://github.com/mxhm11cr/WSM). CrossMac never bundles, downloads, or requires them.
+
+<p align="center">
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing opt-in Optional macOS-only runner with links to WSM and Darling on GitHub" width="880"><br>
+  <em>Optional macOS-only runner (v1.1.0, off by default): opt in to connect a custom command, WSL2 / Darling, or WSM with live detection and direct upstream GitHub links.</em>
+</p>
 
 ## Install (End Users)
 
 Download from **GitHub Releases**:
-- `CrossMac-1.0.0-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` double-click association.
-- `CrossMac-1.0.0-win-x64-Portable.zip`: standalone portable build.
+- `CrossMac-1.0.0-win-x64-Setup.exe` (or `v1.1.0` once published): one-click per-user Windows installer with optional `.dmg` double-click association.
+- `CrossMac-1.0.0-win-x64-Portable.zip` (or `v1.1.0` once published): standalone portable build.
 - `SHA256SUMS.txt`: SHA-256 verification checksums for both release packages.
 
 ## Build From Source (Developers)

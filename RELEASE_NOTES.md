@@ -2,45 +2,48 @@
   <img src="docs/assets/icon-rounded.png" alt="CrossMac rounded-corner app icon" width="84" height="84">
 </p>
 
-<h1 align="center">CrossMac v1.0.0</h1>
+<h1 align="center">CrossMac v1.1.0</h1>
 
 <p align="center">
-  <strong>Run compatible macOS <code>.dmg</code> and <code>.zip</code> apps natively on Windows 10/11 like CrossOver, in seconds.</strong><br>
-  No macOS VM. No Linux VM. No WSL. No Docker.
+  <strong>Opt-in external runner support for macOS-only binaries, with zero-VM kept as the default.</strong><br>
+  No macOS VM. No Linux VM. No WSL. No Docker required by default.
 </p>
 
 <p align="center">
   <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark mode showing Freehand installed with converted icon and one-click Launch" width="840"><br>
-  <em>Bottles library (Dark mode): one-click launch for installed Mac apps with converted Windows icons, shortcuts, and zero VM wait.</em>
+  <em>Zero-VM default: compatible Mac apps still install and launch natively on Windows with converted icons and shortcuts.</em>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/inspector-recipe.png" alt="CrossMac Instant Inspector showing Freehand Native Recipe details and Install and Launch action" width="840"><br>
-  <em>Instant Inspector: inspects <code>.dmg</code> metadata, <code>.icns</code> icon, and binary architecture in under 1 second before creating a bottle.</em>
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing the opt-in Optional macOS-only runner panel with backend selector, custom command, and upstream links to WSM and Darling" width="840"><br>
+  <em>Optional macOS-only runner (off by default): connect a custom command, WSL2 / Darling, or a user-installed WSM binary with direct links to upstream GitHub projects.</em>
 </p>
 
 ## Downloads
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.0.0-win-x64-Setup.exe` | 141.8 MB | `1ed448ab5b27d5c2c1c9f98507262128e58a1ee10283794e87860853af70b7f3` |
-| `CrossMac-1.0.0-win-x64-Portable.zip` | 177.6 MB | `0534c88554acf1e79944e156fbb02157947856b900ab1b08e7781335897dae8f` |
-| `SHA256SUMS.txt` | Text checksums | Verify both downloads locally |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `44d128981ac80a6291c3827ec09b3b2c48243274c80a5f8f9fb8d718043eaba9` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `5de3c9fc976ebac7ff8937400e2decf1fac86bf8ce355c8831c18e12294b74b4` |
+| `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
 
-## Highlights
+## What's New in v1.1.0
 
-- **Zero macOS VM, Linux VM, or WSL**: Reads `.dmg`, `.zip`, and `.app` bundles directly on Windows using bundled `7z.exe`.
-- **Fast native installs**: Converts compatible Electron, Web, Java, Python, and recipe-backed apps into isolated Windows bottles in seconds.
-- **Included Freehand recipe**: Extracts `app.asar` from the Freehand macOS `.dmg`, applies Windows desktop patches, and attaches the native Windows ConPTY sidecar.
-- **Native Windows integration**: Converts `.icns` icons to multi-size `.ico`, creates Desktop and Start Menu `.lnk` shortcuts, and offers optional `.dmg` double-click handling.
-- **Instant compatibility checks**: Flags compiled native Swift, Objective-C, AppKit, and Metal Mach-O apps as `macOS-Only Binary` in under 1 second before extraction.
-- **Accessible Dark and Light UI**: WCAG AA verified contrast (`56/56` pairs passing), keyboard navigation with modal focus traps, `Ctrl+K` filtering, `prefers-reduced-motion` support, and Undo restore on bottle removal.
+- **Opt-in Optional macOS-Only Runner (off by default)**: Keeps CrossMac 100% zero-VM out of the box. When enabled in **Settings**, compiled Swift, Objective-C, AppKit, and Metal Mach-O binaries can be handed off to an external runner you install yourself:
+  - **Custom command** template with safe argument tokenization (no shell injection) and `{path}` placeholder substitution.
+  - **WSL2 / Darling** detection (`wsl.exe -- which darling`) with automatic Windows-to-Linux path translation.
+  - **WSM** detection (if you install it yourself) without bundling or requiring it.
+- **Direct upstream project links** inside Settings (only when opted in) using an allowlisted external-URL opener:
+  - **WSM (Windows Subsystem for macOS)**: [mxhm11cr/WSM](https://github.com/mxhm11cr/WSM)
+  - **Darling (macOS translation layer for Linux)**: [darlinghq/darling](https://github.com/darlinghq/darling)
+- **Live runner log streaming**: Stream stdout/stderr directly inside the Inspector sheet when launching through an optional runner.
+- **Inspector shortcut**: `macOS-Only Binary` packages now include a **Configure optional runner** button that jumps straight to the toggle in Settings.
 
 ## License and Third-Party Notices
 
 - CrossMac is released under the [MIT License](LICENSE).
 - Bundled release builds include **7-Zip** (`7z.exe`, `7z.dll`) under GNU LGPL-2.1 (see `resources/tools/7z-LICENSE.txt`).
 
-<!-- When publishing to GitHub Releases via gh release create, rewrite relative docs/... image URLs to https://raw.githubusercontent.com/<owner>/<repo>/v1.0.0/docs/... so images render inline on the Releases page. -->
+<!-- When publishing to GitHub Releases, rewrite relative docs/... image URLs to https://raw.githubusercontent.com/<owner>/<repo>/main/docs/... so images render inline on the Releases page. -->

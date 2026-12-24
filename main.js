@@ -14,6 +14,7 @@ const path = require("node:path");
 
 const bottles = require("./engine/bottles");
 const { inspectMacPackage } = require("./engine/inspector");
+const optionalRunner = require("./engine/optional-runner");
 const paths = require("./engine/paths");
 const winOs = require("./engine/windows-os");
 
@@ -252,3 +253,27 @@ ipcMain.handle("save-settings", (_event, changes) => {
 });
 
 ipcMain.handle("system-theme", () => nativeTheme.shouldUseDarkColors ? "dark" : "light");
+
+ipcMain.handle("detect-optional-runners", async () => {
+  const cfg = bottles.readSettings().optionalRunner;
+  return optionalRunner.detectOptionalRunners(cfg);
+});
+
+ipcMain.handle("run-optional-runner", async (_event, filePath) => {
+  const cfg = bottles.readSettings().optionalRunner;
+  return optionalRunner.launchOptionalRunner(
+    String(filePath),
+    cfg,
+    (chunk) => sendToWindow("runner-log", chunk)
+  );
+});
+
+ipcMain.handle("open-external-url", async (_event, rawUrl) => {
+  const allowed = new Set(Object.values(optionalRunner.UPSTREAM_LINKS));
+  const url = String(rawUrl || "");
+  if (!allowed.has(url)) {
+    throw new Error("External link is not allowed.");
+  }
+  await shell.openExternal(url);
+  return { ok: true };
+});

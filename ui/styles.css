@@ -1302,6 +1302,151 @@ svg {
   margin-bottom: 16px;
 }
 
+.setting-card-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.setting-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.setting-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.setting-title-row h2 {
+  margin: 0;
+}
+
+.opt-runner-config {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.field-select,
+.field-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-control);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.field-input {
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.field-input::placeholder {
+  color: var(--text-muted);
+}
+
+.field-select:focus-visible,
+.field-input:focus-visible {
+  outline: 2px solid var(--action-focus-ring);
+  outline-offset: 1px;
+  border-color: var(--action-primary);
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.runner-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 12px;
+}
+
+.runner-links-label {
+  color: var(--text-muted);
+}
+
+.ext-link {
+  color: var(--action-primary-text);
+  font-weight: 580;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ext-link:hover {
+  opacity: 0.86;
+}
+
+.ext-link:focus-visible {
+  outline: 2px solid var(--action-focus-ring);
+  outline-offset: 2px;
+}
+
+.runner-detect-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface-track);
+  border: 1px solid var(--border-subtle);
+}
+
+.runner-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 0;
+  flex: 1 1 260px;
+  word-break: break-word;
+}
+
+.runner-log {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  max-height: 140px;
+  overflow-y: auto;
+  border-radius: 9px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-subtle);
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .insp-error {
   margin: 0 0 12px;
   padding: 10px 12px;

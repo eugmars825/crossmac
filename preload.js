@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld("crossmac", {
   openBottlesRoot: () => ipcRenderer.invoke("open-bottles-root"),
   getSystemStatus: () => ipcRenderer.invoke("get-system-status"),
   setDmgAssociation: (mode) => ipcRenderer.invoke("set-dmg-association", String(mode)),
+  detectOptionalRunners: () => ipcRenderer.invoke("detect-optional-runners"),
+  runOptionalRunner: (filePath) => ipcRenderer.invoke("run-optional-runner", String(filePath)),
+  openExternalUrl: (url) => ipcRenderer.invoke("open-external-url", String(url)),
   getSettings: () => ipcRenderer.invoke("get-settings"),
   saveSettings: (changes) => ipcRenderer.invoke("save-settings", changes),
   pathFor: (file) => {
@@ -22,4 +25,5 @@ contextBridge.exposeInMainWorld("crossmac", {
   },
   onInstallProgress: (listener) => ipcRenderer.on("install-progress", (_e, data) => listener(data)),
   onOpenFile: (listener) => ipcRenderer.on("open-file", (_e, filePath) => listener(filePath)),
+  onRunnerLog: (listener) => ipcRenderer.on("runner-log", (_e, chunk) => listener(chunk)),
 });
