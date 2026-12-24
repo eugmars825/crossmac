@@ -1,0 +1,610 @@
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { HeroCanvas } from "./components/HeroCanvas";
+import { ExtractionDiagram } from "./components/ExtractionDiagram";
+import {
+  BottleWindowIcon,
+  CheckMarkIcon,
+  CloseIcon,
+  CopyIcon,
+  DownloadTrayIcon,
+  ExpandIcon,
+  MenuIcon,
+  MoonIcon,
+  ShieldFlagIcon,
+  SunIcon,
+} from "./components/Icons";
+
+type Theme = "dark" | "light";
+
+const crispSpring = { type: "spring" as const, stiffness: 450, damping: 36, mass: 0.8 };
+
+const SCREENSHOTS = [
+  {
+    id: "bottles-dark",
+    label: "Bottles (Dark)",
+    src: "./media/bottles-dark.png",
+    alt: "CrossMac Bottles library in Dark mode showing Freehand installed with converted icon and one-click Launch",
+    caption: "Bottles library in Dark mode: installed Mac apps launch natively on Windows with converted .ico icons and Desktop or Start Menu shortcuts.",
+  },
+  {
+    id: "inspector-recipe",
+    label: "Inspector",
+    src: "./media/inspector-recipe.png",
+    alt: "CrossMac Instant Inspector showing Freehand Native Recipe details and Install and Launch action",
+    caption: "Instant Inspector reads .dmg metadata, .icns icons, and binary architecture in under 1 second before creating a bottle.",
+  },
+  {
+    id: "install-routing",
+    label: "Routing Matrix",
+    src: "./media/install-routing.png",
+    alt: "CrossMac Install App view showing zero-VM dropzone, package routing matrix, and live host engine checks",
+    caption: "Zero-VM package routing matrix with live host engine detection and instant macOS-Only Binary flagging.",
+  },
+  {
+    id: "bottles-light",
+    label: "Bottles (Light)",
+    src: "./media/bottles-light.png",
+    alt: "CrossMac Bottles library in Light mode showing contrast across cards, search, and badges",
+    caption: "Light mode keeps the same WCAG AA verified semantic token hierarchy across cards, search controls, and status tags.",
+  },
+  {
+    id: "two-mode-switch",
+    label: "Two-Mode Switch",
+    src: "./media/two-mode-switch.png",
+    alt: "CrossMac Bottle Details showing the per-app Zero-VM Native and External Runner mode switcher for Freehand",
+    caption: "Two-mode per-app switching (v1.1.0): toggle compatible bottles between Zero-VM Native and External Runner while preserving userData.",
+  },
+  {
+    id: "optional-runner",
+    label: "Guided WSM Setup",
+    src: "./media/optional-runner.png",
+    alt: "CrossMac Settings showing opt-in Guided WSM setup with live WHPX, RAM, Disk, and Vulkan readiness checks",
+    caption: "Guided WSM setup (v1.1.0, off by default): checks WHPX, RAM, Disk, and Vulkan readiness only if you opt into Mode 2.",
+  },
+];
+
+interface RouteSpec {
+  id: string;
+  name: string;
+  badge: string;
+  kind: "native" | "flagged";
+  summary: string;
+  runtime: string;
+  overhead: string;
+  dataPath: string;
+  limits: string;
+}
+
+const ROUTES: RouteSpec[] = [
+  {
+    id: "recipe",
+    name: "Dedicated Windows Recipe",
+    badge: "Native Recipe",
+    kind: "native",
+    summary: "Pre-tuned installs such as Microsoft Research Freehand extract app.asar from the Mac .dmg, apply Windows desktop patches, and attach a native Windows ConPTY sidecar.",
+    runtime: "Shared CrossMac Electron runtime + native sidecar",
+    overhead: "App bottle only (zero VM)",
+    dataPath: "Isolated bottle folder with preserved userData",
+    limits: "Prebuilt native sidecars are excluded from Git and included in GitHub Releases.",
+  },
+  {
+    id: "electron",
+    name: "Pure Electron Apps",
+    badge: "Native Instant",
+    kind: "native",
+    summary: "Runs macOS .dmg and .zip Electron packages using JavaScript, HTML, and CSS through CrossMac's --launch-bottle pivot without downloading a second Electron copy.",
+    runtime: "Shared CrossMac Electron shell",
+    overhead: "No duplicate Electron runtime per app",
+    dataPath: "Per-bottle storage + .icns converted to .ico",
+    limits: "Requires apps without macOS-only native .node or .dylib addons.",
+  },
+  {
+    id: "web",
+    name: "Web / HTML Bundles",
+    badge: "Native Instant",
+    kind: "native",
+    summary: "Packages static HTML, CSS, and JavaScript web bundles into an isolated native CrossMac desktop window with Desktop and Start Menu shortcuts.",
+    runtime: "Isolated CrossMac window",
+    overhead: "Bundle assets only",
+    dataPath: "Per-bottle profile directory",
+    limits: "Standard browser APIs apply; no macOS system daemons.",
+  },
+  {
+    id: "java",
+    name: "Java (.jar) Archives",
+    badge: "Native Instant",
+    kind: "native",
+    summary: "Detects .jar payloads inside macOS app bundles and launches them directly against your installed Windows Java runtime.",
+    runtime: "Host Windows Java runtime",
+    overhead: "Archive only (uses host JDK/JRE)",
+    dataPath: "Bottle folder + .lnk shortcut",
+    limits: "Requires Java installed on Windows; flagged if missing.",
+  },
+  {
+    id: "python",
+    name: "Pure Python Bundles",
+    badge: "Native Instant",
+    kind: "native",
+    summary: "Extracts pure Python bundles into an isolated per-bottle virtual environment when Python is available on the Windows host.",
+    runtime: "Per-bottle Python virtual environment",
+    overhead: "No system-wide package pollution",
+    dataPath: "Isolated bottle venv",
+    limits: "macOS-only compiled extensions cannot run natively on Windows.",
+  },
+  {
+    id: "macho",
+    name: "Swift / AppKit / Metal Mach-O",
+    badge: "macOS-Only Binary",
+    kind: "flagged",
+    summary: "Apple's closed-source AppKit and Metal frameworks have no native Windows translation layer. CrossMac inspects the binary header in under 1 second and stops before extraction.",
+    runtime: "Blocked in Zero-VM mode (opt-in Mode 2 available)",
+    overhead: "Zero wasted disk space on failed extract",
+    dataPath: "Optional external runner: custom, Darling (WSL2), or WSM",
+    limits: "Mode 2 is off by default and requires heavy setup plus a multi-GB macOS image you install yourself.",
+  },
+];
+
+const DOWNLOADS = [
+  {
+    name: "CrossMac-1.0.0-win-x64-Setup.exe",
+    meta: "Windows 10/11 x64 per-user installer | 141.8 MB | Optional .dmg handler",
+    url: "https://github.com/eugmars825/crossmac/releases/download/v1.0.0/CrossMac-1.0.0-win-x64-Setup.exe",
+  },
+  {
+    name: "CrossMac-1.0.0-win-x64-Portable.zip",
+    meta: "Standalone portable archive | 177.6 MB | Zero installation",
+    url: "https://github.com/eugmars825/crossmac/releases/download/v1.0.0/CrossMac-1.0.0-win-x64-Portable.zip",
+  },
+  {
+    name: "SHA256SUMS.txt",
+    meta: "SHA-256 checksums for verifying v1.0.0 release packages",
+    url: "https://github.com/eugmars825/crossmac/releases/download/v1.0.0/SHA256SUMS.txt",
+  },
+];
+
+const BUILD_COMMANDS = `git clone https://github.com/eugmars825/crossmac.git
+cd crossmac
+npm install
+npm start
+npm run dist:win`;
+
+export function App() {
+  const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof document === "undefined") return "dark";
+    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  });
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeShotId, setActiveShotId] = useState(SCREENSHOTS[0].id);
+  const [activeRouteId, setActiveRouteId] = useState(ROUTES[0].id);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+
+  const activeShot = SCREENSHOTS.find((s) => s.id === activeShotId) ?? SCREENSHOTS[0];
+  const activeRoute = ROUTES.find((r) => r.id === activeRouteId) ?? ROUTES[0];
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("crossmac-site-theme", theme);
+    } catch {
+      // ignore storage quota failures
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (lightboxOpen) setLightboxOpen(false);
+        if (mobileOpen) {
+          setMobileOpen(false);
+          menuBtnRef.current?.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxOpen, mobileOpen]);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(BUILD_COMMANDS);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <>
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+
+      <header className="site-header">
+        <div className="f2-container header-inner">
+          <a href="#top" className="brand-link">
+            <img src="./media/icon-rounded.png" alt="CrossMac app icon" width="32" height="32" className="brand-mark" />
+            <span>CrossMac</span>
+          </a>
+
+          <nav className="desktop-nav" aria-label="Primary navigation">
+            <a className="nav-link" href="#screenshots">Screenshots</a>
+            <a className="nav-link" href="#routing">Routing</a>
+            <a className="nav-link" href="#comparison">Why CrossMac</a>
+            <a className="nav-link" href="#downloads">Downloads</a>
+          </nav>
+
+          <div className="header-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              data-theme-toggle
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            >
+              {theme === "dark" ? <SunIcon size={18} /> : <MoonIcon size={18} />}
+              <span className="theme-label">{theme === "dark" ? "Light" : "Dark"}</span>
+            </button>
+
+            <button
+              ref={menuBtnRef}
+              type="button"
+              className="icon-btn mobile-menu-btn"
+              data-mobile-menu
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen((o) => !o)}
+            >
+              {mobileOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
+            </button>
+          </div>
+        </div>
+
+        <AnimatePresence>
+          {mobileOpen && (
+            <motion.nav
+              className="mobile-drawer"
+              aria-label="Mobile navigation"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+            >
+              <a href="#screenshots" onClick={() => setMobileOpen(false)}>Screenshots</a>
+              <a href="#routing" onClick={() => setMobileOpen(false)}>Routing Matrix</a>
+              <a href="#comparison" onClick={() => setMobileOpen(false)}>Why CrossMac</a>
+              <a href="#downloads" onClick={() => setMobileOpen(false)}>Downloads</a>
+            </motion.nav>
+          )}
+        </AnimatePresence>
+      </header>
+
+      <main id="main-content">
+        <section id="top" className="hero-section">
+          <div className="f2-container f2-grid-12">
+            <div className="hero-copy">
+              <h1 className="hero-title">Run compatible macOS apps natively on Windows</h1>
+              <p className="hero-lede">
+                CrossMac inspects .dmg, .zip, and .app packages directly on Windows 10/11, stages compatible apps into isolated bottles, converts .icns icons to Windows .ico, and launches with zero macOS VM, Linux VM, or WSL.
+              </p>
+              <div className="hero-cta-row">
+                <a className="btn-primary" href="https://github.com/eugmars825/crossmac/releases/tag/v1.0.0">
+                  <DownloadTrayIcon size={18} />
+                  <span>Download CrossMac v1.0.0</span>
+                </a>
+                <a className="btn-secondary" href="https://github.com/eugmars825/crossmac">
+                  <span>View Source on GitHub</span>
+                </a>
+              </div>
+              <div className="hero-meta-line tabular-nums">
+                <span>Windows 10/11 x64</span>
+                <span>Release v1.0.0</span>
+                <span>MIT License</span>
+              </div>
+            </div>
+
+            <div className="hero-stage-col">
+              <HeroCanvas theme={theme} activeRouteKind={activeRoute.kind} />
+            </div>
+          </div>
+        </section>
+
+        <section id="screenshots" className="band band-alt">
+          <div className="f2-container">
+            <div className="section-header">
+              <h2 className="section-title">Desktop App Showcase</h2>
+              <p className="section-desc">
+                Real screenshots captured from the CrossMac Windows desktop client across Bottles, Instant Inspector, Routing Matrix, Light mode, and optional v1.1.0 Mode 2 screens.
+              </p>
+            </div>
+
+            <div className="tab-track" role="tablist" aria-label="CrossMac screenshots">
+              {SCREENSHOTS.map((shot) => {
+                const selected = shot.id === activeShot.id;
+                return (
+                  <button
+                    key={shot.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    className="tab-btn"
+                    onClick={() => setActiveShotId(shot.id)}
+                  >
+                    {selected && (
+                      <motion.span
+                        layoutId="crossmac-shot-pill"
+                        className="tab-pill"
+                        transition={crispSpring}
+                      />
+                    )}
+                    <span className="tab-label">{shot.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="showcase-frame">
+              <button
+                type="button"
+                className="showcase-img-btn"
+                data-open-lightbox
+                aria-label={`Open full-size preview: ${activeShot.label}`}
+                onClick={() => setLightboxOpen(true)}
+              >
+                <AnimatePresence mode="wait">
+                  <motion.img
+                    key={activeShot.id}
+                    src={activeShot.src}
+                    alt={activeShot.alt}
+                    width={1120}
+                    height={740}
+                    fetchPriority={activeShot.id === "bottles-dark" ? "high" : "auto"}
+                    className="showcase-img"
+                    initial={{ opacity: 0.25, filter: "blur(4px)" }}
+                    animate={{ opacity: 1, filter: "blur(0px)" }}
+                    exit={{ opacity: 0.25 }}
+                    transition={{ duration: 0.2 }}
+                  />
+                </AnimatePresence>
+              </button>
+              <div className="showcase-caption-bar">
+                <p className="showcase-caption">{activeShot.caption}</p>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setLightboxOpen(true)}
+                >
+                  <ExpandIcon size={16} />
+                  <span>Inspect Full Size</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="routing" className="band">
+          <div className="f2-container">
+            <div className="section-header">
+              <h2 className="section-title">Zero-VM Routing Matrix & Honest Limits</h2>
+              <p className="section-desc">
+                Select a package type to inspect how CrossMac routes it on Windows and update the 3D conduit preview above. Compiled Apple binaries are flagged immediately instead of wasting disk space.
+              </p>
+            </div>
+
+            <div className="f2-grid-12">
+              <div className="routing-list-col" role="tablist" aria-label="Package routing types">
+                {ROUTES.map((route) => {
+                  const selected = route.id === activeRoute.id;
+                  return (
+                    <button
+                      key={route.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      className="routing-item"
+                      onClick={() => setActiveRouteId(route.id)}
+                    >
+                      <span className="routing-item-name">{route.name}</span>
+                      <span className={`status-tag ${route.kind === "native" ? "status-native" : "status-flagged"}`}>
+                        {route.kind === "native" ? <BottleWindowIcon size={14} /> : <ShieldFlagIcon size={14} />}
+                        {route.badge}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="routing-detail-col">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeRoute.id}
+                    className="detail-panel"
+                    initial={{ opacity: 0, y: 6, filter: "blur(4px)" }}
+                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <div>
+                      <span className={`status-tag ${activeRoute.kind === "native" ? "status-native" : "status-flagged"}`}>
+                        {activeRoute.kind === "native" ? <BottleWindowIcon size={14} /> : <ShieldFlagIcon size={14} />}
+                        {activeRoute.badge}
+                      </span>
+                    </div>
+                    <h3 className="detail-title">{activeRoute.name}</h3>
+                    <p className="detail-summary">{activeRoute.summary}</p>
+                    <dl className="spec-rows">
+                      <div className="spec-cell">
+                        <dt>Execution Runtime</dt>
+                        <dd>{activeRoute.runtime}</dd>
+                      </div>
+                      <div className="spec-cell">
+                        <dt>Footprint</dt>
+                        <dd>{activeRoute.overhead}</dd>
+                      </div>
+                      <div className="spec-cell">
+                        <dt>Isolation & Storage</dt>
+                        <dd>{activeRoute.dataPath}</dd>
+                      </div>
+                      <div className="spec-cell">
+                        <dt>Boundary / Limit</dt>
+                        <dd>{activeRoute.limits}</dd>
+                      </div>
+                    </dl>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </div>
+
+            <ExtractionDiagram />
+          </div>
+        </section>
+
+        <section id="comparison" className="band band-alt">
+          <div className="f2-container">
+            <div className="section-header">
+              <h2 className="section-title">Why CrossMac vs. VM-Based Runners</h2>
+              <p className="section-desc">
+                CrossMac avoids guest OS images and background virtualization layers whenever a package can run natively on Windows.
+              </p>
+            </div>
+            <div className="compare-wrap">
+              <table className="compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Aspect</th>
+                    <th scope="col">CrossMac</th>
+                    <th scope="col">VM-Based Mac Runners</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Install time</td>
+                    <td>About 2 to 3 seconds for compatible apps</td>
+                    <td>Minutes to hours for guest OS setup</td>
+                  </tr>
+                  <tr>
+                    <td>Disk footprint</td>
+                    <td>App bottle only</td>
+                    <td>Multi-GB guest OS image</td>
+                  </tr>
+                  <tr>
+                    <td>Background VM / WSL</td>
+                    <td>None (runs directly on Windows)</td>
+                    <td>Full VM or WSL layer</td>
+                  </tr>
+                  <tr>
+                    <td>Windows integration</td>
+                    <td>Native .lnk shortcuts, converted .ico icons, optional .dmg handler</td>
+                    <td>Separate desktop environment</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="downloads" className="band">
+          <div className="f2-container">
+            <div className="section-header">
+              <h2 className="section-title">Download v1.0.0 & Build From Source</h2>
+              <p className="section-desc">
+                Verify downloaded Windows packages against SHA256SUMS.txt. Source builds require Windows 10/11 x64, Node.js 22.12+, and 7-Zip.
+              </p>
+            </div>
+
+            <div className="f2-grid-12">
+              <div className="dl-col">
+                {DOWNLOADS.map((dl) => (
+                  <div key={dl.name} className="dl-row">
+                    <div>
+                      <div className="dl-name">{dl.name}</div>
+                      <div className="dl-meta tabular-nums">{dl.meta}</div>
+                    </div>
+                    <a className="btn-secondary" href={dl.url}>
+                      <DownloadTrayIcon size={16} />
+                      <span>Download</span>
+                    </a>
+                  </div>
+                ))}
+              </div>
+
+              <div className="src-col">
+                <div className="code-panel">
+                  <div className="code-head">
+                    <span>Build Commands (Windows x64)</span>
+                    <button type="button" className="icon-btn" data-copy-btn onClick={handleCopy}>
+                      {copied ? <CheckMarkIcon size={16} /> : <CopyIcon size={16} />}
+                      <span>{copied ? "Copied" : "Copy"}</span>
+                    </button>
+                  </div>
+                  <pre className="code-body">
+                    <code>{BUILD_COMMANDS}</code>
+                  </pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="site-footer">
+        <div className="f2-container footer-inner">
+          <div>
+            <strong>CrossMac</strong> is released under the{" "}
+            <a className="inline-link" href="https://github.com/eugmars825/crossmac/blob/main/LICENSE">
+              MIT License
+            </a>
+            . Bundled release builds include 7-Zip (7z.exe, 7z.dll) under GNU LGPL-2.1.
+          </div>
+          <div className="footer-links">
+            <a className="inline-link" href="https://eugmars825.github.io/">All Projects</a>
+            <a className="inline-link" href="https://github.com/eugmars825/crossmac">GitHub Repository</a>
+            <a className="inline-link" href="https://github.com/eugmars825/crossmac/blob/main/DESIGN.md">DESIGN.md</a>
+          </div>
+        </div>
+      </footer>
+
+      <AnimatePresence>
+        {lightboxOpen && (
+          <motion.div
+            className="lightbox-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeShot.label}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLightboxOpen(false)}
+          >
+            <motion.div
+              className="lightbox-dialog"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              transition={crispSpring}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="lightbox-bar">
+                <strong>{activeShot.label}</strong>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Close full-size screenshot"
+                  onClick={() => setLightboxOpen(false)}
+                >
+                  <CloseIcon size={18} />
+                </button>
+              </div>
+              <div className="lightbox-img-wrap">
+                <img src={activeShot.src} alt={activeShot.alt} width={1120} height={740} />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

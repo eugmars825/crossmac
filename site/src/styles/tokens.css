@@ -1,0 +1,62 @@
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-recessed: #0b0e14;
+  --surface-base: #11151d;
+  --surface-elevated: #171c26;
+  --surface-card: #1a202c;
+  --surface-hover: #232a38;
+  --surface-track: #131822;
+  --text-primary: #f1f5f9;
+  --text-secondary: #a8b5c8;
+  --text-muted: #8b9bb4;
+  --border-subtle: rgba(226, 232, 240, 0.12);
+  --border-strong: rgba(226, 232, 240, 0.24);
+  --border-control: #5f6c82;
+  --action-primary: #2563eb;
+  --action-primary-hover: #1d4ed8;
+  --action-primary-active: #1e40af;
+  --action-primary-text: #93c5fd;
+  --action-primary-soft: rgba(59, 130, 246, 0.16);
+  --action-focus-ring: #60a5fa;
+  --status-success: #34d399;
+  --status-success-bg: rgba(52, 211, 153, 0.12);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(251, 191, 36, 0.12);
+  --status-error: #f87171;
+  --status-error-bg: rgba(248, 113, 113, 0.12);
+  --shadow-card: 0 4px 16px -4px rgba(4, 7, 12, 0.45);
+  --shadow-sheet: 0 18px 48px -12px rgba(2, 4, 8, 0.72);
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --surface-recessed: #edf1f7;
+  --surface-base: #f6f8fb;
+  --surface-elevated: #ffffff;
+  --surface-card: #ffffff;
+  --surface-hover: #eef2f7;
+  --surface-track: #e8edf5;
+  --text-primary: #0f172a;
+  --text-secondary: #3f4e63;
+  --text-muted: #4b5c73;
+  --border-subtle: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --border-control: #7a8799;
+  --action-primary: #2563eb;
+  --action-primary-hover: #1d4ed8;
+  --action-primary-active: #1e40af;
+  --action-primary-text: #1d4ed8;
+  --action-primary-soft: rgba(37, 99, 235, 0.10);
+  --action-focus-ring: #1d4ed8;
+  --status-success: #047857;
+  --status-success-bg: rgba(4, 120, 87, 0.10);
+  --status-warning: #92400e;
+  --status-warning-bg: rgba(146, 64, 14, 0.10);
+  --status-error: #b91c1c;
+  --status-error-bg: rgba(185, 28, 28, 0.10);
+  --shadow-card: 0 4px 16px -6px rgba(15, 23, 42, 0.10);
+  --shadow-sheet: 0 20px 48px -14px rgba(15, 23, 42, 0.24);
+}

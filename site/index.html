@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noai, noimageai">
+  <meta name="ClaudeBot" content="noindex, nofollow, noarchive">
+  <meta name="Claude-User" content="noindex, nofollow, noarchive">
+  <meta name="Claude-SearchBot" content="noindex, nofollow, noarchive">
+  <title>CrossMac: Run Compatible macOS Apps Natively on Windows</title>
+  <meta name="description" content="Run compatible macOS .dmg and .zip apps natively on Windows 10/11 inside isolated bottles with zero macOS VM, Linux VM, or WSL.">
+  <link rel="icon" type="image/png" href="./media/icon-rounded.png">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("crossmac-site-theme");
+        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
