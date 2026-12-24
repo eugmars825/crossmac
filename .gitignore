@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.neon-crew/
+anti-slop/
+
+# Large compiled binaries are attached to GitHub Releases instead of committed to Git
+resources/recipes/*/*/
+resources/tools/*.exe
+resources/tools/*.dll
+
+*.log
+.DS_Store
+Thumbs.db

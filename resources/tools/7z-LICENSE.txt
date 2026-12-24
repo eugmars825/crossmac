@@ -1,0 +1,7 @@
+7-Zip (7z.exe, 7z.dll)
+Copyright (c) 1999-2026 Igor Pavlov.
+
+7-Zip is licensed under the GNU LGPL-2.1 (with unRAR restriction for RAR code).
+Source code and full license terms: https://www.7-zip.org/
+CrossMac invokes 7z.exe unmodified as a separate external utility to read
+macOS .dmg (UDIF/HFS+) and archive formats.

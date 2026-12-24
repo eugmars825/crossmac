@@ -1,0 +1,94 @@
+<p align="center">
+  <img src="docs/assets/icon-rounded.png" alt="CrossMac rounded-corner app icon" width="96" height="96">
+</p>
+
+<h1 align="center">CrossMac</h1>
+
+<p align="center">
+  <strong>Run compatible macOS <code>.dmg</code> and <code>.zip</code> apps natively on Windows 10/11 like CrossOver, in seconds.</strong><br>
+  No macOS VM. No Linux VM. No WSL. No Docker.
+</p>
+
+CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts each app into an isolated folder ("bottle"), converts its `.icns` icon into a Windows `.ico`, creates Desktop and Start Menu shortcuts, and launches compatible apps through CrossMac's built-in Windows runtime.
+
+<p align="center">
+  <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark mode showing Freehand installed with converted icon and one-click Launch" width="880"><br>
+  <em>Bottles library (Dark mode): installed Mac apps launch natively on Windows with converted icons, Desktop/Start Menu shortcuts, and zero VM wait.</em>
+</p>
+
+## Why CrossMac
+
+| Aspect | CrossMac | VM-Based Mac Runners |
+| :--- | :--- | :--- |
+| Install time | About 2 to 3 seconds for compatible apps | Minutes to hours for guest OS setup |
+| Disk footprint | App bottle only | Multi-GB guest OS image |
+| Background VM / WSL | None (runs directly on Windows) | Full VM or WSL layer |
+| Windows integration | Native `.lnk` shortcuts, converted `.ico` icons, optional `.dmg` handler | Separate desktop environment |
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/inspector-recipe.png" alt="CrossMac Instant Inspector showing Freehand Native Recipe details and Install and Launch action" width="880"><br>
+  <em>Instant Inspector: reads <code>.dmg</code> metadata, <code>.icns</code> icon, and binary architecture in under 1 second before creating a bottle.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/install-routing.png" alt="CrossMac Install App view showing zero-VM dropzone, package routing matrix, and live host engine checks" width="880"><br>
+  <em>Zero-VM package routing: native bottles for Electron, Web, Java, Python, and recipes, with live host engine detection and instant <code>macOS-Only Binary</code> flagging.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/bottles-light.png" alt="CrossMac Bottles library in Light mode showing crisp contrast across cards, search, and badges" width="880"><br>
+  <em>Light mode: full WCAG AA contrast across cards, search controls, and status badges.</em>
+</p>
+
+## What Works (and Honest Limits)
+
+### Runs natively with zero VM
+- **Dedicated Windows recipes**: Pre-tuned installs such as Microsoft Research Freehand (extracts `app.asar` from the Mac `.dmg`, applies Windows desktop patches, and attaches a native Windows ConPTY sidecar).
+- **Pure Electron apps**: macOS `.dmg`/`.zip` Electron apps using JavaScript, HTML, and CSS without macOS-only native `.node` or `.dylib` addons.
+- **Web / HTML bundles**: Launched inside an isolated native CrossMac window.
+- **Java (`.jar`) archives**: Launched natively when Java is installed on Windows.
+- **Pure Python bundles**: Installed into an isolated per-bottle virtual environment when Python is installed on Windows.
+
+### Detected immediately as macOS-only
+- **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
+- There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
+
+## Install (End Users)
+
+Download from **GitHub Releases**:
+- `CrossMac-1.0.0-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` double-click association.
+- `CrossMac-1.0.0-win-x64-Portable.zip`: standalone portable build.
+- `SHA256SUMS.txt`: SHA-256 verification checksums for both release packages.
+
+## Build From Source (Developers)
+
+### Prerequisites
+- Windows 10 or 11 (x64)
+- Node.js 22.12+
+- 7-Zip (`7z.exe` on `PATH`, or placed with `7z.dll` inside `resources/tools/`)
+
+### Commands
+
+```bash
+npm install
+npm start
+npm run dist:win
+```
+
+`npm run dist:win` outputs installers and the unpacked app into `dist/`.
+
+### Optional Recipe Sidecars
+Prebuilt native sidecars (such as the Freehand Windows backend) are intentionally excluded from Git via `.gitignore` to keep the repository lightweight. Place recipe sidecars under `resources/recipes/<recipe-id>/` before running `npm run dist:win`, or download the prebuilt installers from GitHub Releases.
+
+## Architecture
+
+- **`main.js`**: Electron desktop shell and `--launch-bottle=<dir>` zero-overhead shared runtime pivot that runs installed Electron bottles directly without downloading a second copy of Electron per app.
+- **`engine/`**: Pure-Node `.dmg`/`.zip` inspector (`inspector.js`), XML and binary plist parser (`plist.js`), `.icns` to multi-size `.ico` converter (`icns.js`), ASAR reader/extractor (`asar.js`), Mach-O binary detector, atomic bottle staging with `userData` preservation (`bottles.js`), recipe matching (`recipes.js`), and Windows shortcut / `.dmg` handler helpers (`windows-os.js`).
+- **`ui/`**: Accessible Dark and Light desktop UI with keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
+
+## License and Third-Party Notices
+
+- CrossMac is released under the [MIT License](LICENSE).
+- Bundled release builds include **7-Zip** (`7z.exe`, `7z.dll`), licensed under the GNU LGPL-2.1. See [resources/tools/7z-LICENSE.txt](resources/tools/7z-LICENSE.txt) for details.

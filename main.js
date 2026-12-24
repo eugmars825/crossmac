@@ -1,0 +1,254 @@
+"use strict";
+
+// Fast-path: act as a zero-overhead shared Electron runtime host for any installed Mac bottle.
+const launchArg = process.argv.find((arg) => arg.startsWith("--launch-bottle="));
+if (launchArg) {
+  const bottleDir = launchArg.slice("--launch-bottle=".length).replace(/^"|"$/g, "");
+  require("./engine/bottle-runner").runBottle(bottleDir);
+  return;
+}
+
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, shell } = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const bottles = require("./engine/bottles");
+const { inspectMacPackage } = require("./engine/inspector");
+const paths = require("./engine/paths");
+const winOs = require("./engine/windows-os");
+
+const ICON_ICO = path.join(__dirname, "build", "icon.ico");
+const ICON_PNG = path.join(__dirname, "build", "icon.png");
+const SMOKE = process.env.CROSSMAC_SMOKE === "1";
+
+app.setName("CrossMac");
+app.setAppUserModelId("com.crossmac.app");
+app.setPath("userData", path.join(paths.getHome(), "app-data"));
+
+let win = null;
+let pendingOpenPath = extractOpenPath(process.argv);
+
+function extractOpenPath(argv) {
+  for (let i = 1; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--open" && argv[i + 1]) {
+      return argv[i + 1];
+    }
+    if (arg.startsWith("--open=")) {
+      return arg.slice("--open=".length);
+    }
+    if (!arg.startsWith("-") && /\.(dmg|zip|app)$/i.test(arg) && fs.existsSync(arg)) {
+      return arg;
+    }
+  }
+  return process.env.CROSSMAC_INSPECT_DMG || null;
+}
+
+function sendToWindow(channel, ...args) {
+  if (win && !win.isDestroyed()) {
+    win.webContents.send(channel, ...args);
+  }
+}
+
+function createWindow() {
+  const settings = bottles.readSettings();
+  const isLight = settings.theme === "light";
+  Menu.setApplicationMenu(null);
+
+  win = new BrowserWindow({
+    width: 1120,
+    height: 740,
+    minWidth: 840,
+    minHeight: 560,
+    show: false,
+    paintWhenInitiallyHidden: true,
+    title: "CrossMac",
+    icon: fs.existsSync(ICON_ICO) ? ICON_ICO : ICON_PNG,
+    backgroundColor: isLight ? "#f6f8fb" : "#11151d",
+    titleBarStyle: "hidden",
+    titleBarOverlay: {
+      color: isLight ? "#f6f8fb" : "#11151d",
+      symbolColor: isLight ? "#334155" : "#cbd5e1",
+      height: 56,
+    },
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  if (!SMOKE) {
+    let shown = false;
+    const reveal = () => {
+      if (shown || !win || win.isDestroyed()) return;
+      shown = true;
+      win.show();
+    };
+    win.once("ready-to-show", reveal);
+    win.webContents.once("did-finish-load", reveal);
+  }
+
+  win.webContents.once("did-finish-load", async () => {
+    if (pendingOpenPath && fs.existsSync(pendingOpenPath)) {
+      const target = pendingOpenPath;
+      pendingOpenPath = null;
+      sendToWindow("open-file", target);
+    }
+    if (SMOKE) {
+      if (process.env.CROSSMAC_INSPECT_DMG) {
+        await win.webContents.executeJavaScript(`new Promise((resolve) => {
+          const started = Date.now();
+          const check = () => {
+            const label = document.getElementById("insp-install-label")?.textContent || "";
+            const err = !document.getElementById("insp-error")?.hidden;
+            const other = !document.getElementById("insp-choose-other")?.hidden;
+            if ((label && label !== "Inspecting…") || err || other || Date.now() - started > 10000) return resolve();
+            setTimeout(check, 80);
+          };
+          check();
+        })`);
+      }
+      // Show briefly off-focus or wait for animations to finish so captured frames are crisp and unblurred.
+      win.showInactive();
+      await new Promise((r) => setTimeout(r, 600));
+      const shotPath = process.env.CROSSMAC_SHOT;
+      if (shotPath) {
+        fs.mkdirSync(path.dirname(shotPath), { recursive: true });
+        const img = await win.webContents.capturePage();
+        fs.writeFileSync(shotPath, img.toPNG());
+      }
+      const report = await win.webContents.executeJavaScript(`({
+        title: document.title,
+        bottles: document.querySelectorAll(".bottle-card").length,
+        emptyHidden: Boolean(document.getElementById("empty-state")?.hidden),
+        emptyVisible: getComputedStyle(document.getElementById("empty-state")).display !== "none",
+        inspectorOpen: Boolean(document.querySelector(".inspector-overlay.open")),
+        inspectorApp: document.getElementById("insp-name")?.textContent || "",
+        inspInstallLabel: document.getElementById("insp-install-label")?.textContent || ""
+      })`);
+      console.log(JSON.stringify(report));
+      app.exit(0);
+    }
+  });
+
+  win.on("closed", () => { win = null; });
+  win.loadFile(path.join(__dirname, "ui", "index.html"));
+}
+
+// Single-instance guard so double-clicking another .dmg opens it in the running CrossMac window.
+if (SMOKE) {
+  app.whenReady().then(createWindow);
+} else if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", (_event, argv) => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+    const target = extractOpenPath(argv);
+    if (target) sendToWindow("open-file", target);
+  });
+  app.whenReady().then(createWindow);
+}
+
+app.on("window-all-closed", () => app.quit());
+
+// ---- IPC Handlers -----------------------------------------------------------------------------------------------
+ipcMain.handle("list-bottles", () => bottles.listBottles());
+
+ipcMain.handle("pick-dmg", async () => {
+  const picked = await dialog.showOpenDialog(win, {
+    title: "Select a macOS app package (.dmg, .zip)",
+    properties: ["openFile"],
+    filters: [
+      { name: "macOS Packages", extensions: ["dmg", "zip"] },
+      { name: "All Files", extensions: ["*"] },
+    ],
+  });
+  return picked.canceled || !picked.filePaths.length ? null : picked.filePaths[0];
+});
+
+ipcMain.handle("inspect-dmg", async (_event, filePath) => {
+  return inspectMacPackage(String(filePath));
+});
+
+ipcMain.handle("install-dmg", async (_event, dmgPath, options) => {
+  return bottles.installFromDmg(
+    String(dmgPath),
+    options || {},
+    (percent, message) => sendToWindow("install-progress", { percent, message }),
+    nativeImage
+  );
+});
+
+ipcMain.handle("launch-bottle", (_event, bottleId) => {
+  return bottles.launchBottle(String(bottleId));
+});
+
+ipcMain.handle("uninstall-bottle", (_event, bottleId) => {
+  return bottles.uninstallBottle(String(bottleId));
+});
+
+ipcMain.handle("restore-bottle", (_event, trashId, shortcuts) => {
+  return bottles.restoreBottle(String(trashId), shortcuts);
+});
+
+ipcMain.handle("toggle-shortcuts", (_event, bottleId, flags) => {
+  return bottles.toggleShortcuts(String(bottleId), flags);
+});
+
+ipcMain.handle("open-bottle-folder", async (_event, bottleId) => {
+  const target = path.join(paths.bottlesDir(), String(bottleId));
+  if (fs.existsSync(target)) await shell.openPath(target);
+  return { ok: true };
+});
+
+ipcMain.handle("open-bottles-root", async () => {
+  const root = paths.bottlesDir();
+  fs.mkdirSync(root, { recursive: true });
+  await shell.openPath(root);
+  return { ok: true };
+});
+
+ipcMain.handle("get-system-status", async () => {
+  const assoc = await winOs.getDmgAssociation();
+  const list = bottles.listBottles();
+  const totalBytes = list.reduce((sum, b) => sum + (b.diskBytes || 0), 0);
+  const py = paths.findUvOrPython();
+  return {
+    home: paths.getHome(),
+    isolated: paths.isIsolatedTestMode(),
+    electronVersion: process.versions.electron,
+    sevenZipPath: paths.find7z(),
+    pythonPath: py.uv || py.python,
+    javaPath: paths.findJava(),
+    dmgAssociation: assoc,
+    bottlesCount: list.length,
+    totalBytes,
+  };
+});
+
+ipcMain.handle("set-dmg-association", async (_event, mode) => {
+  return winOs.setDmgAssociation(String(mode));
+});
+
+ipcMain.handle("get-settings", () => bottles.readSettings());
+
+ipcMain.handle("save-settings", (_event, changes) => {
+  const saved = bottles.saveSettings(changes);
+  if (win && !win.isDestroyed() && changes?.theme) {
+    const isLight = saved.theme === "light";
+    win.setTitleBarOverlay?.({
+      color: isLight ? "#f6f8fb" : "#11151d",
+      symbolColor: isLight ? "#334155" : "#cbd5e1",
+      height: 56,
+    });
+    win.setBackgroundColor(isLight ? "#f6f8fb" : "#11151d");
+  }
+  return saved;
+});
+
+ipcMain.handle("system-theme", () => nativeTheme.shouldUseDarkColors ? "dark" : "light");

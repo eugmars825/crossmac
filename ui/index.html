@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrossMac</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="shell" id="shell">
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand-row drag">
+        <div class="brand">
+          <img src="../build/icon.png" alt="CrossMac" class="brand-icon" width="30" height="30">
+          <div class="brand-text">
+            <span class="brand-name">CrossMac</span>
+            <span class="brand-sub">Zero-VM Mac app bottles</span>
+          </div>
+        </div>
+        <button class="icon-btn sidebar-toggle no-drag" id="sidebar-toggle" type="button" aria-expanded="true" aria-controls="sidebar-nav" aria-label="Collapse sidebar" title="Collapse sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+      </div>
+
+      <nav class="nav" id="sidebar-nav" aria-label="Workspace sections">
+        <div class="nav-group">
+          <span class="nav-group-label" id="nav-lbl-library">Library</span>
+          <button class="nav-item active" data-view="bottles" type="button" aria-current="page" title="Bottles">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></svg>
+            <span class="nav-label">Bottles</span>
+            <span class="nav-count" id="nav-count" aria-label="Installed bottle count">0</span>
+          </button>
+          <button class="nav-item" data-view="install" type="button" title="Install App">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span class="nav-label">Install App</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <span class="nav-group-label" id="nav-lbl-system">System</span>
+          <button class="nav-item" data-view="settings" type="button" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+            <span class="nav-label">Settings</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="runtime-pill" id="runtime-pill" data-status="loading" role="status" aria-live="polite" title="Runtime engine status">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="runtime-text" id="runtime-label">Checking runtime...</span>
+        </div>
+
+        <div class="theme-group" role="group" aria-label="Color theme">
+          <button class="theme-seg" id="theme-dark" type="button" aria-pressed="true" title="Switch to dark theme">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+            <span>Dark</span>
+          </button>
+          <button class="theme-seg" id="theme-light" type="button" aria-pressed="false" title="Switch to light theme">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+            <span>Light</span>
+          </button>
+        </div>
+
+        <button class="icon-btn theme-compact-btn" id="theme-compact-btn" type="button" aria-label="Switch color theme" title="Switch color theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true" id="theme-compact-icon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main" id="main-content" tabindex="-1">
+      <header class="topbar drag">
+        <div class="topbar-left no-drag">
+          <h1 id="page-title">Bottles</h1>
+          <div class="search-wrap" id="search-wrap">
+            <label for="search" class="sr-only">Filter installed bottles</label>
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="search" type="search" placeholder="Filter bottles (Ctrl+K)" autocomplete="off" spellcheck="false">
+            <button class="search-clear" id="search-clear" type="button" aria-label="Clear filter" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="topbar-right no-drag">
+          <button class="btn btn-primary" id="btn-install-top" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Install .dmg</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- View: Bottles -->
+      <section class="view active" id="view-bottles" aria-label="Installed bottles">
+        <div class="bottles-summary" id="bottles-summary" hidden>
+          <span class="summary-primary" id="summary-count">0 bottles</span>
+          <span class="summary-sep" aria-hidden="true">·</span>
+          <span class="summary-metric" id="summary-size">0 MB on disk</span>
+          <span class="summary-hint">Drop a .dmg anywhere to add an app</span>
+        </div>
+
+        <div class="state-panel" id="bottles-loading" role="status" aria-live="polite" hidden>
+          <span class="state-spinner" aria-hidden="true"></span>
+          <span>Loading installed bottles...</span>
+        </div>
+
+        <div class="state-panel state-error" id="bottles-error" role="alert" hidden>
+          <div class="state-copy">
+            <strong>Could not load installed bottles</strong>
+            <span id="bottles-error-text"></span>
+          </div>
+          <button class="btn btn-secondary" id="btn-bottles-retry" type="button">Retry</button>
+        </div>
+
+        <div class="bottles-grid" id="bottles-grid"></div>
+
+        <div class="no-match-state" id="bottles-no-match" hidden>
+          <p id="no-match-text">No bottles match your filter.</p>
+          <button class="btn btn-secondary" id="btn-clear-search" type="button">Clear filter</button>
+        </div>
+
+        <div class="empty-state" id="empty-state" hidden>
+          <div class="empty-drop" id="empty-drop">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            </div>
+            <h2>Drop a Mac .dmg to install it</h2>
+            <p>Install compatible macOS .dmg and .zip apps into native Windows bottles in seconds, with Desktop shortcuts and no macOS VM, Linux VM, or WSL.</p>
+            <button class="btn btn-primary" id="btn-empty-pick" type="button">Choose .dmg or .zip</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Install App -->
+      <section class="view" id="view-install" aria-label="Install Mac package">
+        <div class="install-split">
+          <div class="install-hero" id="install-dropzone">
+            <div class="drop-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            </div>
+            <h2>Install a macOS app package</h2>
+            <p>Drop a <code>.dmg</code>, <code>.zip</code>, or <code>.app</code> folder here. CrossMac inspects it in under 1 second and builds an isolated native Windows bottle with no macOS VM, Linux VM, or WSL required.</p>
+            <button class="btn btn-primary" id="btn-install-pick" type="button">Browse for .dmg / .zip</button>
+          </div>
+
+          <div class="routing-panel">
+            <h2>How CrossMac routes packages</h2>
+            <ul class="routing-list">
+              <li class="routing-row">
+                <div class="routing-badge-wrap">
+                  <span class="badge badge-success">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                    Native Recipe
+                  </span>
+                </div>
+                <p>Pre-tuned CrossTie recipe (such as Freehand) with Windows desktop patches and native sidecars.</p>
+              </li>
+              <li class="routing-row">
+                <div class="routing-badge-wrap">
+                  <span class="badge badge-success">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>
+                    Native Instant
+                  </span>
+                </div>
+                <p>Pure Electron, Web, or Java apps launched directly through CrossMac's built-in Windows runtime.</p>
+              </li>
+              <li class="routing-row">
+                <div class="routing-badge-wrap">
+                  <span class="badge badge-warning">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                    macOS-Only Binary
+                  </span>
+                </div>
+                <p>Compiled Swift, AppKit, or Metal binaries. Detected in under 1 second before extraction so you never wait on an incompatible install.</p>
+              </li>
+            </ul>
+
+            <div class="install-caps" id="install-caps" aria-label="Host capabilities">
+              <span class="cap-item" id="cap-electron">Electron: Checking...</span>
+              <span class="cap-item" id="cap-7z">7-Zip: Checking...</span>
+              <span class="cap-item" id="cap-python">Python: Checking...</span>
+              <span class="cap-item" id="cap-java">Java: Checking...</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Settings -->
+      <section class="view" id="view-settings" aria-label="Settings">
+        <div class="state-panel state-error" id="settings-error" role="alert" hidden>
+          <div class="state-copy">
+            <strong>Could not read system status</strong>
+            <span id="settings-error-text"></span>
+          </div>
+          <button class="btn btn-secondary" id="btn-settings-retry" type="button">Retry</button>
+        </div>
+
+        <div class="settings-list">
+          <div class="setting-card">
+            <div class="setting-info">
+              <h2>Default <code>.dmg</code> double-click handler</h2>
+              <p id="assoc-desc">Choose whether double-clicking a <code>.dmg</code> in File Explorer opens CrossMac or uses the Windows default.</p>
+            </div>
+            <div class="segmented" role="group" aria-label="DMG file handler">
+              <button type="button" class="seg-btn" id="assoc-crossmac" aria-pressed="false">CrossMac</button>
+              <button type="button" class="seg-btn" id="assoc-default" aria-pressed="false">System default</button>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h2>Default shortcuts for new bottles</h2>
+              <p>Create native Windows shortcuts with the Mac app's converted icon.</p>
+            </div>
+            <div class="setting-toggles">
+              <label class="toggle"><input type="checkbox" id="opt-desktop" checked><span>Desktop</span></label>
+              <label class="toggle"><input type="checkbox" id="opt-startmenu" checked><span>Start Menu</span></label>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h2>Bottles storage</h2>
+              <p id="storage-path">Loading...</p>
+            </div>
+            <div class="setting-actions">
+              <span class="meta-num" id="storage-size">0 MB</span>
+              <button class="btn btn-secondary" id="btn-open-root" type="button">Open folder</button>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h2>Shared native runtimes</h2>
+              <p id="runtime-details">Checking bundled engines...</p>
+            </div>
+            <span class="badge badge-neutral" id="electron-badge">Checking...</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Full-window Drag Overlay -->
+  <div class="drag-overlay" id="drag-overlay" aria-hidden="true">
+    <div class="drag-card">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      <span>Drop Mac .dmg or .zip to inspect</span>
+    </div>
+  </div>
+
+  <!-- Instant Inspector Sheet -->
+  <div class="inspector-overlay" id="inspector-overlay" aria-hidden="true" hidden>
+    <div class="inspector-sheet" role="dialog" aria-modal="true" aria-labelledby="insp-name">
+      <button class="insp-close" id="insp-close" type="button" aria-label="Close inspector">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+
+      <div class="insp-head">
+        <div class="insp-icon-wrap" id="insp-icon-wrap">
+          <img id="insp-icon" alt="" width="60" height="60" hidden>
+          <span class="insp-icon-fallback" id="insp-icon-fallback" aria-hidden="true">M</span>
+        </div>
+        <div class="insp-title-block">
+          <div class="insp-name-row">
+            <h2 id="insp-name">Inspecting...</h2>
+            <span class="insp-version" id="insp-version"></span>
+          </div>
+          <div class="insp-meta" id="insp-meta"></div>
+          <div class="insp-badges" id="insp-badges"></div>
+        </div>
+      </div>
+
+      <p class="insp-summary" id="insp-summary"></p>
+      <ul class="insp-details" id="insp-details"></ul>
+
+      <div class="insp-options" id="insp-options">
+        <label class="toggle"><input type="checkbox" id="insp-desktop" checked><span>Desktop shortcut</span></label>
+        <label class="toggle"><input type="checkbox" id="insp-startmenu" checked><span>Start Menu shortcut</span></label>
+      </div>
+
+      <div class="insp-error" id="insp-error" role="alert" hidden></div>
+
+      <div class="insp-actions">
+        <button class="btn btn-secondary" id="insp-cancel" type="button">Cancel</button>
+        <button class="btn btn-secondary" id="insp-choose-other" type="button" hidden>Choose another file</button>
+        <button class="btn btn-primary btn-progress" id="insp-install" type="button">
+          <span class="btn-fill" id="insp-fill" aria-hidden="true"></span>
+          <span class="btn-label" id="insp-install-label">Install &amp; Launch</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottle Details Modal -->
+  <div class="inspector-overlay" id="details-overlay" aria-hidden="true" hidden>
+    <div class="inspector-sheet" role="dialog" aria-modal="true" aria-labelledby="det-name">
+      <button class="insp-close" id="det-close" type="button" aria-label="Close details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="insp-head">
+        <div class="insp-icon-wrap" id="det-icon-wrap">
+          <img id="det-icon" alt="" width="60" height="60" hidden>
+          <span class="insp-icon-fallback" id="det-icon-fallback" aria-hidden="true">M</span>
+        </div>
+        <div class="insp-title-block">
+          <div class="insp-name-row">
+            <h2 id="det-name">App</h2>
+            <span class="insp-version" id="det-version"></span>
+          </div>
+          <div class="insp-meta" id="det-meta"></div>
+        </div>
+      </div>
+      <div class="det-grid" id="det-grid"></div>
+      <div class="insp-options">
+        <label class="toggle"><input type="checkbox" id="det-desktop"><span>Desktop shortcut</span></label>
+        <label class="toggle"><input type="checkbox" id="det-startmenu"><span>Start Menu shortcut</span></label>
+      </div>
+      <div class="insp-actions">
+        <button class="btn btn-danger-ghost" id="det-remove" type="button">Remove bottle</button>
+        <button class="btn btn-secondary" id="det-folder" type="button">Open folder</button>
+        <button class="btn btn-primary" id="det-launch" type="button">Launch</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Toast / Undo Pill -->
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+{
+  "name": "crossmac",
+  "productName": "CrossMac",
+  "version": "1.0.0",
+  "description": "Run compatible macOS .dmg and .zip apps natively on Windows 10/11 like CrossOver, with zero macOS VM, Linux VM, or WSL.",
+  "author": "CrossMac Contributors",
+  "homepage": "https://github.com/eugmars825/crossmac",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eugmars825/crossmac.git"
+  },
+  "bugs": {
+    "url": "https://github.com/eugmars825/crossmac/issues"
+  },
+  "keywords": [
+    "macos",
+    "dmg",
+    "windows",
+    "crossover",
+    "bottles",
+    "electron",
+    "zero-vm",
+    "launcher"
+  ],
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.3.4",
+    "electron-builder": "^26.18.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "build": {
+    "appId": "com.crossmac.app",
+    "productName": "CrossMac",
+    "asar": true,
+    "files": [
+      "main.js",
+      "preload.js",
+      "engine/**/*",
+      "ui/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/tools",
+        "to": "tools"
+      },
+      {
+        "from": "resources/recipes",
+        "to": "recipes"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "dmg",
+        "name": "macOS Disk Image",
+        "description": "Install or run Mac app with CrossMac",
+        "role": "Viewer"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "artifactName": "CrossMac-${version}-win-x64-Portable.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CrossMac",
+      "artifactName": "CrossMac-${version}-win-x64-Setup.${ext}"
+    }
+  }
+}

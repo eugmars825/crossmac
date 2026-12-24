@@ -1,0 +1,842 @@
+"use strict";
+
+const api = window.crossmac;
+
+let allBottles = [];
+let currentView = "bottles";
+let currentInspection = null;
+let currentDetailsBottle = null;
+let installing = false;
+let settings = {
+  theme: "dark",
+  createDesktopShortcut: true,
+  createStartMenuShortcut: true,
+  sidebarCollapsed: false,
+};
+
+let activeModal = null;
+let activeModalTrigger = null;
+let activeModalReleaseTrap = null;
+
+const $ = (id) => document.getElementById(id);
+
+const ICONS = {
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+  container: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-1 0v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>',
+};
+
+function fmtBytes(n) {
+  if (!n) return "0 MB";
+  const units = ["B", "KB", "MB", "GB"];
+  let val = n;
+  let u = 0;
+  while (val >= 1024 && u < units.length - 1) { val /= 1024; u++; }
+  return `${val >= 10 || u === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[u]}`;
+}
+
+function fmtRel(ts) {
+  if (!ts) return "Not launched yet";
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return "Just now";
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function badgeHtml(kind, text, icon) {
+  return `<span class="badge badge-${kind}">${icon || ""}${text}</span>`;
+}
+
+function escapeHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function cleanErr(err) {
+  const raw = err && err.message ? String(err.message) : String(err || "Unknown error");
+  return raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, "").trim();
+}
+
+function toast(message, { undoFn = null, isError = false, durationMs = 4500 } = {}) {
+  const host = $("toast-host");
+  // Cap active toasts so rapid actions never stack over compact viewports
+  while (host.children.length >= (undoFn ? 2 : 1)) {
+    const oldest = host.firstElementChild;
+    if (oldest) oldest.remove();
+  }
+  const el = document.createElement("div");
+  el.className = isError ? "toast toast-error" : "toast";
+  el.setAttribute("role", isError ? "alert" : "status");
+  const span = document.createElement("span");
+  span.textContent = String(message || "");
+  el.appendChild(span);
+  if (undoFn) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "undo-btn";
+    btn.textContent = "Undo";
+    btn.addEventListener("click", async () => {
+      el.remove();
+      try {
+        await undoFn();
+      } catch (err) {
+        toast(`Undo failed: ${cleanErr(err)}`, { isError: true });
+      }
+    });
+    el.appendChild(btn);
+  }
+  host.appendChild(el);
+  setTimeout(() => el.remove(), durationMs);
+}
+
+function getFocusableIn(container) {
+  return [...container.querySelectorAll(
+    'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+  )].filter((el) => !el.hidden && el.offsetParent !== null);
+}
+
+function openModal(overlay, triggerEl = null) {
+  if (activeModal && activeModal !== overlay) {
+    closeModal(activeModal, { restoreFocus: false });
+  }
+  activeModal = overlay;
+  activeModalTrigger = triggerEl || document.activeElement;
+  overlay.hidden = false;
+  overlay.setAttribute("aria-hidden", "false");
+  requestAnimationFrame(() => overlay.classList.add("open"));
+
+  const sheet = overlay.querySelector(".inspector-sheet") || overlay;
+  const focusables = getFocusableIn(sheet);
+  if (focusables.length > 0) {
+    focusables[0].focus();
+  }
+
+  const onKeyDown = (e) => {
+    if (e.key !== "Tab") return;
+    const items = getFocusableIn(sheet);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  overlay.addEventListener("keydown", onKeyDown);
+  activeModalReleaseTrap = () => overlay.removeEventListener("keydown", onKeyDown);
+}
+
+function closeModal(overlay, { restoreFocus = true } = {}) {
+  if (!overlay) return;
+  overlay.classList.remove("open");
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.hidden = true;
+  if (activeModalReleaseTrap) {
+    activeModalReleaseTrap();
+    activeModalReleaseTrap = null;
+  }
+  const prevTrigger = activeModalTrigger;
+  if (activeModal === overlay) {
+    activeModal = null;
+    activeModalTrigger = null;
+  }
+  if (restoreFocus && prevTrigger && typeof prevTrigger.focus === "function" && prevTrigger.isConnected) {
+    prevTrigger.focus();
+  }
+}
+
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  $("theme-dark").setAttribute("aria-pressed", String(t === "dark"));
+  $("theme-light").setAttribute("aria-pressed", String(t === "light"));
+  const compactIcon = $("theme-compact-icon");
+  const compactBtn = $("theme-compact-btn");
+  if (compactIcon) {
+    compactIcon.innerHTML = t === "light"
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>'
+      : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>';
+  }
+  if (compactBtn) {
+    const label = t === "light" ? "Switch to dark theme" : "Switch to light theme";
+    compactBtn.setAttribute("aria-label", label);
+    compactBtn.title = label;
+  }
+}
+
+function applySidebarCollapsed(collapsed) {
+  const isCollapsed = Boolean(collapsed);
+  $("shell").classList.toggle("collapsed", isCollapsed);
+  const toggle = $("sidebar-toggle");
+  toggle.setAttribute("aria-expanded", String(!isCollapsed));
+  const label = isCollapsed ? "Expand sidebar" : "Collapse sidebar";
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+}
+
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    const isActive = b.dataset.view === view;
+    b.classList.toggle("active", isActive);
+    if (isActive) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".view").forEach((s) => {
+    s.classList.toggle("active", s.id === `view-${view}`);
+  });
+  const titles = { bottles: "Bottles", install: "Install App", settings: "Settings" };
+  $("page-title").textContent = titles[view] || "CrossMac";
+  $("search-wrap").hidden = view !== "bottles";
+  if (view === "settings") refreshSystemStatus();
+}
+
+function updateSearchClearVisibility() {
+  $("search-clear").hidden = $("search").value.length === 0;
+}
+
+function renderBottles() {
+  const grid = $("bottles-grid");
+  const empty = $("empty-state");
+  const summary = $("bottles-summary");
+  const noMatch = $("bottles-no-match");
+  const q = $("search").value.trim().toLowerCase();
+
+  updateSearchClearVisibility();
+  $("nav-count").textContent = String(allBottles.length);
+
+  if (allBottles.length === 0) {
+    grid.innerHTML = "";
+    summary.hidden = true;
+    noMatch.hidden = true;
+    empty.hidden = false;
+    return;
+  }
+
+  empty.hidden = true;
+  const totalBytes = allBottles.reduce((sum, b) => sum + (b.diskBytes || 0), 0);
+  summary.hidden = false;
+  $("summary-count").textContent = `${allBottles.length} ${allBottles.length === 1 ? "bottle" : "bottles"}`;
+  $("summary-size").textContent = `${fmtBytes(totalBytes)} on disk`;
+
+  const filtered = allBottles.filter((b) =>
+    !q || b.name.toLowerCase().includes(q) || (b.bundleId || "").toLowerCase().includes(q)
+  );
+
+  if (filtered.length === 0) {
+    grid.innerHTML = "";
+    $("no-match-text").textContent = `No bottles match "${$("search").value.trim()}".`;
+    noMatch.hidden = false;
+    return;
+  }
+
+  noMatch.hidden = true;
+  grid.innerHTML = filtered.map((b) => {
+    const safeName = escapeHtml(b.name);
+    const initial = escapeHtml((b.name || "M")[0].toUpperCase());
+    const iconHtml = b.iconDataUrl
+      ? `<img class="bottle-icon" src="${b.iconDataUrl}" alt="" width="48" height="48">`
+      : `<div class="bottle-icon-fallback" aria-hidden="true">${initial}</div>`;
+    const engineBadge = b.recipeId === "freehand"
+      ? badgeHtml("success", "Native Recipe", ICONS.check)
+      : badgeHtml(
+        "success",
+        escapeHtml(b.engine === "java" ? "Java Native" : b.engine === "web" ? "Web Native" : "Native Electron"),
+        ICONS.container
+      );
+    const shortcutBadge = b.shortcuts?.desktop || b.shortcuts?.startMenu
+      ? badgeHtml("neutral", "Shortcut ready")
+      : "";
+    return `
+      <article class="bottle-card" data-id="${escapeHtml(b.id)}">
+        <div class="bottle-head">
+          ${iconHtml}
+          <div class="bottle-title">
+            <h2 title="${safeName}">${safeName}</h2>
+            <div class="bottle-sub">v${escapeHtml(b.version)} · ${fmtBytes(b.diskBytes)} · ${escapeHtml(fmtRel(b.lastLaunchedAt))}</div>
+          </div>
+        </div>
+        <div class="bottle-tags">${engineBadge}${shortcutBadge}</div>
+        <div class="bottle-foot">
+          <button class="btn btn-primary btn-launch" data-action="launch" type="button" aria-label="Launch ${safeName}">
+            ${ICONS.play}<span>Launch</span>
+          </button>
+          <button class="icon-btn" data-action="folder" type="button" aria-label="Open ${safeName} folder" title="Open bottle folder">${ICONS.folder}</button>
+          <button class="icon-btn" data-action="details" type="button" aria-label="${safeName} details and shortcuts" title="Bottle details and shortcuts">${ICONS.sliders}</button>
+          <button class="icon-btn" data-action="remove" type="button" aria-label="Remove ${safeName}" title="Remove bottle">${ICONS.trash}</button>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  grid.querySelectorAll(".bottle-card").forEach((card) => {
+    const id = card.dataset.id;
+    const bottle = allBottles.find((b) => b.id === id);
+    const img = card.querySelector("img.bottle-icon");
+    if (img) {
+      img.addEventListener("error", () => {
+        const fb = document.createElement("div");
+        fb.className = "bottle-icon-fallback";
+        fb.setAttribute("aria-hidden", "true");
+        fb.textContent = (bottle?.name || "M")[0].toUpperCase();
+        img.replaceWith(fb);
+      }, { once: true });
+    }
+
+    card.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const action = btn.dataset.action;
+        if (action === "launch") {
+          const origHtml = btn.innerHTML;
+          btn.disabled = true;
+          btn.innerHTML = `<span>Launching...</span>`;
+          try {
+            await api.launchBottle(id);
+            toast(`Launched ${bottle.name}`);
+            setTimeout(() => refreshBottles({ silent: true }), 450);
+          } catch (err) {
+            toast(`Could not launch ${bottle.name}: ${cleanErr(err)}`, { isError: true });
+          } finally {
+            setTimeout(() => {
+              if (btn.isConnected) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+              }
+            }, 900);
+          }
+        } else if (action === "folder") {
+          try {
+            await api.openBottleFolder(id);
+          } catch (err) {
+            toast(`Could not open folder: ${cleanErr(err)}`, { isError: true });
+          }
+        } else if (action === "details") {
+          openDetails(bottle, btn);
+        } else if (action === "remove") {
+          await removeBottleWithUndo(bottle);
+        }
+      });
+    });
+  });
+}
+
+async function refreshBottles({ silent = false } = {}) {
+  const loadingEl = $("bottles-loading");
+  const errorEl = $("bottles-error");
+  if (!silent && allBottles.length === 0) {
+    loadingEl.hidden = false;
+  }
+  errorEl.hidden = true;
+  try {
+    allBottles = await api.listBottles();
+    loadingEl.hidden = true;
+    renderBottles();
+  } catch (err) {
+    loadingEl.hidden = true;
+    $("bottles-error-text").textContent = cleanErr(err);
+    errorEl.hidden = false;
+    $("empty-state").hidden = true;
+  }
+}
+
+async function removeBottleWithUndo(bottle) {
+  try {
+    const removed = await api.uninstallBottle(bottle.id);
+    await refreshBottles({ silent: true });
+    toast(`Removed ${removed.name}`, {
+      undoFn: async () => {
+        await api.restoreBottle(removed.trashId, {
+          desktop: removed.hadDesktop,
+          startMenu: removed.hadStartMenu,
+        });
+        await refreshBottles({ silent: true });
+        toast(`Restored ${removed.name}`);
+      },
+    });
+  } catch (err) {
+    toast(cleanErr(err), { isError: true });
+  }
+}
+
+function openDetails(bottle, triggerEl = null) {
+  currentDetailsBottle = bottle;
+  const img = $("det-icon");
+  const fb = $("det-icon-fallback");
+  if (bottle.iconDataUrl) {
+    img.src = bottle.iconDataUrl;
+    img.hidden = false;
+    fb.hidden = true;
+  } else {
+    img.hidden = true;
+    fb.hidden = false;
+    fb.textContent = (bottle.name || "M")[0].toUpperCase();
+  }
+  $("det-name").textContent = bottle.name;
+  $("det-version").textContent = `v${bottle.version}`;
+  $("det-meta").textContent = bottle.bundleId;
+  $("det-grid").innerHTML = [
+    ["Recipe", bottle.recipeName || bottle.recipeId],
+    ["Launch mode", bottle.launchMode],
+    ["Disk size", fmtBytes(bottle.diskBytes)],
+    ["Install time", bottle.installElapsedMs ? `${(bottle.installElapsedMs / 1000).toFixed(1)} s` : "Not recorded"],
+    ["Launches", String(bottle.launchCount || 0)],
+    ["Last launched", fmtRel(bottle.lastLaunchedAt)],
+  ].map(([k, v]) => `<div class="det-item"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join("");
+
+  $("det-desktop").checked = Boolean(bottle.shortcuts?.desktop);
+  $("det-startmenu").checked = Boolean(bottle.shortcuts?.startMenu);
+  openModal($("details-overlay"), triggerEl);
+}
+
+function closeDetails() {
+  closeModal($("details-overlay"));
+  currentDetailsBottle = null;
+}
+
+async function openInspectorForPath(filePath, triggerEl = null) {
+  if (!filePath || installing) return;
+  if ($("details-overlay").classList.contains("open")) {
+    closeDetails();
+  }
+  currentInspection = null;
+  $("insp-name").textContent = "Inspecting package...";
+  $("insp-version").textContent = "";
+  $("insp-meta").textContent = filePath;
+  $("insp-badges").innerHTML = "";
+  $("insp-summary").textContent = "Analyzing bundle metadata, icon, and binary architecture...";
+  $("insp-details").innerHTML = "";
+  $("insp-icon").hidden = true;
+  $("insp-icon-fallback").hidden = false;
+  $("insp-icon-fallback").textContent = "...";
+  $("insp-error").hidden = true;
+  $("insp-error").textContent = "";
+  $("insp-options").hidden = true;
+  $("insp-cancel").textContent = "Cancel";
+  $("insp-choose-other").hidden = true;
+  $("insp-install").hidden = false;
+  $("insp-install").disabled = true;
+  $("insp-fill").style.width = "0%";
+  $("insp-install-label").textContent = "Inspecting...";
+  $("insp-desktop").checked = settings.createDesktopShortcut !== false;
+  $("insp-startmenu").checked = settings.createStartMenuShortcut !== false;
+
+  openModal($("inspector-overlay"), triggerEl);
+
+  try {
+    const info = await api.inspectDmg(filePath);
+    currentInspection = info;
+    $("insp-name").textContent = info.appName;
+    $("insp-version").textContent = `v${info.version}`;
+    $("insp-meta").textContent = `${info.bundleId} · Inspected in ${info.elapsedMs} ms`;
+
+    if (info.iconDataUrl) {
+      $("insp-icon").src = info.iconDataUrl;
+      $("insp-icon").hidden = false;
+      $("insp-icon-fallback").hidden = true;
+    } else {
+      $("insp-icon-fallback").textContent = (info.appName || "M")[0].toUpperCase();
+    }
+
+    const badges = [];
+    if (info.compatibility === "native-recipe") {
+      badges.push(badgeHtml("success", "Native Recipe", ICONS.check));
+    } else if (info.compatibility === "native-instant") {
+      badges.push(badgeHtml("success", "Native Instant", ICONS.container));
+    } else if (info.compatibility === "native-partial") {
+      badges.push(badgeHtml("warning", "Partial Native", ICONS.warn));
+    } else {
+      badges.push(badgeHtml("warning", "macOS-Only Binary", ICONS.warn));
+    }
+    if (info.electronVersion) badges.push(badgeHtml("neutral", `Electron ${escapeHtml(info.electronVersion)}`));
+    if (info.arch?.length) badges.push(badgeHtml("neutral", escapeHtml(info.arch.join(" / "))));
+    $("insp-badges").innerHTML = badges.join("");
+
+    $("insp-summary").textContent = info.summary;
+    $("insp-details").innerHTML = (info.details || []).map((d) => `<li>${escapeHtml(d)}</li>`).join("");
+
+    if (info.compatibility === "macos-only") {
+      $("insp-options").hidden = true;
+      $("insp-install").hidden = true;
+      $("insp-choose-other").hidden = false;
+      $("insp-cancel").textContent = "Close";
+      $("insp-choose-other").focus();
+    } else {
+      $("insp-options").hidden = false;
+      $("insp-install").hidden = false;
+      $("insp-install").disabled = false;
+      $("insp-install-label").textContent = info.estimatedInstallSec
+        ? `Install & Launch (~${info.estimatedInstallSec}s)`
+        : "Install & Launch";
+      $("insp-install").focus();
+    }
+  } catch (err) {
+    $("insp-name").textContent = "Could not inspect package";
+    $("insp-summary").textContent = "";
+    $("insp-icon-fallback").textContent = "!";
+    $("insp-error").hidden = false;
+    $("insp-error").textContent = cleanErr(err);
+    $("insp-install").hidden = true;
+    $("insp-choose-other").hidden = false;
+    $("insp-choose-other").focus();
+  }
+}
+
+function closeInspector() {
+  if (installing) return;
+  closeModal($("inspector-overlay"));
+  currentInspection = null;
+}
+
+function updateInstallCaps(st) {
+  $("cap-electron").textContent = `Electron ${st.electronVersion}`;
+  $("cap-7z").textContent = `7-Zip: ${st.sevenZipPath ? "Bundled" : "Missing"}`;
+  $("cap-python").textContent = `Python: ${st.pythonPath ? "Detected" : "Optional"}`;
+  $("cap-java").textContent = `Java: ${st.javaPath ? "Detected" : "Optional"}`;
+}
+
+async function refreshSystemStatus() {
+  const errEl = $("settings-error");
+  errEl.hidden = true;
+  try {
+    const st = await api.getSystemStatus();
+    $("storage-path").textContent = `${st.home}\\bottles`;
+    $("storage-size").textContent = fmtBytes(st.totalBytes);
+
+    const pill = $("runtime-pill");
+    if (st.sevenZipPath) {
+      pill.dataset.status = "ready";
+      $("runtime-label").textContent = `Electron ${st.electronVersion} · Ready`;
+    } else {
+      pill.dataset.status = "warn";
+      $("runtime-label").textContent = "7-Zip engine missing";
+    }
+
+    const eBadge = $("electron-badge");
+    eBadge.className = "badge badge-success";
+    eBadge.innerHTML = `${ICONS.check}Electron ${escapeHtml(st.electronVersion)}`;
+
+    $("runtime-details").textContent = [
+      `7-Zip: ${st.sevenZipPath ? "Bundled" : "Missing"}`,
+      `Python: ${st.pythonPath ? "Detected" : "Optional"}`,
+      `Java: ${st.javaPath ? "Detected" : "Optional"}`,
+    ].join(" · ");
+
+    const isCrossMac = Boolean(st.dmgAssociation.isCrossMac);
+    $("assoc-crossmac").classList.toggle("active", isCrossMac);
+    $("assoc-crossmac").setAttribute("aria-pressed", String(isCrossMac));
+    $("assoc-default").classList.toggle("active", !isCrossMac);
+    $("assoc-default").setAttribute("aria-pressed", String(!isCrossMac));
+
+    updateInstallCaps(st);
+  } catch (err) {
+    $("settings-error-text").textContent = cleanErr(err);
+    errEl.hidden = false;
+    $("runtime-pill").dataset.status = "warn";
+    $("runtime-label").textContent = "Status unavailable";
+  }
+}
+
+// Wire navigation & shell controls
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => switchView(btn.dataset.view));
+});
+
+$("sidebar-toggle").addEventListener("click", async () => {
+  const next = !$("shell").classList.contains("collapsed");
+  applySidebarCollapsed(next);
+  try {
+    settings = await api.saveSettings({ sidebarCollapsed: next });
+  } catch (err) {
+    toast(`Could not save sidebar preference: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+const setTheme = async (theme) => {
+  try {
+    settings = await api.saveSettings({ theme });
+    applyTheme(theme);
+  } catch (err) {
+    toast(`Could not save theme: ${cleanErr(err)}`, { isError: true });
+  }
+};
+$("theme-dark").addEventListener("click", () => setTheme("dark"));
+$("theme-light").addEventListener("click", () => setTheme("light"));
+$("theme-compact-btn").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  setTheme(next);
+});
+
+$("search").addEventListener("input", renderBottles);
+const clearSearch = () => {
+  $("search").value = "";
+  renderBottles();
+  $("search").focus();
+};
+$("search-clear").addEventListener("click", clearSearch);
+$("btn-clear-search").addEventListener("click", clearSearch);
+
+$("btn-bottles-retry").addEventListener("click", () => refreshBottles());
+$("btn-settings-retry").addEventListener("click", () => refreshSystemStatus());
+
+const pickAndInspect = async (triggerEl) => {
+  try {
+    const filePath = await api.pickDmg();
+    if (filePath) await openInspectorForPath(filePath, triggerEl);
+  } catch (err) {
+    toast(`Could not open file picker: ${cleanErr(err)}`, { isError: true });
+  }
+};
+$("btn-install-top").addEventListener("click", (e) => pickAndInspect(e.currentTarget));
+$("btn-empty-pick").addEventListener("click", (e) => pickAndInspect(e.currentTarget));
+$("btn-install-pick").addEventListener("click", (e) => pickAndInspect(e.currentTarget));
+$("insp-choose-other").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  try {
+    const filePath = await api.pickDmg();
+    if (filePath) await openInspectorForPath(filePath, btn);
+  } catch (err) {
+    toast(`Could not open file picker: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("insp-close").addEventListener("click", closeInspector);
+$("insp-cancel").addEventListener("click", closeInspector);
+$("inspector-overlay").addEventListener("click", (e) => {
+  if (e.target === $("inspector-overlay")) closeInspector();
+});
+
+$("insp-install").addEventListener("click", async () => {
+  if (!currentInspection || installing) return;
+  installing = true;
+  $("insp-error").hidden = true;
+  $("insp-install").disabled = true;
+  $("insp-cancel").disabled = true;
+  $("insp-close").disabled = true;
+  $("insp-fill").style.width = "6%";
+  $("insp-install-label").textContent = "Installing 6%...";
+
+  try {
+    const installed = await api.installDmg(currentInspection.sourcePath, {
+      desktopShortcut: $("insp-desktop").checked,
+      startMenuShortcut: $("insp-startmenu").checked,
+    });
+    $("insp-fill").style.width = "100%";
+    $("insp-install-label").textContent = "Launching...";
+    await refreshBottles({ silent: true });
+    switchView("bottles");
+    await api.launchBottle(installed.id);
+    installing = false;
+    $("insp-cancel").disabled = false;
+    $("insp-close").disabled = false;
+    closeInspector();
+    toast(`${installed.name} installed in ${(installed.installElapsedMs / 1000).toFixed(1)}s and launched`);
+  } catch (err) {
+    installing = false;
+    $("insp-cancel").disabled = false;
+    $("insp-close").disabled = false;
+    $("insp-install").disabled = false;
+    $("insp-fill").style.width = "0%";
+    $("insp-install-label").textContent = "Retry Install";
+    $("insp-error").hidden = false;
+    $("insp-error").textContent = cleanErr(err);
+  }
+});
+
+$("det-close").addEventListener("click", closeDetails);
+$("details-overlay").addEventListener("click", (e) => {
+  if (e.target === $("details-overlay")) closeDetails();
+});
+$("det-folder").addEventListener("click", async () => {
+  if (!currentDetailsBottle) return;
+  try {
+    await api.openBottleFolder(currentDetailsBottle.id);
+  } catch (err) {
+    toast(`Could not open folder: ${cleanErr(err)}`, { isError: true });
+  }
+});
+$("det-launch").addEventListener("click", async () => {
+  if (!currentDetailsBottle) return;
+  const b = currentDetailsBottle;
+  try {
+    await api.launchBottle(b.id);
+    toast(`Launched ${b.name}`);
+    closeDetails();
+    setTimeout(() => refreshBottles({ silent: true }), 450);
+  } catch (err) {
+    toast(`Could not launch ${b.name}: ${cleanErr(err)}`, { isError: true });
+  }
+});
+$("det-remove").addEventListener("click", async () => {
+  if (!currentDetailsBottle) return;
+  const b = currentDetailsBottle;
+  closeDetails();
+  await removeBottleWithUndo(b);
+});
+
+const updateDetShortcuts = async (changedInput) => {
+  if (!currentDetailsBottle) return;
+  const prevState = {
+    desktop: Boolean(currentDetailsBottle.shortcuts?.desktop),
+    startMenu: Boolean(currentDetailsBottle.shortcuts?.startMenu),
+  };
+  try {
+    currentDetailsBottle = await api.toggleShortcuts(currentDetailsBottle.id, {
+      desktop: $("det-desktop").checked,
+      startMenu: $("det-startmenu").checked,
+    });
+    await refreshBottles({ silent: true });
+  } catch (err) {
+    $("det-desktop").checked = prevState.desktop;
+    $("det-startmenu").checked = prevState.startMenu;
+    toast(`Could not update shortcuts: ${cleanErr(err)}`, { isError: true });
+    if (changedInput) changedInput.focus();
+  }
+};
+$("det-desktop").addEventListener("change", (e) => updateDetShortcuts(e.currentTarget));
+$("det-startmenu").addEventListener("change", (e) => updateDetShortcuts(e.currentTarget));
+
+$("btn-open-root").addEventListener("click", async () => {
+  try {
+    await api.openBottlesRoot();
+  } catch (err) {
+    toast(`Could not open bottles folder: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("assoc-crossmac").addEventListener("click", async () => {
+  try {
+    await api.setDmgAssociation("crossmac");
+    await refreshSystemStatus();
+    toast(".dmg files now open with CrossMac");
+  } catch (err) {
+    toast(`Could not update file association: ${cleanErr(err)}`, { isError: true });
+  }
+});
+$("assoc-default").addEventListener("click", async () => {
+  try {
+    await api.setDmgAssociation("default");
+    await refreshSystemStatus();
+    toast(".dmg association reset to Windows default");
+  } catch (err) {
+    toast(`Could not update file association: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("opt-desktop").addEventListener("change", async (e) => {
+  const input = e.currentTarget;
+  try {
+    settings = await api.saveSettings({ createDesktopShortcut: input.checked });
+  } catch (err) {
+    input.checked = !input.checked;
+    toast(`Could not save setting: ${cleanErr(err)}`, { isError: true });
+  }
+});
+$("opt-startmenu").addEventListener("change", async (e) => {
+  const input = e.currentTarget;
+  try {
+    settings = await api.saveSettings({ createStartMenuShortcut: input.checked });
+  } catch (err) {
+    input.checked = !input.checked;
+    toast(`Could not save setting: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+// Progress and open-file hooks
+api.onInstallProgress(({ percent, message }) => {
+  if (!installing) return;
+  $("insp-fill").style.width = `${Math.min(100, Math.max(0, percent))}%`;
+  $("insp-install-label").textContent = message || `Installing ${percent}%...`;
+});
+
+api.onOpenFile((filePath) => {
+  openInspectorForPath(filePath);
+});
+
+// Global drag-and-drop (Files only, never triggers on text selection drags)
+let dragDepth = 0;
+const isFileDrag = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+
+window.addEventListener("dragenter", (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dragDepth++;
+  $("drag-overlay").classList.add("active");
+  $("install-dropzone")?.classList.add("drag-target");
+  $("empty-drop")?.classList.add("drag-target");
+});
+window.addEventListener("dragover", (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+});
+window.addEventListener("dragleave", (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) {
+    $("drag-overlay").classList.remove("active");
+    $("install-dropzone")?.classList.remove("drag-target");
+    $("empty-drop")?.classList.remove("drag-target");
+  }
+});
+window.addEventListener("drop", async (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $("drag-overlay").classList.remove("active");
+  $("install-dropzone")?.classList.remove("drag-target");
+  $("empty-drop")?.classList.remove("drag-target");
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  const fullPath = api.pathFor(file);
+  if (fullPath) await openInspectorForPath(fullPath);
+});
+
+// Keyboard shortcuts
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    if (!activeModal) {
+      e.preventDefault();
+      if (currentView !== "bottles") switchView("bottles");
+      $("search").focus();
+      $("search").select();
+    }
+    return;
+  }
+  if (e.key === "Escape") {
+    if ($("details-overlay").classList.contains("open")) {
+      closeDetails();
+    } else if ($("inspector-overlay").classList.contains("open")) {
+      closeInspector();
+    } else if (document.activeElement === $("search") && $("search").value) {
+      e.preventDefault();
+      clearSearch();
+    }
+  }
+});
+
+// Init
+(async function init() {
+  try {
+    settings = await api.getSettings();
+  } catch (err) {
+    toast(`Could not load saved settings: ${cleanErr(err)}`, { isError: true });
+  }
+  applyTheme(settings.theme || "dark");
+  applySidebarCollapsed(Boolean(settings.sidebarCollapsed));
+  $("opt-desktop").checked = settings.createDesktopShortcut !== false;
+  $("opt-startmenu").checked = settings.createStartMenuShortcut !== false;
+  await Promise.all([refreshBottles(), refreshSystemStatus()]);
+})();
