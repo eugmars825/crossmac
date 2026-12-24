@@ -272,6 +272,44 @@
                 <p class="field-hint">Use <code>{path}</code> where CrossMac should pass the dropped <code>.dmg</code> or <code>.zip</code> path.</p>
               </div>
 
+              <div class="wsm-guided-panel" id="wsm-guided-panel" hidden>
+                <div class="wsm-guided-head">
+                  <h3>Guided WSM setup (macOS VM)</h3>
+                  <button class="btn btn-secondary" id="btn-wsm-check" type="button">Check PC</button>
+                </div>
+
+                <div class="wsm-checks-grid" id="wsm-checks-grid" aria-label="PC readiness checks for WSM">
+                  <div class="wsm-check-item" data-state="loading">
+                    <div class="wsm-check-top"><span>WHPX</span><span class="wsm-pill">Checking...</span></div>
+                    <div class="wsm-check-detail">Hardware virtualization</div>
+                  </div>
+                  <div class="wsm-check-item" data-state="loading">
+                    <div class="wsm-check-top"><span>RAM</span><span class="wsm-pill">Checking...</span></div>
+                    <div class="wsm-check-detail">6 GB min (16 GB for Xcode)</div>
+                  </div>
+                  <div class="wsm-check-item" data-state="loading">
+                    <div class="wsm-check-top"><span>Disk</span><span class="wsm-pill">Checking...</span></div>
+                    <div class="wsm-check-detail">~20 GB+ free space</div>
+                  </div>
+                  <div class="wsm-check-item" data-state="loading">
+                    <div class="wsm-check-top"><span>Vulkan / GPU</span><span class="wsm-pill">Checking...</span></div>
+                    <div class="wsm-check-detail">Virtual Metal acceleration</div>
+                  </div>
+                </div>
+
+                <div class="wsm-guided-actions">
+                  <p class="wsm-disclosure" id="wsm-runtime-status">First-time macOS setup inside WSM downloads ~20 GB from Apple and takes ~40 to 60 minutes. CrossMac verifies the installer SHA-256 before launching.</p>
+                  <div class="wsm-action-btns">
+                    <button class="btn btn-primary btn-progress" id="btn-wsm-download" type="button">
+                      <span class="btn-fill" id="wsm-dl-fill" aria-hidden="true"></span>
+                      <span class="btn-label" id="wsm-dl-label">Download &amp; Run Official WSM Installer</span>
+                    </button>
+                    <button class="btn btn-secondary" id="btn-wsm-sync" type="button" disabled>Sync WSM Apps to Bottles</button>
+                  </div>
+                  <div class="wsm-action-status" id="wsm-action-status" role="status" aria-live="polite" hidden></div>
+                </div>
+              </div>
+
               <div class="runner-links">
                 <span class="runner-links-label">External upstream projects:</span>
                 <a href="https://github.com/mxhm11cr/WSM/releases" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM/releases">WSM Official Releases (mxhm11cr/WSM)</a>

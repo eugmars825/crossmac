@@ -1460,6 +1460,116 @@ svg {
   border: 1px solid var(--border-subtle);
 }
 
+.wsm-guided-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--surface-track);
+  border: 1px solid var(--border-subtle);
+}
+
+.wsm-guided-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wsm-guided-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--text-primary);
+}
+
+.wsm-checks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wsm-check-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.wsm-check-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.wsm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 620;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.wsm-pill svg {
+  width: 12px;
+  height: 12px;
+}
+
+.wsm-check-item[data-state="ready"] .wsm-pill {
+  color: var(--status-success);
+}
+
+.wsm-check-item[data-state="warn"] .wsm-pill {
+  color: var(--status-warning);
+}
+
+.wsm-check-item[data-state="fail"] .wsm-pill {
+  color: var(--status-error);
+}
+
+.wsm-check-detail {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.wsm-guided-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wsm-disclosure {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.wsm-action-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wsm-action-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
 .runner-status {
   font-size: 12px;
   color: var(--text-secondary);
@@ -1638,7 +1748,8 @@ svg {
     min-height: 56px;
     padding: 8px 144px 8px 12px;
   }
-  .det-grid {
+  .det-grid,
+  .wsm-checks-grid {
     grid-template-columns: 1fr;
   }
 }

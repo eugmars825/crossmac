@@ -28,6 +28,7 @@ app.setPath("userData", path.join(paths.getHome(), "app-data"));
 
 let win = null;
 let pendingOpenPath = extractOpenPath(process.argv);
+let wsmDownloadInFlight = false;
 
 function extractOpenPath(argv) {
   for (let i = 1; i < argv.length; i++) {
@@ -293,4 +294,32 @@ ipcMain.handle("open-external-url", async (_event, rawUrl) => {
   }
   await shell.openExternal(url);
   return { ok: true };
+});
+
+ipcMain.handle("probe-wsm-host", async () => {
+  return optionalRunner.probeWsmHostReadiness(paths.getHome());
+});
+
+ipcMain.handle("download-wsm-installer", async (_event, opts) => {
+  if (wsmDownloadInFlight) {
+    throw new Error("An official WSM installer download is already in progress.");
+  }
+  wsmDownloadInFlight = true;
+  try {
+    const res = await optionalRunner.downloadOfficialWsmInstaller({
+      destDir: path.join(paths.getHome(), "downloads"),
+      onProgress: (p) => sendToWindow("wsm-download-progress", p),
+    });
+    if (opts?.launch !== false) {
+      const openErr = await shell.openPath(res.filePath);
+      return { ...res, launched: !openErr, openError: openErr || "" };
+    }
+    return { ...res, launched: false, openError: "" };
+  } finally {
+    wsmDownloadInFlight = false;
+  }
+});
+
+ipcMain.handle("sync-wsm-apps", async (_event, opts) => {
+  return bottles.syncWsmAppsToBottles(opts || {}, nativeImage);
 });

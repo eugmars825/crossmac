@@ -10,6 +10,8 @@ let inspectorRunnerDet = null;
 let currentDetailsBottle = null;
 let installing = false;
 let runningOptional = false;
+let wsmDownloadInProgress = false;
+let wsmHostProbing = false;
 let settings = {
   theme: "dark",
   createDesktopShortcut: true,
@@ -205,7 +207,13 @@ function switchView(view) {
   const titles = { bottles: "Bottles", install: "Install App", settings: "Settings" };
   $("page-title").textContent = titles[view] || "CrossMac";
   $("search-wrap").hidden = view !== "bottles";
-  if (view === "settings") refreshSystemStatus();
+  if (view === "settings") {
+    refreshSystemStatus();
+    const cfg = getOptionalRunnerConfig();
+    if (cfg.enabled && (cfg.provider === "auto" || cfg.provider === "wsm")) {
+      probeWsmHostUI();
+    }
+  }
 }
 
 function updateSearchClearVisibility() {
@@ -466,6 +474,8 @@ function renderOptionalRunnerSettings() {
     $("opt-runner-cmd").value = cfg.customCommand;
   }
   $("opt-runner-custom-wrap").hidden = cfg.provider !== "custom" && cfg.provider !== "auto";
+  const showWsmGuided = cfg.enabled && (cfg.provider === "auto" || cfg.provider === "wsm");
+  $("wsm-guided-panel").hidden = !showWsmGuided;
   const badge = $("opt-runner-badge");
   if (cfg.enabled) {
     badge.className = "badge badge-success";
@@ -473,6 +483,71 @@ function renderOptionalRunnerSettings() {
   } else {
     badge.className = "badge badge-neutral";
     badge.textContent = "Off by default";
+  }
+}
+
+function renderWsmCheckCard(label, state, detail) {
+  const pillLabel = state === "ready" ? "Ready" : state === "warn" ? "Note" : state === "fail" ? "Needs setup" : "Checking...";
+  const icon = state === "ready" ? ICONS.check : state === "warn" || state === "fail" ? ICONS.warn : "";
+  return `
+    <div class="wsm-check-item" data-state="${escapeHtml(state)}">
+      <div class="wsm-check-top"><span>${escapeHtml(label)}</span><span class="wsm-pill">${icon}${escapeHtml(pillLabel)}</span></div>
+      <div class="wsm-check-detail">${escapeHtml(detail)}</div>
+    </div>
+  `;
+}
+
+async function probeWsmHostUI() {
+  if (wsmHostProbing) return null;
+  wsmHostProbing = true;
+  const checkBtn = $("btn-wsm-check");
+  const grid = $("wsm-checks-grid");
+  const statusEl = $("wsm-runtime-status");
+  const dlBtn = $("btn-wsm-download");
+  const dlLabel = $("wsm-dl-label");
+  const syncBtn = $("btn-wsm-sync");
+  checkBtn.disabled = true;
+  try {
+    const res = await api.probeWsmHost();
+    grid.innerHTML = [
+      renderWsmCheckCard("WHPX", res.whpxStatus, res.whpxDetail),
+      renderWsmCheckCard("RAM", res.ramStatus, res.ramDetail),
+      renderWsmCheckCard("Disk", res.diskStatus, res.diskDetail),
+      renderWsmCheckCard("Vulkan / GPU", res.vulkanStatus, res.vulkanDetail),
+    ].join("");
+
+    if (res.wsm && res.wsm.available) {
+      const appCount = Number(res.wsm.registeredAppCount || 0);
+      const doctorSummary = res.wsm.doctor
+        ? `wsm doctor: WHPX ${res.wsm.doctor.whpx ? "ok" : "needs setup"}, Vulkan ${res.wsm.doctor.vulkan ? "ok" : "SVGA fallback"}.`
+        : "WSM CLI detected.";
+      statusEl.textContent = `WSM installed. ${doctorSummary} Registered apps: ${appCount}.`;
+      if (!wsmDownloadInProgress) {
+        dlBtn.classList.remove("btn-primary");
+        dlBtn.classList.add("btn-secondary");
+        dlLabel.textContent = "Update Official WSM Installer";
+      }
+      syncBtn.disabled = false;
+      syncBtn.textContent = appCount > 0 ? `Sync WSM Apps (${appCount})` : "Sync WSM Apps to Bottles";
+    } else {
+      statusEl.textContent = res.overallReady
+        ? "This PC meets WSM minimums. First-time macOS setup inside WSM downloads ~20 GB from Apple and takes ~40 to 60 minutes."
+        : "One or more WSM requirements need attention above. First-time macOS setup inside WSM downloads ~20 GB from Apple and takes ~40 to 60 minutes.";
+      if (!wsmDownloadInProgress) {
+        dlBtn.classList.remove("btn-secondary");
+        dlBtn.classList.add("btn-primary");
+        dlLabel.textContent = "Download & Run Official WSM Installer";
+      }
+      syncBtn.disabled = true;
+      syncBtn.textContent = "Sync WSM Apps to Bottles";
+    }
+    return res;
+  } catch (err) {
+    statusEl.textContent = `PC check failed: ${cleanErr(err)}`;
+    return null;
+  } finally {
+    wsmHostProbing = false;
+    checkBtn.disabled = false;
   }
 }
 
@@ -962,7 +1037,12 @@ $("opt-runner-enabled").addEventListener("change", async (e) => {
   const input = e.currentTarget;
   try {
     const saved = await saveOptionalRunner({ enabled: input.checked });
-    if (saved.enabled) await detectRunnersUI();
+    if (saved.enabled) {
+      await detectRunnersUI();
+      if (saved.provider === "auto" || saved.provider === "wsm") {
+        await probeWsmHostUI();
+      }
+    }
     toast(saved.enabled ? "Optional runner enabled" : "Optional runner disabled");
   } catch (err) {
     input.checked = !input.checked;
@@ -972,8 +1052,13 @@ $("opt-runner-enabled").addEventListener("change", async (e) => {
 
 $("opt-runner-provider").addEventListener("change", async (e) => {
   try {
-    await saveOptionalRunner({ provider: e.currentTarget.value });
-    if (getOptionalRunnerConfig().enabled) await detectRunnersUI();
+    const saved = await saveOptionalRunner({ provider: e.currentTarget.value });
+    if (saved.enabled) {
+      await detectRunnersUI();
+      if (saved.provider === "auto" || saved.provider === "wsm") {
+        await probeWsmHostUI();
+      }
+    }
   } catch (err) {
     toast(`Could not save runner backend: ${cleanErr(err)}`, { isError: true });
   }
@@ -1002,6 +1087,81 @@ $("opt-runner-cmd").addEventListener("change", async (e) => {
 });
 
 $("btn-detect-runners").addEventListener("click", () => detectRunnersUI());
+
+$("btn-wsm-check").addEventListener("click", () => probeWsmHostUI());
+
+$("btn-wsm-download").addEventListener("click", async () => {
+  if (wsmDownloadInProgress) return;
+  wsmDownloadInProgress = true;
+  const dlBtn = $("btn-wsm-download");
+  const dlFill = $("wsm-dl-fill");
+  const dlLabel = $("wsm-dl-label");
+  const actionStatus = $("wsm-action-status");
+  const origLabel = dlLabel.textContent;
+  dlBtn.disabled = true;
+  dlFill.style.width = "4%";
+  dlLabel.textContent = "Contacting GitHub Releases...";
+  actionStatus.hidden = false;
+  actionStatus.textContent = "Fetching latest official WSM installer from mxhm11cr/WSM...";
+  try {
+    const res = await api.downloadWsmInstaller({ launch: true });
+    dlFill.style.width = "100%";
+    dlLabel.textContent = res.verifiedSha256 ? `Verified WSM v${res.version}` : `Downloaded WSM v${res.version}`;
+    if (res.launched) {
+      actionStatus.textContent = `Downloaded and verified ${res.installerName}. Complete the WSM setup wizard, then click Check PC and Sync WSM Apps.`;
+      toast(`Launched ${res.installerName}`);
+    } else {
+      actionStatus.textContent = `Downloaded ${res.installerName} to ${res.filePath}. Run it manually${res.openError ? ` (${res.openError})` : ""}.`;
+      toast(`Downloaded ${res.installerName}`);
+    }
+  } catch (err) {
+    dlFill.style.width = "0%";
+    dlLabel.textContent = origLabel;
+    const msg = cleanErr(err);
+    actionStatus.textContent = `Download failed: ${msg}. You can download manually from WSM Official Releases below.`;
+    toast(`WSM download failed: ${msg}`, { isError: true });
+  } finally {
+    wsmDownloadInProgress = false;
+    dlBtn.disabled = false;
+  }
+});
+
+$("btn-wsm-sync").addEventListener("click", async () => {
+  const syncBtn = $("btn-wsm-sync");
+  const actionStatus = $("wsm-action-status");
+  syncBtn.disabled = true;
+  actionStatus.hidden = false;
+  actionStatus.textContent = "Syncing registered WSM apps into CrossMac Bottles...";
+  try {
+    const res = await api.syncWsmApps();
+    await refreshBottles({ silent: true });
+    const skippedNote = res.skippedNative > 0 ? ` (${res.skippedNative} native kept native)` : "";
+    const msg = `Synced ${res.synced} new and ${res.updated} updated WSM apps${skippedNote}.`;
+    actionStatus.textContent = msg;
+    toast(msg);
+  } catch (err) {
+    const msg = cleanErr(err);
+    actionStatus.textContent = `Sync failed: ${msg}`;
+    toast(`WSM sync failed: ${msg}`, { isError: true });
+  } finally {
+    syncBtn.disabled = false;
+  }
+});
+
+api.onWsmDownloadProgress((p) => {
+  if (!wsmDownloadInProgress || !p) return;
+  const dlFill = $("wsm-dl-fill");
+  const dlLabel = $("wsm-dl-label");
+  const pct = Math.min(100, Math.max(0, Number(p.percent || 0)));
+  dlFill.style.width = `${Math.max(4, pct)}%`;
+  if (p.phase === "verifying") {
+    dlLabel.textContent = "Verifying SHA-256...";
+  } else if (p.phase === "verified") {
+    dlLabel.textContent = `Verified WSM v${p.version || ""}`.trim();
+  } else {
+    dlLabel.textContent = `Downloading WSM v${p.version || ""} (${pct}%)...`;
+  }
+});
 
 document.querySelectorAll("[data-external-url]").forEach((el) => {
   el.addEventListener("click", async (e) => {

@@ -540,6 +540,120 @@ async function toggleShortcuts(bottleId, flags) {
   return hydrateBottle(bottleDir);
 }
 
+async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedApps = null) {
+  let apps = [];
+  let wsmRoot = options.wsmRoot || null;
+
+  if (Array.isArray(injectedApps)) {
+    apps = injectedApps;
+  } else {
+    const wsmInfo = optionalRunner.findOptionalWsm();
+    if (!wsmInfo || !wsmInfo.wsmPath) {
+      throw new Error("WSM is not installed on this computer.");
+    }
+    apps = await optionalRunner.listWsmApps(wsmInfo.wsmPath);
+    if (!wsmRoot) {
+      wsmRoot = path.resolve(path.dirname(wsmInfo.wsmPath), "..");
+    }
+  }
+
+  fs.mkdirSync(paths.bottlesDir(), { recursive: true });
+  let synced = 0;
+  let updated = 0;
+  let skippedNative = 0;
+
+  for (const app of apps) {
+    if (!app || typeof app !== "object") continue;
+    const rawId = app.id || app.name;
+    if (!rawId) continue;
+    const id = sanitizeId(rawId);
+    const bottleDir = path.join(paths.bottlesDir(), id);
+    const manifestPath = path.join(bottleDir, "bottle.json");
+    let prevMeta = null;
+
+    if (fs.existsSync(manifestPath)) {
+      try {
+        prevMeta = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      } catch { /* treat as fresh */ }
+      if (prevMeta && prevMeta.supportsNative !== false && prevMeta.launchMode !== "external-runner") {
+        skippedNative++;
+        continue;
+      }
+    }
+
+    fs.mkdirSync(bottleDir, { recursive: true });
+    fs.mkdirSync(path.join(bottleDir, "userData"), { recursive: true });
+
+    let iconPath = prevMeta?.iconPath || null;
+    let iconPngPath = prevMeta?.iconPngPath || null;
+    if (wsmRoot && app.id) {
+      const icoSrc = path.join(wsmRoot, "runtime", "apps", "icons", `${app.id}.ico`);
+      if (fs.existsSync(icoSrc)) {
+        const icoDest = path.join(bottleDir, "icon.ico");
+        try {
+          fs.copyFileSync(icoSrc, icoDest);
+          iconPath = "icon.ico";
+          if (nativeImage && typeof nativeImage.createFromPath === "function") {
+            const img = nativeImage.createFromPath(icoDest);
+            if (img && !img.isEmpty()) {
+              fs.writeFileSync(path.join(bottleDir, "icon.png"), img.toPNG());
+              iconPngPath = "icon.png";
+            }
+          }
+        } catch { /* ignore icon copy failures */ }
+      }
+    }
+
+    const bottle = {
+      id,
+      name: String(app.name || app.id).trim(),
+      bundleId: String(app.id || id).trim(),
+      version: String(app.version || "1.0").trim() || "1.0",
+      engine: "macos-native",
+      recipeId: "wsm-sync",
+      recipeName: "WSM Synced App",
+      launchMode: "external-runner",
+      supportsNative: false,
+      preferredMode: "external",
+      mainEntry: "",
+      appDir: "app",
+      resourcesDir: "resources",
+      userDataDir: "userData",
+      iconPath,
+      iconPngPath,
+      sourcePath: String(app.bundlePath || prevMeta?.sourcePath || ""),
+      skippedNative: [],
+      options: {
+        wsmSynced: true,
+        arch: String(app.arch || ""),
+      },
+      diskBytes: dirSizeBytes(bottleDir),
+      installedAt: prevMeta?.installedAt || Date.now(),
+      installElapsedMs: prevMeta?.installElapsedMs || 0,
+      lastLaunchedAt: prevMeta?.lastLaunchedAt || null,
+      launchCount: prevMeta?.launchCount || 0,
+    };
+
+    fs.writeFileSync(manifestPath, JSON.stringify(bottle, null, 2) + "\n", "utf8");
+
+    if (options.createShortcuts === true) {
+      await applyShortcutsForBottle({ ...bottle, bottleDir }, { desktop: true, startMenu: true });
+    }
+
+    if (prevMeta) updated++;
+    else synced++;
+  }
+
+  return {
+    ok: true,
+    total: apps.length,
+    synced,
+    updated,
+    skippedNative,
+    bottles: listBottles(),
+  };
+}
+
 module.exports = {
   readSettings,
   saveSettings,
@@ -547,6 +661,7 @@ module.exports = {
   hydrateBottle,
   installFromDmg,
   installExternalBottle,
+  syncWsmAppsToBottles,
   setBottleMode,
   launchBottle,
   uninstallBottle,
