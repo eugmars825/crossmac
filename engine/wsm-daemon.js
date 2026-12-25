@@ -16,10 +16,10 @@ const VALID_GRAPHICS_MODES = new Set(["reims-vgpu", "vmware-svga"]);
 function resolveLoopbackUrl(baseUrl, apiPath) {
   const base = new URL(String(baseUrl || DEFAULT_WSMD_BASE));
   if (base.protocol !== "http:") {
-    throw new Error(`Refusing non-HTTP WSM daemon URL: ${base.protocol}`);
+    throw new Error(`Refusing non-HTTP macOS runtime URL: ${base.protocol}`);
   }
   if (!ALLOWED_HOSTS.has(base.hostname.toLowerCase())) {
-    throw new Error(`Refusing non-loopback WSM daemon host: ${base.hostname}`);
+    throw new Error(`Refusing non-loopback macOS runtime host: ${base.hostname}`);
   }
   const cleanPath = String(apiPath || "/").startsWith("/") ? String(apiPath) : `/${apiPath}`;
   return new URL(cleanPath, base);
@@ -70,7 +70,7 @@ function requestWsmd(method, apiPath, body = null, { baseUrl = DEFAULT_WSMD_BASE
       }
     );
     req.setTimeout(timeoutMs, () => {
-      req.destroy(new Error(`WSM daemon request timed out (${apiPath}).`));
+      req.destroy(new Error(`macOS runtime request timed out (${apiPath}).`));
     });
     req.on("error", reject);
     if (payload !== null) req.write(payload);
@@ -98,11 +98,11 @@ async function isWsmdHealthy({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
 async function ensureWsmdRunning(wsmInfo, { baseUrl = DEFAULT_WSMD_BASE, maxWaitMs = 8000 } = {}) {
   if (await isWsmdHealthy({ baseUrl })) return true;
   if (baseUrl !== DEFAULT_WSMD_BASE) {
-    throw new Error("Mock WSM daemon is not reachable.");
+    throw new Error("Mock macOS runtime service is not reachable.");
   }
   const wsmdPath = findWsmdExecutable(wsmInfo);
   if (!wsmdPath) {
-    throw new Error("wsmd.exe not found in WSM installation.");
+    throw new Error("macOS runtime service binary not found.");
   }
   const proc = spawn(wsmdPath, [], {
     cwd: path.dirname(wsmdPath),
@@ -119,7 +119,7 @@ async function ensureWsmdRunning(wsmInfo, { baseUrl = DEFAULT_WSMD_BASE, maxWait
     await new Promise((r) => setTimeout(r, 250));
     if (await isWsmdHealthy({ baseUrl })) return true;
   }
-  throw new Error("WSM background service (wsmd.exe) did not start in time.");
+  throw new Error("macOS runtime service did not start in time.");
 }
 
 async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
@@ -167,7 +167,7 @@ async function vmStart({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
   }
   const res = await requestWsmd("POST", "/api/vm/start", "", { baseUrl, timeoutMs: 30000 });
   if (!res.ok) {
-    throw new Error(res.data?.error || `Failed to start WSM VM (HTTP ${res.statusCode}).`);
+    throw new Error(res.data?.error || `Failed to start macOS VM (HTTP ${res.statusCode}).`);
   }
   return res.data || { ok: true };
 }
@@ -175,7 +175,7 @@ async function vmStart({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
 async function vmSleep({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   const res = await requestWsmd("POST", "/api/vm/sleep", "", { baseUrl, timeoutMs: 15000 });
   if (!res.ok) {
-    throw new Error(res.data?.error || `Failed to pause WSM VM (HTTP ${res.statusCode}).`);
+    throw new Error(res.data?.error || `Failed to pause macOS VM (HTTP ${res.statusCode}).`);
   }
   return res.data || { ok: true };
 }
@@ -183,7 +183,7 @@ async function vmSleep({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
 async function vmStop({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   const res = await requestWsmd("POST", "/api/vm/stop", "", { baseUrl, timeoutMs: 25000 });
   if (!res.ok) {
-    throw new Error(res.data?.error || `Failed to stop WSM VM (HTTP ${res.statusCode}).`);
+    throw new Error(res.data?.error || `Failed to stop macOS VM (HTTP ${res.statusCode}).`);
   }
   return res.data || { ok: true };
 }
@@ -255,7 +255,7 @@ async function setVmGraphics(mode, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null
 
 async function launchAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
   const id = String(bundleId || "").trim();
-  if (!id) throw new Error("Bundle ID is required to launch a WSM app.");
+  if (!id) throw new Error("Bundle ID is required to launch a macOS app.");
   if (baseUrl === DEFAULT_WSMD_BASE) {
     await ensureWsmdRunning(wsmInfo, { baseUrl });
   }
@@ -267,7 +267,7 @@ async function launchAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo
       runtimeState: "",
       hint: "",
       ms: 0,
-      error: res.data?.error || `WSM app launch failed (HTTP ${res.statusCode}).`,
+      error: res.data?.error || `macOS app launch failed (HTTP ${res.statusCode}).`,
     };
   }
   return {
@@ -288,7 +288,7 @@ async function installAppViaWsmd(filePath, {
   timeoutMs = 180000,
 } = {}) {
   const target = String(filePath || "").trim();
-  if (!target) throw new Error("Package path is required for WSM install.");
+  if (!target) throw new Error("Package path is required for macOS app install.");
   if (baseUrl === DEFAULT_WSMD_BASE) {
     await ensureWsmdRunning(wsmInfo, { baseUrl });
   }
@@ -297,7 +297,7 @@ async function installAppViaWsmd(filePath, {
     timeoutMs: 15000,
   });
   if (!startRes.ok) {
-    throw new Error(startRes.data?.error || `WSM install request failed (HTTP ${startRes.statusCode}).`);
+    throw new Error(startRes.data?.error || `macOS app install request failed (HTTP ${startRes.statusCode}).`);
   }
 
   let lastSig = "";
@@ -318,11 +318,11 @@ async function installAppViaWsmd(filePath, {
     if (sig !== lastSig) {
       lastSig = sig;
       const line = [phase || "installing", message || st.error || ""].filter(Boolean).join(": ");
-      onLog(`[WSM install] ${line}\n`);
+      onLog(`[macOS install] ${line}\n`);
     }
 
     if (st.error || phase === "error" || phase === "failed") {
-      return { ok: false, status: st, error: String(st.error || message || "WSM install failed.") };
+      return { ok: false, status: st, error: String(st.error || message || "macOS app install failed.") };
     }
     if (
       phase === "done" ||
@@ -332,12 +332,12 @@ async function installAppViaWsmd(filePath, {
       (phase === "idle" && st.busy === false && (st.ok === true || st.success === true || lastSig !== ""))
     ) {
       if (st.ok === false || st.success === false) {
-        return { ok: false, status: st, error: String(st.error || message || "WSM install failed.") };
+        return { ok: false, status: st, error: String(st.error || message || "macOS app install failed.") };
       }
       return { ok: true, status: st, error: "" };
     }
   }
-  return { ok: false, status: null, error: "Timed out waiting for WSM install to finish." };
+  return { ok: false, status: null, error: "Timed out waiting for macOS app install to finish." };
 }
 
 async function getSetupPlan({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {

@@ -419,7 +419,7 @@ function renderDetailsGridAndMode(bottle) {
     note.textContent = "Enable Optional macOS-only runner in Settings before launching in External Runner mode.";
   } else if (!runnerEnabled) {
     note.hidden = false;
-    note.textContent = "Optional VM / External Runner mode is off by default (requires heavy setup and multi-GB macOS image for WSM). Activate it in Settings only if this app needs it.";
+    note.textContent = "Optional VM / macOS Engine mode is off by default (requires heavy setup and a multi-GB macOS image). Activate it in Settings only if this app needs it.";
   } else {
     note.hidden = true;
     note.textContent = "";
@@ -518,37 +518,35 @@ async function probeWsmHostUI() {
 
     if (res.wsm && res.wsm.available) {
       const appCount = Number(res.wsm.registeredAppCount || 0);
-      const isEmbedded = res.wsm.source === "embedded";
-      const srcLabel = isEmbedded ? "Built-in CrossMac Engine" : "Existing WSM Runtime";
       const doctorSummary = res.wsm.doctor
-        ? `wsm doctor: WHPX ${res.wsm.doctor.whpx ? "ok" : "needs setup"}, Vulkan ${res.wsm.doctor.vulkan ? "ok" : "SVGA fallback"}.`
+        ? `Hardware check: WHPX ${res.wsm.doctor.whpx ? "ok" : "needs setup"}, Vulkan ${res.wsm.doctor.vulkan ? "ok" : "SVGA fallback"}.`
         : "Engine binaries detected.";
 
       if (!wsmDownloadInProgress) {
         dlBtn.classList.remove("btn-primary");
         dlBtn.classList.add("btn-secondary");
-        dlLabel.textContent = isEmbedded ? "Update Built-in Engine" : "Install Built-in Engine Copy";
+        dlLabel.textContent = "Update Built-in Engine";
       }
 
       if (res.wsm.provisioned) {
-        statusEl.textContent = `${srcLabel} ready. ${doctorSummary} Registered apps: ${appCount}.`;
+        statusEl.textContent = `Built-in macOS Engine ready. ${doctorSummary} Registered apps: ${appCount}.`;
         $("wsm-provision-panel").hidden = true;
         $("wsm-control-panel").hidden = false;
         syncBtn.disabled = false;
-        syncBtn.textContent = appCount > 0 ? `Sync WSM Apps (${appCount})` : "Sync WSM Apps to Bottles";
+        syncBtn.textContent = appCount > 0 ? `Sync macOS Apps (${appCount})` : "Sync macOS Apps to Bottles";
         refreshWsmDaemonUI();
       } else {
-        statusEl.textContent = `${srcLabel} installed. Provision macOS below to run native macOS-only apps without a separate WSM install.`;
+        statusEl.textContent = "Built-in macOS Engine installed. Provision macOS below to run compiled macOS apps.";
         $("wsm-provision-panel").hidden = false;
         $("wsm-control-panel").hidden = true;
         syncBtn.disabled = true;
-        syncBtn.textContent = "Sync WSM Apps to Bottles";
+        syncBtn.textContent = "Sync macOS Apps to Bottles";
         checkExistingProvisioningUI();
       }
     } else {
       statusEl.textContent = res.overallReady
-        ? "No separate WSM install needed. Install CrossMac's built-in portable engine (~122 MB), then provision macOS directly from Apple (~20 GB, ~40 to 60 min)."
-        : "One or more requirements need attention above. Install CrossMac's built-in portable engine (~122 MB) after resolving them.";
+        ? "Install CrossMac's built-in portable macOS engine (~122 MB), then provision macOS directly from Apple (~20 GB, ~40 to 60 min)."
+        : "One or more requirements need attention above. Install CrossMac's built-in portable macOS engine (~122 MB) after resolving them.";
       if (!wsmDownloadInProgress) {
         dlBtn.classList.remove("btn-secondary");
         dlBtn.classList.add("btn-primary");
@@ -557,7 +555,7 @@ async function probeWsmHostUI() {
       $("wsm-provision-panel").hidden = true;
       $("wsm-control-panel").hidden = true;
       syncBtn.disabled = true;
-      syncBtn.textContent = "Sync WSM Apps to Bottles";
+      syncBtn.textContent = "Sync macOS Apps to Bottles";
     }
     return res;
   } catch (err) {
@@ -578,9 +576,7 @@ async function detectRunnersUI() {
     const det = await api.detectOptionalRunners();
     let wsmStatus = "not downloaded";
     if (det.wsm.available) {
-      wsmStatus = det.wsm.source === "embedded"
-        ? "ready (embedded)"
-        : (det.wsm.launcherPath ? "found (wsmlaunch)" : "found");
+      wsmStatus = "ready";
       if (det.wsm.doctor) {
         const checks = [];
         if (det.wsm.doctor.whpx !== null) checks.push(`WHPX ${det.wsm.doctor.whpx ? "ok" : "missing"}`);
@@ -1137,7 +1133,7 @@ async function pollWsmProvisioningUI() {
       return;
     }
     if (s.state === "failed") {
-      toast(`macOS provisioning failed: ${s.error || "check WSM logs"}`, { isError: true });
+      toast(`macOS provisioning failed: ${s.error || "check runtime logs"}`, { isError: true });
       $("btn-wsm-provision").disabled = !$("wsm-accept-sla").checked;
       return;
     }
@@ -1226,12 +1222,12 @@ $("btn-wsm-download").addEventListener("click", async () => {
   dlFill.style.width = "4%";
   dlLabel.textContent = "Contacting GitHub Releases...";
   actionStatus.hidden = false;
-  actionStatus.textContent = "Fetching portable macOS engine (powered by mxhm11cr/WSM)...";
+  actionStatus.textContent = "Fetching built-in portable macOS engine...";
   try {
     const res = await api.installBuiltInMacOsEngine();
     dlFill.style.width = "100%";
     dlLabel.textContent = res.verifiedSha256 ? `Engine v${res.version} Ready` : `Installed Engine v${res.version}`;
-    actionStatus.textContent = `Installed built-in macOS engine v${res.version} inside CrossMac (no separate WSM install required).`;
+    actionStatus.textContent = `Installed built-in macOS engine v${res.version} inside CrossMac.`;
     toast(`Installed built-in macOS engine v${res.version}`);
     await detectRunnersUI();
     await probeWsmHostUI();
@@ -1239,7 +1235,7 @@ $("btn-wsm-download").addEventListener("click", async () => {
     dlFill.style.width = "0%";
     dlLabel.textContent = origLabel;
     const msg = cleanErr(err);
-    actionStatus.textContent = `Install failed: ${msg}. You can retry or inspect WSM Official Releases below.`;
+    actionStatus.textContent = `Install failed: ${msg}. Please check your connection and retry.`;
     toast(`Engine install failed: ${msg}`, { isError: true });
   } finally {
     wsmDownloadInProgress = false;
@@ -1263,7 +1259,7 @@ async function refreshWsmDaemonUI() {
     if (!snap || !snap.serviceRunning) {
       badge.className = "badge badge-neutral";
       badge.textContent = "Service idle";
-      note.textContent = "WSM service is idle (zero background RAM). Click Start VM or launch a WSM app to wake it.";
+      note.textContent = "macOS runtime service is idle (zero background RAM). Click Start VM or launch a macOS app to wake it.";
       startBtn.disabled = false;
       sleepBtn.disabled = true;
       stopBtn.disabled = true;
@@ -1295,8 +1291,8 @@ async function refreshWsmDaemonUI() {
     const winCount = Number(snap.vm?.open_windows || 0);
     const ramMb = Number(snap.vm?.working_set_mb || 0);
     note.textContent = ramMb > 0
-      ? `WSM service active (${ramMb} MB host RAM, ${winCount} open window${winCount === 1 ? "" : "s"}).`
-      : "WSM service active. Resource and graphics changes apply at next VM start.";
+      ? `macOS runtime active (${ramMb} MB host RAM, ${winCount} open window${winCount === 1 ? "" : "s"}).`
+      : "macOS runtime active. Resource and graphics changes apply at next VM start.";
     applyBtn.disabled = false;
 
     if (snap.desktopMode && typeof snap.desktopMode.enabled === "boolean") {
@@ -1317,7 +1313,7 @@ async function refreshWsmDaemonUI() {
   } catch (err) {
     badge.className = "badge badge-neutral";
     badge.textContent = "Service idle";
-    note.textContent = `Could not query WSM service: ${cleanErr(err)}`;
+    note.textContent = `Could not query macOS runtime service: ${cleanErr(err)}`;
     return null;
   }
 }
@@ -1327,7 +1323,7 @@ $("btn-wsm-start").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     await api.runWsmVmAction("start");
-    toast("WSM macOS VM started");
+    toast("macOS VM started");
   } catch (err) {
     toast(`Could not start VM: ${cleanErr(err)}`, { isError: true });
   } finally {
@@ -1340,7 +1336,7 @@ $("btn-wsm-sleep").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     await api.runWsmVmAction("sleep");
-    toast("WSM macOS VM paused");
+    toast("macOS VM paused");
   } catch (err) {
     toast(`Could not pause VM: ${cleanErr(err)}`, { isError: true });
   } finally {
@@ -1353,7 +1349,7 @@ $("btn-wsm-stop").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     await api.runWsmVmAction("stop");
-    toast("WSM macOS VM stopped");
+    toast("macOS VM stopped");
   } catch (err) {
     toast(`Could not stop VM: ${cleanErr(err)}`, { isError: true });
   } finally {
@@ -1366,7 +1362,7 @@ $("btn-wsm-desktop-open").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     await api.setWsmDesktopMode({ open: true });
-    toast("Opened Mac Desktop via WSM");
+    toast("Opened Mac Desktop");
   } catch (err) {
     toast(`Could not open Mac Desktop: ${cleanErr(err)}`, { isError: true });
   } finally {
@@ -1379,7 +1375,7 @@ $("wsm-desktop-mode").addEventListener("change", async (e) => {
   const input = e.currentTarget;
   try {
     await api.setWsmDesktopMode({ enabled: input.checked });
-    toast(input.checked ? "WSM Mac Mode enabled" : "WSM Mac Mode disabled");
+    toast(input.checked ? "Mac Mode enabled" : "Mac Mode disabled");
   } catch (err) {
     input.checked = !input.checked;
     toast(`Could not toggle Mac Mode: ${cleanErr(err)}`, { isError: true });
@@ -1409,18 +1405,18 @@ $("btn-wsm-sync").addEventListener("click", async () => {
   const actionStatus = $("wsm-action-status");
   syncBtn.disabled = true;
   actionStatus.hidden = false;
-  actionStatus.textContent = "Syncing registered WSM apps into CrossMac Bottles...";
+  actionStatus.textContent = "Syncing registered macOS apps into CrossMac Bottles...";
   try {
     const res = await api.syncWsmApps();
     await refreshBottles({ silent: true });
     const skippedNote = res.skippedNative > 0 ? ` (${res.skippedNative} native kept native)` : "";
-    const msg = `Synced ${res.synced} new and ${res.updated} updated WSM apps${skippedNote}.`;
+    const msg = `Synced ${res.synced} new and ${res.updated} updated macOS apps${skippedNote}.`;
     actionStatus.textContent = msg;
     toast(msg);
   } catch (err) {
     const msg = cleanErr(err);
     actionStatus.textContent = `Sync failed: ${msg}`;
-    toast(`WSM sync failed: ${msg}`, { isError: true });
+    toast(`Sync failed: ${msg}`, { isError: true });
   } finally {
     syncBtn.disabled = false;
   }

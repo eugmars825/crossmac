@@ -62,8 +62,8 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Built-in macOS Engine (Mode 2) in Light mode with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and WSM/REA/Apple credits" width="880"><br>
-  <em>Built-in macOS Engine (v1.1.0, Light mode, off by default): run both Mode 1 and Mode 2 directly inside CrossMac with no separate WSM app required, plus full VM runtime controls, hardware tuning, and upstream credits.</em>
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Built-in macOS Engine (Mode 2) with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and CPU/RAM/GPU tuning" width="880"><br>
+  <em>Built-in macOS Engine (v1.1.0, off by default): run both Mode 1 and Mode 2 directly inside CrossMac with full VM runtime controls, hardware tuning, and zero separate companion app required.</em>
 </p>
 
 ## Install (End Users)

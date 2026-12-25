@@ -247,7 +247,7 @@
                   <h2>Optional macOS-only runner</h2>
                   <span class="badge badge-neutral" id="opt-runner-badge">Off by default</span>
                 </div>
-                <p>Off by default so CrossMac stays zero-VM. Activate only if an app requires compiled Apple frameworks (Swift, AppKit, or Metal). CrossMac can install its built-in portable macOS engine (~122 MB, powered by WSM) with no separate WSM app required, then provision macOS directly from Apple (~20 GB).</p>
+                <p>Off by default so CrossMac stays zero-VM. Activate only if an app requires compiled Apple frameworks (Swift, AppKit, or Metal). CrossMac can install its built-in portable macOS engine (~122 MB), then provision macOS directly from Apple (~20 GB).</p>
               </div>
               <label class="toggle" for="opt-runner-enabled">
                 <input type="checkbox" id="opt-runner-enabled">
@@ -262,7 +262,7 @@
                   <option value="auto">Auto (first available)</option>
                   <option value="custom">Custom command</option>
                   <option value="wsl-darling">WSL2 / Darling</option>
-                  <option value="wsm">Built-in macOS Engine (powered by WSM)</option>
+                  <option value="wsm">Built-in macOS Engine</option>
                 </select>
               </div>
 
@@ -278,7 +278,7 @@
                   <button class="btn btn-secondary" id="btn-wsm-check" type="button">Check PC</button>
                 </div>
 
-                <div class="wsm-checks-grid" id="wsm-checks-grid" aria-label="PC readiness checks for WSM">
+                <div class="wsm-checks-grid" id="wsm-checks-grid" aria-label="PC readiness checks for macOS engine">
                   <div class="wsm-check-item" data-state="loading">
                     <div class="wsm-check-top"><span>WHPX</span><span class="wsm-pill">Checking...</span></div>
                     <div class="wsm-check-detail">Hardware virtualization</div>
@@ -298,13 +298,13 @@
                 </div>
 
                 <div class="wsm-guided-actions">
-                  <p class="wsm-disclosure" id="wsm-runtime-status">No separate WSM install needed. CrossMac downloads and SHA-256 verifies the portable engine (~122 MB), then provisions macOS directly from Apple (~20 GB, ~40 to 60 min).</p>
+                  <p class="wsm-disclosure" id="wsm-runtime-status">CrossMac downloads and SHA-256 verifies its built-in portable macOS engine (~122 MB), then provisions macOS directly from Apple (~20 GB, ~40 to 60 min).</p>
                   <div class="wsm-action-btns">
                     <button class="btn btn-primary btn-progress" id="btn-wsm-download" type="button">
                       <span class="btn-fill" id="wsm-dl-fill" aria-hidden="true"></span>
                       <span class="btn-label" id="wsm-dl-label">Install Built-in macOS Engine (~122 MB)</span>
                     </button>
-                    <button class="btn btn-secondary" id="btn-wsm-sync" type="button" disabled>Sync WSM Apps to Bottles</button>
+                    <button class="btn btn-secondary" id="btn-wsm-sync" type="button" disabled>Sync macOS Apps to Bottles</button>
                   </div>
                   <div class="wsm-action-status" id="wsm-action-status" role="status" aria-live="polite" hidden></div>
                 </div>
@@ -339,7 +339,7 @@
                       <button class="btn btn-secondary" id="btn-wsm-desktop-open" type="button">Open Mac Desktop</button>
                     </div>
                   </div>
-                  <p class="wsm-ctrl-note" id="wsm-ctrl-note">WSM service is idle (zero background RAM). Click Start VM or launch a WSM app to wake it.</p>
+                  <p class="wsm-ctrl-note" id="wsm-ctrl-note">macOS runtime service is idle (zero background RAM). Click Start VM or launch a macOS app to wake it.</p>
 
                   <label class="toggle" for="wsm-desktop-mode">
                     <input type="checkbox" id="wsm-desktop-mode">
@@ -382,20 +382,13 @@
                 </div>
 
                 <div class="wsm-credits">
-                  <span>Credits:</span>
-                  <span>Powered by</span>
-                  <a href="https://github.com/mxhm11cr/WSM" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM">WSM portable engine (Apache-2.0)</a>
-                  <span aria-hidden="true">·</span>
-                  <span>Analysis by</span>
-                  <a href="https://github.com/morluto/rea" class="ext-link" data-external-url="https://github.com/morluto/rea">REA (MIT)</a>
-                  <span aria-hidden="true">·</span>
+                  <span>Terms:</span>
                   <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple macOS SLA</a>
                 </div>
               </div>
 
               <div class="runner-links">
-                <span class="runner-links-label">External upstream projects:</span>
-                <a href="https://github.com/mxhm11cr/WSM/releases" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM/releases">WSM Official Releases (mxhm11cr/WSM)</a>
+                <span class="runner-links-label">Optional WSL2 runner:</span>
                 <a href="https://github.com/darlinghq/darling" class="ext-link" data-external-url="https://github.com/darlinghq/darling">Darling on GitHub (darlinghq/darling)</a>
               </div>
 

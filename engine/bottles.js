@@ -549,7 +549,7 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
   } else {
     const wsmInfo = optionalRunner.findOptionalWsm();
     if (!wsmInfo || !wsmInfo.wsmPath) {
-      throw new Error("WSM is not installed on this computer.");
+      throw new Error("Built-in macOS Engine is not installed yet.");
     }
     apps = await optionalRunner.listWsmApps(wsmInfo.wsmPath);
     if (!wsmRoot) {
@@ -611,7 +611,7 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
       version: String(app.version || "1.0").trim() || "1.0",
       engine: "macos-native",
       recipeId: "wsm-sync",
-      recipeName: "WSM Synced App",
+      recipeName: "macOS Runtime App",
       launchMode: "external-runner",
       supportsNative: false,
       preferredMode: "external",

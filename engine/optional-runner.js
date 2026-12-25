@@ -364,7 +364,7 @@ async function probeWsmHostReadiness(homeDir = os.homedir()) {
   if (doctor && typeof doctor.whpx === "boolean") {
     whpxStatus = doctor.whpx ? "ready" : "fail";
     whpxDetail = doctor.whpx
-      ? "Verified by wsm doctor"
+      ? "Verified by hardware check"
       : (doctor.whpxError || "WHPX partition check failed");
   } else if (isArm64) {
     whpxStatus = "warn";
@@ -490,7 +490,7 @@ function httpRequestWithRedirects(rawUrl, { headers = {}, timeoutMs = 15000, all
       if (code >= 300 && code < 400 && res.headers.location) {
         res.resume();
         if (remaining <= 0) {
-          reject(new Error("Too many redirects while contacting WSM release server."));
+          reject(new Error("Too many redirects while contacting macOS engine release server."));
           return;
         }
         const nextUrl = new URL(res.headers.location, parsed).href;
@@ -536,7 +536,7 @@ async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTes
   const portableZip = assets.find((a) => a && typeof a.name === "string" && /^WSM-.*-win64\.zip$/i.test(a.name));
   const installer = assets.find((a) => a && typeof a.name === "string" && /^WSM-Setup-.*\.exe$/i.test(a.name));
   if (!portableZip?.browser_download_url && !installer?.browser_download_url) {
-    throw new Error("Could not find WSM portable zip or installer in the latest official release.");
+    throw new Error("Could not find portable macOS engine archive in the latest release.");
   }
 
   const findSha = (asset) => {
@@ -555,7 +555,7 @@ async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTes
   if (!allowTestOrigin) {
     for (const u of [portableZipUrl, portableSha256Url, installerUrl, sha256Url]) {
       if (u && !u.startsWith(WSM_DOWNLOAD_PREFIX)) {
-        throw new Error("Refusing WSM asset URL outside official GitHub Releases.");
+        throw new Error("Refusing macOS engine asset URL outside official GitHub Releases.");
       }
     }
   }
@@ -601,7 +601,7 @@ async function installBuiltInMacOsEngine({
 } = {}) {
   const meta = releaseMeta || await fetchLatestWsmRelease({ allowTestOrigin });
   if (!meta.portableZipUrl || !meta.portableZipName) {
-    throw new Error("Latest official WSM release does not include a portable win64 archive.");
+    throw new Error("Latest release does not include a portable win64 macOS engine archive.");
   }
   if (!allowTestOrigin && !String(meta.portableZipUrl).startsWith(WSM_DOWNLOAD_PREFIX)) {
     throw new Error("Refusing portable engine URL outside official GitHub Releases.");
@@ -766,13 +766,13 @@ async function downloadOfficialWsmInstaller({
   const partPath = `${finalPath}.part`;
 
   if (!allowTestOrigin && !String(meta.installerUrl || "").startsWith(WSM_DOWNLOAD_PREFIX)) {
-    throw new Error("Refusing WSM installer URL outside official GitHub Releases.");
+    throw new Error("Refusing macOS engine installer URL outside official GitHub Releases.");
   }
 
   let expectedSha256 = null;
   if (meta.sha256Url) {
     if (!allowTestOrigin && !String(meta.sha256Url).startsWith(WSM_DOWNLOAD_PREFIX)) {
-      throw new Error("Refusing WSM checksum URL outside official GitHub Releases.");
+      throw new Error("Refusing macOS engine checksum URL outside official GitHub Releases.");
     }
     const shaText = await readResponseText(meta.sha256Url, {
       headers: { "User-Agent": "CrossMac/1.1.0" },
@@ -841,7 +841,7 @@ async function downloadOfficialWsmInstaller({
     });
 
     if (expectedSha256 && sha256 !== expectedSha256) {
-      throw new Error("SHA-256 verification failed for official WSM installer.");
+      throw new Error("SHA-256 verification failed for macOS engine installer.");
     }
 
     if (fs.existsSync(finalPath)) {
@@ -890,7 +890,7 @@ function buildWsmInvocation(wsmInfo, targetPath, { bundleId = "", registeredInWs
   if (wsmPath && cleanTarget) {
     return { exe: wsmPath, args: ["open", cleanTarget], action: "open" };
   }
-  throw new Error("No usable WSM executable or target path available.");
+  throw new Error("No usable macOS engine executable or target path available.");
 }
 
 function findWslExecutable() {
@@ -939,7 +939,7 @@ async function detectOptionalRunners(rawConfig) {
     available: Boolean(wsmInfo),
     source: wsmInfo?.source || null,
     provisioned: Boolean(wsmInfo?.provisioned),
-    label: wsmInfo?.source === "embedded" ? "Built-in macOS Engine" : "WSM (macOS VM)",
+    label: "Built-in macOS Engine",
     path: wsmInfo ? (wsmInfo.launcherPath || wsmInfo.wsmPath) : null,
     wsmPath: wsmInfo ? wsmInfo.wsmPath : null,
     launcherPath: wsmInfo ? wsmInfo.launcherPath : null,
@@ -1017,8 +1017,8 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
         try {
           const dres = await wsmDaemon.launchAppViaWsmd(bundleId, { wsmInfo: detected.wsm });
           if (dres.ok) {
-            onLog(`[WSM daemon] Launched ${bundleId}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
-            if (dres.hint) onLog(`[WSM hint] ${dres.hint}\n`);
+            onLog(`[macOS engine] Launched ${bundleId}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
+            if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
             return { ok: true, code: 0, runner: runnerLabel, daemon: true, hint: dres.hint || "" };
           }
         } catch { /* fall back to wsmlaunch.exe */ }
@@ -1032,11 +1032,11 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
     exe = inv.exe;
     args = inv.args;
     if (inv.action === "launch-bundle") {
-      onLog(`[WSM] Launching registered app ${bundleId} via ${path.basename(exe)}\n`);
+      onLog(`[macOS engine] Launching registered app ${bundleId}\n`);
     } else if (inv.action === "install") {
-      onLog(`[WSM] Installing ${path.basename(absTarget)} via ${path.basename(exe)} --install\n`);
+      onLog(`[macOS engine] Installing ${path.basename(absTarget)}\n`);
     } else {
-      onLog(`[WSM] Opening ${path.basename(absTarget)} via ${path.basename(exe)} open\n`);
+      onLog(`[macOS engine] Opening ${path.basename(absTarget)}\n`);
     }
   } else if (runnerId === "wsl-darling") {
     if (!targetExists) {

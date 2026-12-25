@@ -20,16 +20,16 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Built-in macOS Engine (Mode 2) in Light mode with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and WSM/REA/Apple credits" width="840"><br>
-  <em>Built-in macOS Engine (off by default, Light mode): no separate WSM install required. Download the SHA-256-verified portable engine inside CrossMac, provision macOS directly from Apple, and control the VM right in Settings.</em>
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Built-in macOS Engine (Mode 2) with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and CPU/RAM/GPU tuning" width="840"><br>
+  <em>Built-in macOS Engine (off by default): clean CrossMac UI with no separate companion app required. Download the SHA-256-verified portable engine inside CrossMac, provision macOS directly from Apple, and control the VM right in Settings.</em>
 </p>
 
 ## Downloads
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `67f3d431afb2242a54b93ae123790666d12aa938314b2154e08004309e80be2e` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `f043bbba90af5dd86c933e174f240797622acad31f4095ebdf2aef55a33fc2fc` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `8774ca1fb9462e159185ea049f66d2d821816a6da6a48a5b7f6593b77842f6bf` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `850bf5ea4d403a22ff634a8c17cbb941152e99adbf9ffb8cf1c81d1c818c17fa` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
