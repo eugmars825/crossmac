@@ -92,7 +92,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "CrossMac",
-      "artifactName": "CrossMac-${version}-win-x64-Setup.${ext}"
+      "artifactName": "CrossMac-${version}-win-x64-Setup.${ext}",
+      "include": "build/installer.nsh"
     }
   }
 }

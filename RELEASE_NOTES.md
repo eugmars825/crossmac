@@ -28,14 +28,16 @@
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `8774ca1fb9462e159185ea049f66d2d821816a6da6a48a5b7f6593b77842f6bf` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `850bf5ea4d403a22ff634a8c17cbb941152e99adbf9ffb8cf1c81d1c818c17fa` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `09583e283c944a4d1ea9380eb27c40e457f1001ccca42e149da6b901808a8842` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `01fb102db9e69717fe7d0fa6f3653791f644ae2a4c4c747fa3d090c716e82c70` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
 
 ## What's New in v1.1.0
 
+- **Upgrade confirmation prompt in Setup**:
+  - When an older or existing CrossMac version is detected in HKCU/HKLM, `CrossMac-1.1.0-win-x64-Setup.exe` shows an **OK/Cancel** dialog asking to uninstall the old version and install `v1.1.0`, while keeping user bottles and macOS runtime data intact. Silent (`/S`) installs skip the prompt automatically.
 - **Built-in Portable macOS Engine for Mode 2 (zero separate WSM install required)**:
   - Mode 1 (**Zero-VM Native**) remains 100% standalone and the default.
   - When you opt in to Mode 2 for compiled Swift/AppKit/Metal apps, click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads the open-source portable archive (`WSM-*-win64.zip`) from official GitHub Releases over allowlisted HTTPS hosts, verifies its SHA-256, extracts it cleanly into `<CROSSMAC_HOME>\macos-runtime\` (isolated via `WSM_ROOT`), and preserves your VM disk and registered apps across updates.
