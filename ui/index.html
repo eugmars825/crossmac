@@ -308,6 +308,68 @@
                   </div>
                   <div class="wsm-action-status" id="wsm-action-status" role="status" aria-live="polite" hidden></div>
                 </div>
+
+                <div class="wsm-control-panel" id="wsm-control-panel" hidden>
+                  <div class="wsm-ctrl-head">
+                    <div class="wsm-ctrl-title">
+                      <span>macOS VM Runtime</span>
+                      <span class="badge badge-neutral" id="wsm-vm-badge">Service idle</span>
+                    </div>
+                    <div class="wsm-ctrl-btns">
+                      <button class="btn btn-secondary" id="btn-wsm-start" type="button">Start VM</button>
+                      <button class="btn btn-secondary" id="btn-wsm-sleep" type="button" disabled>Pause</button>
+                      <button class="btn btn-secondary" id="btn-wsm-stop" type="button" disabled>Stop</button>
+                      <button class="btn btn-secondary" id="btn-wsm-desktop-open" type="button">Open Mac Desktop</button>
+                    </div>
+                  </div>
+                  <p class="wsm-ctrl-note" id="wsm-ctrl-note">WSM service is idle (zero background RAM). Click Start VM or launch a WSM app to wake it.</p>
+
+                  <label class="toggle" for="wsm-desktop-mode">
+                    <input type="checkbox" id="wsm-desktop-mode">
+                    <span>Mac Mode (full macOS desktop in one window)</span>
+                  </label>
+
+                  <div class="wsm-settings-row">
+                    <div class="field-row">
+                      <label class="field-label" for="wsm-cpus">vCPUs</label>
+                      <select id="wsm-cpus" class="field-select">
+                        <option value="2">2 cores</option>
+                        <option value="4" selected>4 cores</option>
+                        <option value="6">6 cores</option>
+                        <option value="8">8 cores</option>
+                        <option value="12">12 cores</option>
+                        <option value="16">16 cores</option>
+                      </select>
+                    </div>
+                    <div class="field-row">
+                      <label class="field-label" for="wsm-ram">RAM</label>
+                      <select id="wsm-ram" class="field-select">
+                        <option value="4096">4 GB</option>
+                        <option value="6144">6 GB</option>
+                        <option value="8192" selected>8 GB</option>
+                        <option value="12288">12 GB</option>
+                        <option value="16384">16 GB</option>
+                        <option value="24576">24 GB</option>
+                        <option value="32768">32 GB</option>
+                      </select>
+                    </div>
+                    <div class="field-row">
+                      <label class="field-label" for="wsm-graphics">Graphics</label>
+                      <select id="wsm-graphics" class="field-select">
+                        <option value="reims-vgpu">GPU Acceleration (Vulkan/Metal)</option>
+                        <option value="vmware-svga">Compatible (Software SVGA)</option>
+                      </select>
+                    </div>
+                    <button class="btn btn-secondary" id="btn-wsm-apply" type="button" disabled>Apply VM Settings</button>
+                  </div>
+                </div>
+
+                <div class="wsm-credits">
+                  <span>Credits:</span>
+                  <a href="https://github.com/mxhm11cr/WSM" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM">WSM (Apache-2.0)</a>
+                  <span aria-hidden="true">·</span>
+                  <a href="https://github.com/morluto/rea" class="ext-link" data-external-url="https://github.com/morluto/rea">REA (MIT)</a>
+                </div>
               </div>
 
               <div class="runner-links">

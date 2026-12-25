@@ -529,6 +529,8 @@ async function probeWsmHostUI() {
       }
       syncBtn.disabled = false;
       syncBtn.textContent = appCount > 0 ? `Sync WSM Apps (${appCount})` : "Sync WSM Apps to Bottles";
+      $("wsm-control-panel").hidden = false;
+      refreshWsmDaemonUI();
     } else {
       statusEl.textContent = res.overallReady
         ? "This PC meets WSM minimums. First-time macOS setup inside WSM downloads ~20 GB from Apple and takes ~40 to 60 minutes."
@@ -540,6 +542,7 @@ async function probeWsmHostUI() {
       }
       syncBtn.disabled = true;
       syncBtn.textContent = "Sync WSM Apps to Bottles";
+      $("wsm-control-panel").hidden = true;
     }
     return res;
   } catch (err) {
@@ -1123,6 +1126,163 @@ $("btn-wsm-download").addEventListener("click", async () => {
   } finally {
     wsmDownloadInProgress = false;
     dlBtn.disabled = false;
+  }
+});
+
+async function refreshWsmDaemonUI() {
+  const badge = $("wsm-vm-badge");
+  const note = $("wsm-ctrl-note");
+  const startBtn = $("btn-wsm-start");
+  const sleepBtn = $("btn-wsm-sleep");
+  const stopBtn = $("btn-wsm-stop");
+  const applyBtn = $("btn-wsm-apply");
+  const dmToggle = $("wsm-desktop-mode");
+  const cpusSel = $("wsm-cpus");
+  const ramSel = $("wsm-ram");
+  const gfxSel = $("wsm-graphics");
+  try {
+    const snap = await api.getWsmDaemonStatus();
+    if (!snap || !snap.serviceRunning) {
+      badge.className = "badge badge-neutral";
+      badge.textContent = "Service idle";
+      note.textContent = "WSM service is idle (zero background RAM). Click Start VM or launch a WSM app to wake it.";
+      startBtn.disabled = false;
+      sleepBtn.disabled = true;
+      stopBtn.disabled = true;
+      applyBtn.disabled = true;
+      return snap;
+    }
+
+    const st = String(snap.vm?.state || "stopped").toLowerCase();
+    if (st === "running" || st === "ready" || st === "waiting_for_guest") {
+      badge.className = "badge badge-success";
+      badge.innerHTML = `${ICONS.check}${escapeHtml(st === "waiting_for_guest" ? "Booting" : "Running")}`;
+      sleepBtn.disabled = false;
+      stopBtn.disabled = false;
+      startBtn.disabled = true;
+    } else if (st === "paused" || st === "sleeping") {
+      badge.className = "badge badge-warning";
+      badge.innerHTML = `${ICONS.warn}Paused`;
+      startBtn.disabled = false;
+      sleepBtn.disabled = true;
+      stopBtn.disabled = false;
+    } else {
+      badge.className = "badge badge-neutral";
+      badge.textContent = st === "stopped" ? "Stopped" : st;
+      startBtn.disabled = false;
+      sleepBtn.disabled = true;
+      stopBtn.disabled = true;
+    }
+
+    const winCount = Number(snap.vm?.open_windows || 0);
+    const ramMb = Number(snap.vm?.working_set_mb || 0);
+    note.textContent = ramMb > 0
+      ? `WSM service active (${ramMb} MB host RAM, ${winCount} open window${winCount === 1 ? "" : "s"}).`
+      : "WSM service active. Resource and graphics changes apply at next VM start.";
+    applyBtn.disabled = false;
+
+    if (snap.desktopMode && typeof snap.desktopMode.enabled === "boolean") {
+      dmToggle.checked = snap.desktopMode.enabled;
+    }
+    if (snap.resources) {
+      const maxCpus = Number(snap.resources.max_cpus || 16);
+      const maxMib = Number(snap.resources.max_mib || 32768);
+      Array.from(cpusSel.options).forEach((opt) => { opt.disabled = Number(opt.value) > maxCpus; });
+      Array.from(ramSel.options).forEach((opt) => { opt.disabled = Number(opt.value) > maxMib; });
+      if (snap.resources.cpus) cpusSel.value = String(snap.resources.cpus);
+      if (snap.resources.memory_mib) ramSel.value = String(snap.resources.memory_mib);
+    }
+    if (snap.graphics?.mode) {
+      gfxSel.value = snap.graphics.mode;
+    }
+    return snap;
+  } catch (err) {
+    badge.className = "badge badge-neutral";
+    badge.textContent = "Service idle";
+    note.textContent = `Could not query WSM service: ${cleanErr(err)}`;
+    return null;
+  }
+}
+
+$("btn-wsm-start").addEventListener("click", async () => {
+  const btn = $("btn-wsm-start");
+  btn.disabled = true;
+  try {
+    await api.runWsmVmAction("start");
+    toast("WSM macOS VM started");
+  } catch (err) {
+    toast(`Could not start VM: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    await refreshWsmDaemonUI();
+  }
+});
+
+$("btn-wsm-sleep").addEventListener("click", async () => {
+  const btn = $("btn-wsm-sleep");
+  btn.disabled = true;
+  try {
+    await api.runWsmVmAction("sleep");
+    toast("WSM macOS VM paused");
+  } catch (err) {
+    toast(`Could not pause VM: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    await refreshWsmDaemonUI();
+  }
+});
+
+$("btn-wsm-stop").addEventListener("click", async () => {
+  const btn = $("btn-wsm-stop");
+  btn.disabled = true;
+  try {
+    await api.runWsmVmAction("stop");
+    toast("WSM macOS VM stopped");
+  } catch (err) {
+    toast(`Could not stop VM: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    await refreshWsmDaemonUI();
+  }
+});
+
+$("btn-wsm-desktop-open").addEventListener("click", async () => {
+  const btn = $("btn-wsm-desktop-open");
+  btn.disabled = true;
+  try {
+    await api.setWsmDesktopMode({ open: true });
+    toast("Opened Mac Desktop via WSM");
+  } catch (err) {
+    toast(`Could not open Mac Desktop: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    btn.disabled = false;
+    await refreshWsmDaemonUI();
+  }
+});
+
+$("wsm-desktop-mode").addEventListener("change", async (e) => {
+  const input = e.currentTarget;
+  try {
+    await api.setWsmDesktopMode({ enabled: input.checked });
+    toast(input.checked ? "WSM Mac Mode enabled" : "WSM Mac Mode disabled");
+  } catch (err) {
+    input.checked = !input.checked;
+    toast(`Could not toggle Mac Mode: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("btn-wsm-apply").addEventListener("click", async () => {
+  const btn = $("btn-wsm-apply");
+  btn.disabled = true;
+  try {
+    const resOut = await api.saveWsmResources({
+      cpus: Number($("wsm-cpus").value),
+      memoryMib: Number($("wsm-ram").value),
+    });
+    await api.saveWsmGraphics({ mode: $("wsm-graphics").value });
+    toast(resOut?.restart_needed ? "VM settings saved (restart VM to apply)" : "VM settings saved");
+  } catch (err) {
+    toast(`Could not save VM settings: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    btn.disabled = false;
+    await refreshWsmDaemonUI();
   }
 });
 

@@ -54,7 +54,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 ### Detected immediately as macOS-only
 - **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
 - There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
-- **Optional external runner, guided WSM setup & two-mode per-app switching (v1.1.0, off by default)**: Mode 2 stays dormant unless you explicitly activate it in **Settings** because an app requires compiled Apple frameworks (Swift, AppKit, or Metal). Once enabled, compatible apps can switch per bottle between **Zero-VM Native** and **External Runner** while preserving `userData`. Supported external runners you install yourself: a custom command template, [Darling](https://github.com/darlinghq/darling) in WSL2, or [WSM](https://github.com/mxhm11cr/WSM/releases) with a **Guided WSM setup** panel (live WHPX / RAM / Disk / Vulkan PC check, SHA-256-verified official WSM installer download, `wsm doctor` status, one-click `wsm apps` sync that never overwrites native bottles, and `wsmlaunch.exe --install <file>` / `<bundleId>` dispatch). Note that WSM requires heavy setup and a multi-GB macOS image you install yourself. CrossMac never bundles or requires a VM.
+- **Optional external runner, guided WSM setup & two-mode per-app switching (v1.1.0, off by default)**: Mode 2 stays dormant unless you explicitly activate it in **Settings** because an app requires compiled Apple frameworks (Swift, AppKit, or Metal). Once enabled, compatible apps can switch per bottle between **Zero-VM Native** and **External Runner** while preserving `userData`. Supported external runners you install yourself: a custom command template, [Darling](https://github.com/darlinghq/darling) in WSL2, or [WSM](https://github.com/mxhm11cr/WSM/releases) with a **Guided WSM setup** panel (live WHPX / RAM / Disk / Vulkan PC check, SHA-256-verified official WSM installer download, `wsm doctor` status, one-click `wsm apps` sync that never overwrites native bottles, and full `wsmd.exe` runtime controls: **Start / Pause / Stop VM**, **Mac Mode**, **vCPUs / RAM / Graphics**). See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map. CrossMac never bundles or requires a VM.
 
 <p align="center">
   <img src="docs/screenshots/two-mode-switch.png" alt="CrossMac Bottle Details showing the per-app Zero-VM Native and External Runner mode switcher for Freehand" width="880"><br>
@@ -62,8 +62,8 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing opt-in Guided WSM setup with live WHPX, RAM, Disk, and Vulkan readiness checks, official WSM installer button, and Sync WSM Apps action" width="880"><br>
-  <em>Guided WSM setup (v1.1.0, off by default): activate only when an app needs it to check PC readiness (WHPX, RAM, Disk, Vulkan / GPU), download/update the SHA-256-verified official WSM installer, and sync registered WSM apps into Bottles.</em>
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Guided WSM setup with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Sync WSM Apps action, and upstream credits" width="880"><br>
+  <em>Guided WSM setup &amp; runtime controls (v1.1.0, off by default): activate only when an app needs it for PC readiness checks, SHA-256-verified official WSM installer download, VM start/pause/stop, Mac Mode, CPU/RAM/GPU tuning, and WSM app sync.</em>
 </p>
 
 ## Install (End Users)
@@ -99,7 +99,10 @@ Prebuilt native sidecars (such as the Freehand Windows backend) are intentionall
 - **`engine/`**: Pure-Node `.dmg`/`.zip` inspector (`inspector.js`), XML and binary plist parser (`plist.js`), `.icns` to multi-size `.ico` converter (`icns.js`), ASAR reader/extractor (`asar.js`), Mach-O binary detector, atomic bottle staging with `userData` preservation (`bottles.js`), recipe matching (`recipes.js`), and Windows shortcut / `.dmg` handler helpers (`windows-os.js`).
 - **`ui/`**: Accessible Dark and Light desktop UI with keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
 
-## License and Third-Party Notices
+## License, Credits, and Third-Party Notices
 
 - CrossMac is released under the [MIT License](LICENSE).
 - Bundled release builds include **7-Zip** (`7z.exe`, `7z.dll`), licensed under the GNU LGPL-2.1. See [resources/tools/7z-LICENSE.txt](resources/tools/7z-LICENSE.txt) for details.
+- **WSM (Windows Subsystem for macOS)** by `mxhm11cr` and contributors ([github.com/mxhm11cr/WSM](https://github.com/mxhm11cr/WSM), Apache-2.0): credited for the optional Mode 2 macOS VM daemon API (`wsmd.exe` on `127.0.0.1:17421`) and CLI (`wsm.exe` / `wsmlaunch.exe`). CrossMac does not redistribute WSM, QEMU, `reims-vgpu`, `metal2vulkan`, OpenCore, or macOS.
+- **REA (Reverse Engineer Anything)** by `morluto` and contributors ([github.com/morluto/rea](https://github.com/morluto/rea), MIT): credited for static analysis of WSM's local UI API surface (see [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md)).
+- **Darling** ([github.com/darlinghq/darling](https://github.com/darlinghq/darling), GPL-3.0): credited as an optional user-installed WSL2 runner link.

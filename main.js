@@ -17,6 +17,7 @@ const { inspectMacPackage } = require("./engine/inspector");
 const optionalRunner = require("./engine/optional-runner");
 const paths = require("./engine/paths");
 const winOs = require("./engine/windows-os");
+const wsmDaemon = require("./engine/wsm-daemon");
 
 const ICON_ICO = path.join(__dirname, "build", "icon.ico");
 const ICON_PNG = path.join(__dirname, "build", "icon.png");
@@ -322,4 +323,33 @@ ipcMain.handle("download-wsm-installer", async (_event, opts) => {
 
 ipcMain.handle("sync-wsm-apps", async (_event, opts) => {
   return bottles.syncWsmAppsToBottles(opts || {}, nativeImage);
+});
+
+ipcMain.handle("wsm-daemon-status", async () => {
+  return wsmDaemon.getWsmDaemonSnapshot();
+});
+
+ipcMain.handle("wsm-vm-action", async (_event, action) => {
+  const act = String(action || "").trim().toLowerCase();
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  if (act === "start") return wsmDaemon.vmStart({ wsmInfo });
+  if (act === "sleep") return wsmDaemon.vmSleep();
+  if (act === "stop") return wsmDaemon.vmStop();
+  throw new Error(`Unknown WSM VM action: ${act}`);
+});
+
+ipcMain.handle("wsm-desktop-mode", async (_event, opts) => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  if (opts?.open) return wsmDaemon.openMacDesktop({ wsmInfo });
+  return wsmDaemon.setDesktopMode(Boolean(opts?.enabled), { wsmInfo });
+});
+
+ipcMain.handle("wsm-save-resources", async (_event, opts) => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  return wsmDaemon.setVmResources(opts?.cpus, opts?.memoryMib, { wsmInfo });
+});
+
+ipcMain.handle("wsm-save-graphics", async (_event, opts) => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  return wsmDaemon.setVmGraphics(opts?.mode, { wsmInfo });
 });

@@ -11,6 +11,7 @@ const https = require("node:https");
 const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
+const wsmDaemon = require("./wsm-daemon");
 
 const execFileAsync = promisify(execFile);
 
@@ -28,6 +29,7 @@ const UPSTREAM_LINKS = Object.freeze({
   wsm: "https://github.com/mxhm11cr/WSM/releases",
   wsmRepo: "https://github.com/mxhm11cr/WSM",
   darling: "https://github.com/darlinghq/darling",
+  rea: "https://github.com/morluto/rea",
 });
 
 const VALID_PROVIDERS = new Set(["auto", "custom", "wsl-darling", "wsm"]);
@@ -768,6 +770,19 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
       : false;
     if (!targetExists && !registeredInWsm) {
       throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
+    }
+    if (registeredInWsm && bundleId) {
+      const daemonUp = await wsmDaemon.isWsmdHealthy();
+      if (daemonUp) {
+        try {
+          const dres = await wsmDaemon.launchAppViaWsmd(bundleId, { wsmInfo: detected.wsm });
+          if (dres.ok) {
+            onLog(`[WSM daemon] Launched ${bundleId}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
+            if (dres.hint) onLog(`[WSM hint] ${dres.hint}\n`);
+            return { ok: true, code: 0, runner: runnerLabel, daemon: true, hint: dres.hint || "" };
+          }
+        } catch { /* fall back to wsmlaunch.exe */ }
+      }
     }
     const inv = buildWsmInvocation(
       detected.wsm,
