@@ -54,7 +54,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 ### Detected immediately as macOS-only
 - **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
 - There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
-- **Optional external runner, guided WSM setup & two-mode per-app switching (v1.1.0, off by default)**: Mode 2 stays dormant unless you explicitly activate it in **Settings** because an app requires compiled Apple frameworks (Swift, AppKit, or Metal). Once enabled, compatible apps can switch per bottle between **Zero-VM Native** and **External Runner** while preserving `userData`. Supported external runners you install yourself: a custom command template, [Darling](https://github.com/darlinghq/darling) in WSL2, or [WSM](https://github.com/mxhm11cr/WSM/releases) with a **Guided WSM setup** panel (live WHPX / RAM / Disk / Vulkan PC check, SHA-256-verified official WSM installer download, `wsm doctor` status, one-click `wsm apps` sync that never overwrites native bottles, and full `wsmd.exe` runtime controls: **Start / Pause / Stop VM**, **Mac Mode**, **vCPUs / RAM / Graphics**). See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map. CrossMac never bundles or requires a VM.
+- **Optional Built-in macOS Engine (Mode 2, v1.1.0, off by default, no separate WSM install required)**: Mode 1 (Zero-VM Native) is always the default. If an app requires compiled Apple frameworks (Swift, AppKit, or Metal), activate Mode 2 in **Settings** and click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads and SHA-256 verifies the open-source portable engine archive (`WSM-*-win64.zip`, powered by `mxhm11cr/WSM`) directly into CrossMac's own isolated `macos-runtime\` folder (`WSM_ROOT`), guides first-time macOS provisioning directly from Apple (~20 GB, ~40 to 60 min, Apple SLA acceptance required), and provides full `wsmd.exe` VM controls (**Start / Pause / Stop**, **Mac Mode**, **vCPUs / RAM / Graphics**, **Sync WSM Apps**). Custom commands and [Darling](https://github.com/darlinghq/darling) in WSL2 remain available as alternatives, and existing standalone WSM runtimes are reused automatically if already installed. See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map.
 
 <p align="center">
   <img src="docs/screenshots/two-mode-switch.png" alt="CrossMac Bottle Details showing the per-app Zero-VM Native and External Runner mode switcher for Freehand" width="880"><br>
@@ -62,8 +62,8 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Guided WSM setup with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Sync WSM Apps action, and upstream credits" width="880"><br>
-  <em>Guided WSM setup &amp; runtime controls (v1.1.0, off by default): activate only when an app needs it for PC readiness checks, SHA-256-verified official WSM installer download, VM start/pause/stop, Mac Mode, CPU/RAM/GPU tuning, and WSM app sync.</em>
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Built-in macOS Engine (Mode 2) in Light mode with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and WSM/REA/Apple credits" width="880"><br>
+  <em>Built-in macOS Engine (v1.1.0, Light mode, off by default): run both Mode 1 and Mode 2 directly inside CrossMac with no separate WSM app required, plus full VM runtime controls, hardware tuning, and upstream credits.</em>
 </p>
 
 ## Install (End Users)

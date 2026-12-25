@@ -11,6 +11,7 @@ const https = require("node:https");
 const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
+const paths = require("./paths");
 const wsmDaemon = require("./wsm-daemon");
 
 const execFileAsync = promisify(execFile);
@@ -30,6 +31,7 @@ const UPSTREAM_LINKS = Object.freeze({
   wsmRepo: "https://github.com/mxhm11cr/WSM",
   darling: "https://github.com/darlinghq/darling",
   rea: "https://github.com/morluto/rea",
+  appleSla: "https://www.apple.com/legal/sla/",
 });
 
 const VALID_PROVIDERS = new Set(["auto", "custom", "wsl-darling", "wsm"]);
@@ -107,39 +109,84 @@ function buildCustomInvocation(template, targetPath) {
   return { exe, args };
 }
 
+function getEmbeddedRuntimeRoot() {
+  return path.join(paths.getHome(), "macos-runtime");
+}
+
+function buildWsmEnv(wsmInfo) {
+  if (wsmInfo && wsmInfo.wsmRoot) {
+    return { ...process.env, WSM_ROOT: wsmInfo.wsmRoot };
+  }
+  return process.env;
+}
+
+function makeWsmInfo({ wsmPath = null, launcherPath = null, wsmRoot = null, source = "external" }) {
+  if (!wsmPath && !launcherPath) return null;
+  const resolvedRoot = wsmRoot || path.resolve(path.dirname(wsmPath || launcherPath), "..");
+  const readyMarker = path.join(resolvedRoot, "runtime", "config", "runtime-ready.json");
+  return {
+    wsmPath,
+    launcherPath,
+    wsmRoot: resolvedRoot,
+    source,
+    provisioned: fs.existsSync(readyMarker),
+  };
+}
+
 function findOptionalWsm() {
+  // 1. Explicit env overrides
+  if (process.env.WSM_BIN || process.env.WSM_LAUNCH_BIN) {
+    const dirs = [];
+    const wsmCandidates = [];
+    const launcherCandidates = [];
+    if (process.env.WSM_BIN) {
+      const raw = process.env.WSM_BIN;
+      if (path.basename(raw).toLowerCase() === "wsmlaunch.exe") launcherCandidates.push(raw);
+      else wsmCandidates.push(raw);
+      dirs.push(path.dirname(raw));
+    }
+    if (process.env.WSM_LAUNCH_BIN) {
+      launcherCandidates.push(process.env.WSM_LAUNCH_BIN);
+      dirs.push(path.dirname(process.env.WSM_LAUNCH_BIN));
+    }
+    for (const dir of dirs) {
+      wsmCandidates.push(path.join(dir, "wsm.exe"));
+      launcherCandidates.push(path.join(dir, "wsmlaunch.exe"));
+    }
+    const wsmPath = wsmCandidates.find((c) => c && fs.existsSync(c)) || null;
+    const launcherPath = launcherCandidates.find((c) => c && fs.existsSync(c)) || null;
+    const found = makeWsmInfo({ wsmPath, launcherPath, source: "env" });
+    if (found) return found;
+  }
+
+  // 2. CrossMac built-in embedded portable engine (zero separate WSM app needed)
+  const embeddedRoot = getEmbeddedRuntimeRoot();
+  const embeddedBin = path.join(embeddedRoot, "bin");
+  const embWsm = path.join(embeddedBin, "wsm.exe");
+  const embLaunch = path.join(embeddedBin, "wsmlaunch.exe");
+  const embInfo = makeWsmInfo({
+    wsmPath: fs.existsSync(embWsm) ? embWsm : null,
+    launcherPath: fs.existsSync(embLaunch) ? embLaunch : null,
+    wsmRoot: embeddedRoot,
+    source: "embedded",
+  });
+  if (embInfo) return embInfo;
+
+  // 3. Optional reuse of standalone WSM install if present
+  if (process.env.CROSSMAC_IGNORE_EXTERNAL_WSM === "1") {
+    return null;
+  }
   const dirs = [];
-  const wsmCandidates = [];
-  const launcherCandidates = [];
-
-  if (process.env.WSM_BIN) {
-    const raw = process.env.WSM_BIN;
-    const base = path.basename(raw).toLowerCase();
-    if (base === "wsmlaunch.exe") launcherCandidates.push(raw);
-    else wsmCandidates.push(raw);
-    dirs.push(path.dirname(raw));
-  }
-  if (process.env.WSM_LAUNCH_BIN) {
-    launcherCandidates.push(process.env.WSM_LAUNCH_BIN);
-    dirs.push(path.dirname(process.env.WSM_LAUNCH_BIN));
-  }
-
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
   dirs.push(path.join(localAppData, "Programs", "WSM", "bin"));
   for (const dir of (process.env.PATH || "").split(path.delimiter)) {
     if (dir) dirs.push(dir);
   }
-
-  for (const dir of dirs) {
-    if (!dir) continue;
-    wsmCandidates.push(path.join(dir, "wsm.exe"));
-    launcherCandidates.push(path.join(dir, "wsmlaunch.exe"));
-  }
-
+  const wsmCandidates = dirs.map((d) => path.join(d, "wsm.exe"));
+  const launcherCandidates = dirs.map((d) => path.join(d, "wsmlaunch.exe"));
   const wsmPath = wsmCandidates.find((c) => c && fs.existsSync(c)) || null;
   const launcherPath = launcherCandidates.find((c) => c && fs.existsSync(c)) || null;
-  if (!wsmPath && !launcherPath) return null;
-  return { wsmPath, launcherPath };
+  return makeWsmInfo({ wsmPath, launcherPath, source: "external" });
 }
 
 function parseWsmAppsOutput(raw) {
@@ -173,12 +220,13 @@ function parseWsmAppsOutput(raw) {
   return out;
 }
 
-async function listWsmApps(wsmPath) {
+async function listWsmApps(wsmPath, wsmInfo = null) {
   if (!wsmPath) return [];
   try {
     const { stdout } = await execFileAsync(wsmPath, ["apps"], {
       windowsHide: true,
       timeout: 3000,
+      env: buildWsmEnv(wsmInfo),
     });
     return parseWsmAppsOutput(stdout);
   } catch {
@@ -186,10 +234,10 @@ async function listWsmApps(wsmPath) {
   }
 }
 
-async function isBundleRegisteredInWsm(wsmPath, bundleId) {
+async function isBundleRegisteredInWsm(wsmPath, bundleId, wsmInfo = null) {
   const targetId = String(bundleId || "").trim().toLowerCase();
   if (!wsmPath || !targetId) return false;
-  const apps = await listWsmApps(wsmPath);
+  const apps = await listWsmApps(wsmPath, wsmInfo);
   return apps.some((entry) => String(entry.id || "").trim().toLowerCase() === targetId);
 }
 
@@ -244,7 +292,7 @@ function parseWsmDoctorOutput(raw, exitOk = false) {
   };
 }
 
-async function probeWsmDoctor(wsmPath) {
+async function probeWsmDoctor(wsmPath, wsmInfo = null) {
   if (!wsmPath) return null;
   let output = "";
   let ok = false;
@@ -252,6 +300,7 @@ async function probeWsmDoctor(wsmPath) {
     const res = await execFileAsync(wsmPath, ["doctor"], {
       windowsHide: true,
       timeout: 3500,
+      env: buildWsmEnv(wsmInfo),
     });
     output = `${res.stdout || ""}\n${res.stderr || ""}`.trim();
     ok = true;
@@ -307,8 +356,8 @@ async function probeWsmHostReadiness(homeDir = os.homedir()) {
   } catch { /* keep fallback values */ }
 
   const wsmInfo = findOptionalWsm();
-  const doctor = wsmInfo && wsmInfo.wsmPath ? await probeWsmDoctor(wsmInfo.wsmPath) : null;
-  const wsmApps = wsmInfo && wsmInfo.wsmPath ? await listWsmApps(wsmInfo.wsmPath) : [];
+  const doctor = wsmInfo && wsmInfo.wsmPath ? await probeWsmDoctor(wsmInfo.wsmPath, wsmInfo) : null;
+  const wsmApps = wsmInfo && wsmInfo.wsmPath ? await listWsmApps(wsmInfo.wsmPath, wsmInfo) : [];
 
   let whpxStatus = "fail";
   let whpxDetail = "Windows Hypervisor Platform unavailable";
@@ -369,7 +418,8 @@ async function probeWsmHostReadiness(homeDir = os.homedir()) {
     vulkanDetail = preferredGpu ? `${preferredGpu} (Vulkan DLL)` : "Vulkan runtime present";
   }
 
-  const wsmRoot = doctor?.wsmRoot
+  const wsmRoot = wsmInfo?.wsmRoot
+    || doctor?.wsmRoot
     || (wsmInfo?.wsmPath ? path.resolve(path.dirname(wsmInfo.wsmPath), "..") : null);
   const overallReady = whpxStatus !== "fail" && ramStatus !== "fail" && diskStatus !== "fail";
 
@@ -389,6 +439,8 @@ async function probeWsmHostReadiness(homeDir = os.homedir()) {
     gpus,
     wsm: {
       available: Boolean(wsmInfo),
+      source: wsmInfo?.source || null,
+      provisioned: Boolean(wsmInfo?.provisioned),
       wsmPath: wsmInfo?.wsmPath || null,
       launcherPath: wsmInfo?.launcherPath || null,
       wsmRoot,
@@ -481,36 +533,221 @@ async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTes
   });
   const data = JSON.parse(text);
   const assets = Array.isArray(data?.assets) ? data.assets : [];
+  const portableZip = assets.find((a) => a && typeof a.name === "string" && /^WSM-.*-win64\.zip$/i.test(a.name));
   const installer = assets.find((a) => a && typeof a.name === "string" && /^WSM-Setup-.*\.exe$/i.test(a.name));
-  if (!installer || !installer.browser_download_url) {
-    throw new Error("Could not find WSM-Setup-*.exe in the latest official WSM release.");
+  if (!portableZip?.browser_download_url && !installer?.browser_download_url) {
+    throw new Error("Could not find WSM portable zip or installer in the latest official release.");
   }
-  const shaAsset = assets.find(
-    (a) => a && typeof a.name === "string" && a.name.toLowerCase() === `${installer.name.toLowerCase()}.sha256`
-  );
-  const installerUrl = String(installer.browser_download_url);
-  const sha256Url = shaAsset?.browser_download_url ? String(shaAsset.browser_download_url) : null;
+
+  const findSha = (asset) => {
+    if (!asset?.name) return null;
+    const match = assets.find(
+      (a) => a && typeof a.name === "string" && a.name.toLowerCase() === `${asset.name.toLowerCase()}.sha256`
+    );
+    return match?.browser_download_url ? String(match.browser_download_url) : null;
+  };
+
+  const portableZipUrl = portableZip?.browser_download_url ? String(portableZip.browser_download_url) : null;
+  const portableSha256Url = findSha(portableZip);
+  const installerUrl = installer?.browser_download_url ? String(installer.browser_download_url) : null;
+  const sha256Url = findSha(installer);
 
   if (!allowTestOrigin) {
-    if (!installerUrl.startsWith(WSM_DOWNLOAD_PREFIX)) {
-      throw new Error("Refusing WSM installer URL outside official GitHub Releases.");
-    }
-    if (sha256Url && !sha256Url.startsWith(WSM_DOWNLOAD_PREFIX)) {
-      throw new Error("Refusing WSM checksum URL outside official GitHub Releases.");
+    for (const u of [portableZipUrl, portableSha256Url, installerUrl, sha256Url]) {
+      if (u && !u.startsWith(WSM_DOWNLOAD_PREFIX)) {
+        throw new Error("Refusing WSM asset URL outside official GitHub Releases.");
+      }
     }
   }
 
   const tag = String(data.tag_name || "").trim();
-  const version = tag.replace(/^v/i, "") || installer.name.replace(/^WSM-Setup-|\.exe$/gi, "");
+  const version = tag.replace(/^v/i, "")
+    || (portableZip?.name || installer?.name || "").replace(/^WSM-(?:Setup-)?|(?:-win64\.zip|\.exe)$/gi, "");
   return {
     tag,
     version,
     releaseUrl: String(data.html_url || UPSTREAM_LINKS.wsm),
-    installerName: path.basename(installer.name),
+    portableZipName: portableZip?.name ? path.basename(portableZip.name) : null,
+    portableZipUrl,
+    portableZipSize: Number(portableZip?.size || 0),
+    portableSha256Url,
+    installerName: installer?.name ? path.basename(installer.name) : null,
     installerUrl,
-    installerSize: Number(installer.size || 0),
+    installerSize: Number(installer?.size || 0),
     sha256Url,
   };
+}
+
+function copyUserStateEntry(src, dst) {
+  if (!fs.existsSync(src)) return;
+  const stat = fs.lstatSync(src);
+  if (stat.isSymbolicLink()) {
+    const target = fs.readlinkSync(src);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    if (fs.existsSync(dst)) fs.rmSync(dst, { recursive: true, force: true });
+    fs.symlinkSync(target, dst, "junction");
+  } else if (stat.isDirectory()) {
+    fs.mkdirSync(dst, { recursive: true });
+    fs.cpSync(src, dst, { recursive: true, force: true });
+  }
+}
+
+async function installBuiltInMacOsEngine({
+  destRoot = getEmbeddedRuntimeRoot(),
+  sevenZipPath = null,
+  onProgress = () => {},
+  releaseMeta = null,
+  allowTestOrigin = false,
+} = {}) {
+  const meta = releaseMeta || await fetchLatestWsmRelease({ allowTestOrigin });
+  if (!meta.portableZipUrl || !meta.portableZipName) {
+    throw new Error("Latest official WSM release does not include a portable win64 archive.");
+  }
+  if (!allowTestOrigin && !String(meta.portableZipUrl).startsWith(WSM_DOWNLOAD_PREFIX)) {
+    throw new Error("Refusing portable engine URL outside official GitHub Releases.");
+  }
+
+  const sevenZip = sevenZipPath || paths.find7z();
+  if (!sevenZip || !fs.existsSync(sevenZip)) {
+    throw new Error("Bundled 7-Zip extractor was not found.");
+  }
+
+  const downloadsDir = path.join(paths.getHome(), "downloads");
+  fs.mkdirSync(downloadsDir, { recursive: true });
+  const zipName = path.basename(String(meta.portableZipName));
+  const zipPath = path.join(downloadsDir, zipName);
+  const zipPartPath = `${zipPath}.part`;
+  const stagingDir = `${destRoot}.staging-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const prevDir = `${destRoot}.prev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  let movedOld = false;
+
+  try {
+    let expectedSha256 = null;
+    if (meta.portableSha256Url) {
+      if (!allowTestOrigin && !String(meta.portableSha256Url).startsWith(WSM_DOWNLOAD_PREFIX)) {
+        throw new Error("Refusing portable engine checksum URL outside official GitHub Releases.");
+      }
+      const shaText = await readResponseText(meta.portableSha256Url, {
+        headers: { "User-Agent": "CrossMac/1.1.0" },
+        timeoutMs: 15000,
+        allowTestOrigin,
+      });
+      const m = shaText.match(/[a-f0-9]{64}/i);
+      if (m) expectedSha256 = m[0].toLowerCase();
+    }
+
+    const res = await httpRequestWithRedirects(meta.portableZipUrl, {
+      headers: { "User-Agent": "CrossMac/1.1.0" },
+      timeoutMs: 120000,
+      allowTestOrigin,
+    });
+    const totalBytes = Number(res.headers["content-length"] || meta.portableZipSize || 0);
+    const hash = crypto.createHash("sha256");
+    let receivedBytes = 0;
+    let lastEmitAt = 0;
+    let lastPercent = -1;
+
+    await new Promise((resolve, reject) => {
+      const out = fs.createWriteStream(zipPartPath);
+      const fail = (err) => {
+        try { out.destroy(); } catch { /* ignore */ }
+        reject(err);
+      };
+      res.on("data", (chunk) => {
+        receivedBytes += chunk.length;
+        hash.update(chunk);
+        const now = Date.now();
+        const percent = totalBytes > 0 ? Math.min(75, Math.round((receivedBytes / totalBytes) * 75)) : 0;
+        if (now - lastEmitAt >= 120 || percent !== lastPercent) {
+          lastEmitAt = now;
+          lastPercent = percent;
+          onProgress({
+            phase: "downloading",
+            percent,
+            receivedBytes,
+            totalBytes,
+            version: meta.version,
+          });
+        }
+      });
+      res.on("error", fail);
+      out.on("error", fail);
+      out.on("finish", resolve);
+      res.pipe(out);
+    });
+
+    const sha256 = hash.digest("hex").toLowerCase();
+    onProgress({ phase: "verifying", percent: 76, receivedBytes, totalBytes: totalBytes || receivedBytes, version: meta.version });
+    if (expectedSha256 && sha256 !== expectedSha256) {
+      throw new Error("SHA-256 verification failed for portable macOS engine archive.");
+    }
+
+    if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+    fs.renameSync(zipPartPath, zipPath);
+
+    onProgress({ phase: "extracting", percent: 78, receivedBytes, totalBytes: totalBytes || receivedBytes, version: meta.version });
+    fs.mkdirSync(stagingDir, { recursive: true });
+    await execFileAsync(sevenZip, ["x", "-y", `-o${stagingDir}`, zipPath], {
+      windowsHide: true,
+      timeout: 240000,
+    });
+
+    let extractedRoot = stagingDir;
+    if (!fs.existsSync(path.join(extractedRoot, "bin", "wsmd.exe"))) {
+      const dirs = fs.readdirSync(stagingDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+      const nested = dirs.find((d) => fs.existsSync(path.join(stagingDir, d.name, "bin", "wsmd.exe")));
+      if (nested) {
+        extractedRoot = path.join(stagingDir, nested.name);
+      }
+    }
+
+    for (const reqExe of ["wsmd.exe", "wsm.exe", "wsmlaunch.exe"]) {
+      if (!fs.existsSync(path.join(extractedRoot, "bin", reqExe))) {
+        throw new Error(`Extracted macOS engine is missing bin/${reqExe}.`);
+      }
+    }
+
+    // Preserve user VM state and registered apps when updating in place.
+    if (fs.existsSync(destRoot)) {
+      const preserveRel = [
+        path.join("runtime", "config"),
+        path.join("runtime", "apps"),
+        path.join("runtime", "reims-ctl", "vms"),
+        path.join("runtime", "reims-ctl", "installers"),
+      ];
+      for (const rel of preserveRel) {
+        copyUserStateEntry(path.join(destRoot, rel), path.join(extractedRoot, rel));
+      }
+      fs.renameSync(destRoot, prevDir);
+      movedOld = true;
+    }
+
+    fs.mkdirSync(path.dirname(destRoot), { recursive: true });
+    fs.renameSync(extractedRoot, destRoot);
+    if (movedOld) {
+      try { fs.rmSync(prevDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+    try { if (fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch { /* ignore */ }
+
+    onProgress({ phase: "ready", percent: 100, receivedBytes, totalBytes: totalBytes || receivedBytes, version: meta.version });
+    return {
+      ok: true,
+      version: meta.version,
+      runtimeRoot: destRoot,
+      sha256,
+      verifiedSha256: Boolean(expectedSha256),
+      sizeBytes: receivedBytes,
+      source: "embedded",
+    };
+  } catch (err) {
+    if (movedOld && !fs.existsSync(destRoot) && fs.existsSync(prevDir)) {
+      try { fs.renameSync(prevDir, destRoot); } catch { /* ignore restore */ }
+    }
+    try { if (fs.existsSync(zipPartPath)) fs.unlinkSync(zipPartPath); } catch { /* ignore */ }
+    try { if (fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    throw err;
+  }
 }
 
 async function downloadOfficialWsmInstaller({
@@ -697,13 +934,16 @@ async function detectOptionalRunners(rawConfig) {
     detail: customTokens.length > 0 ? customTokens[0] : "No custom command configured",
   };
   const wsmInfo = findOptionalWsm();
-  const doctor = wsmInfo && wsmInfo.wsmPath ? await probeWsmDoctor(wsmInfo.wsmPath) : null;
+  const doctor = wsmInfo && wsmInfo.wsmPath ? await probeWsmDoctor(wsmInfo.wsmPath, wsmInfo) : null;
   const wsm = {
     available: Boolean(wsmInfo),
-    label: "WSM (macOS VM)",
+    source: wsmInfo?.source || null,
+    provisioned: Boolean(wsmInfo?.provisioned),
+    label: wsmInfo?.source === "embedded" ? "Built-in macOS Engine" : "WSM (macOS VM)",
     path: wsmInfo ? (wsmInfo.launcherPath || wsmInfo.wsmPath) : null,
     wsmPath: wsmInfo ? wsmInfo.wsmPath : null,
     launcherPath: wsmInfo ? wsmInfo.launcherPath : null,
+    wsmRoot: wsmInfo?.wsmRoot || null,
     doctor,
   };
   const wslDarling = await detectWslDarling();
@@ -766,7 +1006,7 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
     args = inv.args;
   } else if (runnerId === "wsm") {
     const registeredInWsm = bundleId && detected.wsm.wsmPath
-      ? await isBundleRegisteredInWsm(detected.wsm.wsmPath, bundleId)
+      ? await isBundleRegisteredInWsm(detected.wsm.wsmPath, bundleId, detected.wsm)
       : false;
     if (!targetExists && !registeredInWsm) {
       throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
@@ -828,6 +1068,7 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
       windowsHide: false,
       stdio: ["ignore", "pipe", "pipe"],
       shell: false,
+      env: runnerId === "wsm" ? buildWsmEnv(detected.wsm) : process.env,
     });
 
     if (proc.stdout) proc.stdout.on("data", (chunk) => onLog(chunk.toString("utf8")));
@@ -844,6 +1085,8 @@ module.exports = {
   normalizeOptionalRunner,
   tokenizeCommand,
   buildCustomInvocation,
+  getEmbeddedRuntimeRoot,
+  buildWsmEnv,
   findOptionalWsm,
   parseWsmAppsOutput,
   listWsmApps,
@@ -852,6 +1095,7 @@ module.exports = {
   probeWsmDoctor,
   probeWsmHostReadiness,
   fetchLatestWsmRelease,
+  installBuiltInMacOsEngine,
   downloadOfficialWsmInstaller,
   buildWsmInvocation,
   detectWslDarling,

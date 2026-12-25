@@ -1,8 +1,8 @@
 # WSM Integration & REA Analysis Notes
 
-CrossMac keeps **Zero-VM Native (Mode 1)** as the default for compatible macOS `.dmg` and `.zip` apps. For compiled native macOS binaries (Swift, AppKit, Metal) that require a real macOS kernel, **Mode 2** integrates with a user-installed copy of **WSM (Windows Subsystem for macOS)** over its local loopback HTTP daemon (`wsmd.exe` on `http://127.0.0.1:17421`) and CLI (`wsm.exe` / `wsmlaunch.exe`).
+CrossMac keeps **Zero-VM Native (Mode 1)** as the default for compatible macOS `.dmg` and `.zip` apps. For compiled native macOS binaries (Swift, AppKit, Metal) that require a real macOS kernel, **Mode 2** downloads and SHA-256 verifies the open-source portable **WSM (Windows Subsystem for macOS)** engine (`WSM-*-win64.zip`, ~122 MB) directly into CrossMac's isolated `<CROSSMAC_HOME>\macos-runtime\` folder (`WSM_ROOT`), with **no separate WSM app installation required**. It communicates over WSM's local loopback HTTP daemon (`wsmd.exe` on `http://127.0.0.1:17421`) and CLI (`wsm.exe` / `wsmlaunch.exe`). If a standalone WSM install already exists on the PC, CrossMac reuses it cleanly.
 
-CrossMac **does not bundle or redistribute** QEMU, `reims-vgpu`, `metal2vulkan`, OpenCore, or macOS. All integration runs locally against the user's own WSM installation.
+CrossMac **does not bundle or redistribute** QEMU, `reims-vgpu`, `metal2vulkan`, OpenCore, or macOS inside its installer or repository.
 
 ## REA Static Analysis Summary
 
@@ -20,6 +20,11 @@ All requests are strictly locked to `http://127.0.0.1` or `http://localhost`.
 
 | Method | Endpoint | Body Format | CrossMac Usage |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/setup/plan` | none | Query macOS provisioning plan (disk, WHPX, drive speed) |
+| `POST` | `/api/setup/storage` | empty | Open folder picker to choose VM storage location |
+| `POST` | `/api/setup/open-existing` | empty | Attach an existing WSM macOS runtime directory |
+| `POST` | `/api/setup/begin` | `{"runtime":"full","license_accepted":true}` | Start first-time macOS provisioning from Apple (gated on explicit SLA checkbox) |
+| `GET` | `/api/setup/progress` | none | Poll provisioning phase, percentage, and detail |
 | `GET` | `/api/health` | none | Non-waking health check (`isWsmdHealthy`) |
 | `GET` | `/api/vm/status` | none | VM state, host RAM working set, open window count |
 | `POST` | `/api/vm/start` | empty | Start or resume macOS VM (`Start VM`) |

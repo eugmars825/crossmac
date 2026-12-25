@@ -247,7 +247,7 @@
                   <h2>Optional macOS-only runner</h2>
                   <span class="badge badge-neutral" id="opt-runner-badge">Off by default</span>
                 </div>
-                <p>Off by default so CrossMac stays zero-VM. Activate only if an app requires compiled Apple frameworks (Swift, AppKit, or Metal). WSM requires heavy setup and a multi-GB macOS image you install yourself.</p>
+                <p>Off by default so CrossMac stays zero-VM. Activate only if an app requires compiled Apple frameworks (Swift, AppKit, or Metal). CrossMac can install its built-in portable macOS engine (~122 MB, powered by WSM) with no separate WSM app required, then provision macOS directly from Apple (~20 GB).</p>
               </div>
               <label class="toggle" for="opt-runner-enabled">
                 <input type="checkbox" id="opt-runner-enabled">
@@ -262,7 +262,7 @@
                   <option value="auto">Auto (first available)</option>
                   <option value="custom">Custom command</option>
                   <option value="wsl-darling">WSL2 / Darling</option>
-                  <option value="wsm">WSM (if installed)</option>
+                  <option value="wsm">Built-in macOS Engine (powered by WSM)</option>
                 </select>
               </div>
 
@@ -274,7 +274,7 @@
 
               <div class="wsm-guided-panel" id="wsm-guided-panel" hidden>
                 <div class="wsm-guided-head">
-                  <h3>Guided WSM setup (macOS VM)</h3>
+                  <h3>Built-in macOS Engine (Mode 2)</h3>
                   <button class="btn btn-secondary" id="btn-wsm-check" type="button">Check PC</button>
                 </div>
 
@@ -298,15 +298,32 @@
                 </div>
 
                 <div class="wsm-guided-actions">
-                  <p class="wsm-disclosure" id="wsm-runtime-status">First-time macOS setup inside WSM downloads ~20 GB from Apple and takes ~40 to 60 minutes. CrossMac verifies the installer SHA-256 before launching.</p>
+                  <p class="wsm-disclosure" id="wsm-runtime-status">No separate WSM install needed. CrossMac downloads and SHA-256 verifies the portable engine (~122 MB), then provisions macOS directly from Apple (~20 GB, ~40 to 60 min).</p>
                   <div class="wsm-action-btns">
                     <button class="btn btn-primary btn-progress" id="btn-wsm-download" type="button">
                       <span class="btn-fill" id="wsm-dl-fill" aria-hidden="true"></span>
-                      <span class="btn-label" id="wsm-dl-label">Download &amp; Run Official WSM Installer</span>
+                      <span class="btn-label" id="wsm-dl-label">Install Built-in macOS Engine (~122 MB)</span>
                     </button>
                     <button class="btn btn-secondary" id="btn-wsm-sync" type="button" disabled>Sync WSM Apps to Bottles</button>
                   </div>
                   <div class="wsm-action-status" id="wsm-action-status" role="status" aria-live="polite" hidden></div>
+                </div>
+
+                <div class="wsm-provision-panel" id="wsm-provision-panel" hidden>
+                  <p class="wsm-ctrl-note">Engine ready. First-time macOS provisioning downloads macOS directly from Apple (~20 GB disk, ~40 to 60 minutes). CrossMac never redistributes macOS.</p>
+                  <label class="toggle" for="wsm-accept-sla">
+                    <input type="checkbox" id="wsm-accept-sla">
+                    <span>I accept <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple's macOS Software License Agreement</a></span>
+                  </label>
+                  <div class="wsm-action-btns">
+                    <button class="btn btn-primary" id="btn-wsm-provision" type="button" disabled>Provision macOS Runtime (~20 GB)</button>
+                    <button class="btn btn-secondary" id="btn-wsm-storage" type="button">Choose Storage Folder</button>
+                    <button class="btn btn-secondary" id="btn-wsm-open-existing" type="button">Attach Existing Runtime</button>
+                  </div>
+                  <div class="wsm-prov-progress" id="wsm-prov-progress" hidden>
+                    <div class="wsm-prov-bar"><div class="wsm-prov-fill" id="wsm-prov-fill"></div></div>
+                    <div class="wsm-prov-meta" id="wsm-prov-meta" role="status" aria-live="polite">Starting provisioning...</div>
+                  </div>
                 </div>
 
                 <div class="wsm-control-panel" id="wsm-control-panel" hidden>
@@ -366,9 +383,13 @@
 
                 <div class="wsm-credits">
                   <span>Credits:</span>
-                  <a href="https://github.com/mxhm11cr/WSM" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM">WSM (Apache-2.0)</a>
+                  <span>Powered by</span>
+                  <a href="https://github.com/mxhm11cr/WSM" class="ext-link" data-external-url="https://github.com/mxhm11cr/WSM">WSM portable engine (Apache-2.0)</a>
                   <span aria-hidden="true">·</span>
+                  <span>Analysis by</span>
                   <a href="https://github.com/morluto/rea" class="ext-link" data-external-url="https://github.com/morluto/rea">REA (MIT)</a>
+                  <span aria-hidden="true">·</span>
+                  <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple macOS SLA</a>
                 </div>
               </div>
 

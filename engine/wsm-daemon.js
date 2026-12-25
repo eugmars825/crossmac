@@ -109,6 +109,7 @@ async function ensureWsmdRunning(wsmInfo, { baseUrl = DEFAULT_WSMD_BASE, maxWait
     detached: true,
     stdio: "ignore",
     windowsHide: true,
+    env: wsmInfo?.wsmRoot ? { ...process.env, WSM_ROOT: wsmInfo.wsmRoot } : process.env,
   });
   proc.on("error", () => {});
   proc.unref();
@@ -132,16 +133,18 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
       graphics: null,
       apps: [],
       installStatus: null,
+      setupProgress: null,
     };
   }
 
-  const [vmRes, dmRes, resRes, gfxRes, appsRes, instRes] = await Promise.allSettled([
+  const [vmRes, dmRes, resRes, gfxRes, appsRes, instRes, setupRes] = await Promise.allSettled([
     requestWsmd("GET", "/api/vm/status", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/settings/desktop-mode", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/settings/resources", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/settings/graphics", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/apps", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/apps/install/status", null, { baseUrl, timeoutMs: 2000 }),
+    requestWsmd("GET", "/api/setup/progress", null, { baseUrl, timeoutMs: 2000 }),
   ]);
 
   const val = (r) => (r.status === "fulfilled" && r.value.ok ? r.value.data : null);
@@ -154,6 +157,7 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
     graphics: val(gfxRes),
     apps: Array.isArray(appsRaw) ? appsRaw : Array.isArray(appsRaw?.apps) ? appsRaw.apps : [],
     installStatus: val(instRes),
+    setupProgress: val(setupRes),
   };
 }
 
@@ -336,6 +340,71 @@ async function installAppViaWsmd(filePath, {
   return { ok: false, status: null, error: "Timed out waiting for WSM install to finish." };
 }
 
+async function getSetupPlan({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("GET", "/api/setup/plan", null, { baseUrl, timeoutMs: 10000 });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to query macOS setup plan (HTTP ${res.statusCode}).`);
+  }
+  return res.data || {};
+}
+
+async function chooseSetupStorage({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/setup/storage", "", { baseUrl, timeoutMs: 120000 });
+  if (!res.ok && res.statusCode !== 200) {
+    throw new Error(res.data?.error || `Could not change storage folder (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: res.ok };
+}
+
+async function openExistingRuntime({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/setup/open-existing", "", { baseUrl, timeoutMs: 120000 });
+  if (!res.ok && res.statusCode !== 200) {
+    throw new Error(res.data?.error || `Could not attach existing runtime (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: res.ok };
+}
+
+async function beginMacOsProvisioning({
+  licenseAccepted = false,
+  retry = false,
+  baseUrl = DEFAULT_WSMD_BASE,
+  wsmInfo = null,
+} = {}) {
+  if (licenseAccepted !== true) {
+    throw new Error("You must accept Apple's macOS Software License Agreement before provisioning.");
+  }
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const body = JSON.stringify({
+    runtime: "full",
+    license_accepted: true,
+    ...(retry ? { retry: true } : {}),
+  });
+  const res = await requestWsmd("POST", "/api/setup/begin", body, { baseUrl, timeoutMs: 15000 });
+  if (!res.ok || res.data?.ok === false) {
+    throw new Error(res.data?.error || `Failed to start macOS provisioning (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: true };
+}
+
+async function getSetupProgress({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  const res = await requestWsmd("GET", "/api/setup/progress", null, { baseUrl, timeoutMs: 3000 });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to read setup progress (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { state: "idle" };
+}
+
 module.exports = {
   DEFAULT_WSMD_BASE,
   requestWsmd,
@@ -352,4 +421,9 @@ module.exports = {
   setVmGraphics,
   launchAppViaWsmd,
   installAppViaWsmd,
+  getSetupPlan,
+  chooseSetupStorage,
+  openExistingRuntime,
+  beginMacOsProvisioning,
+  getSetupProgress,
 };

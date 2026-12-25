@@ -20,37 +20,39 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Guided WSM setup with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, CPU/RAM/GPU tuning, and WSM/REA credits" width="840"><br>
-  <em>Guided WSM setup &amp; runtime controls (off by default): check PC readiness, download or update the SHA-256-verified official WSM installer, start/pause/stop the VM, toggle Mac Mode, tune CPU/RAM/GPU, and sync registered WSM apps into Bottles.</em>
+  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Built-in macOS Engine (Mode 2) in Light mode with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and WSM/REA/Apple credits" width="840"><br>
+  <em>Built-in macOS Engine (off by default, Light mode): no separate WSM install required. Download the SHA-256-verified portable engine inside CrossMac, provision macOS directly from Apple, and control the VM right in Settings.</em>
 </p>
 
 ## Downloads
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `9bcfb467c381148629b0c81acaa3882503e317eb01397f5f6bbbd064765e5a54` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `adfa1169ebfef9d3cb8b1ddb939d4c96917cf7f84b2e79b6024367064ebc5de0` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `67f3d431afb2242a54b93ae123790666d12aa938314b2154e08004309e80be2e` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `f043bbba90af5dd86c933e174f240797622acad31f4095ebdf2aef55a33fc2fc` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
 
 ## What's New in v1.1.0
 
+- **Built-in Portable macOS Engine for Mode 2 (zero separate WSM install required)**:
+  - Mode 1 (**Zero-VM Native**) remains 100% standalone and the default.
+  - When you opt in to Mode 2 for compiled Swift/AppKit/Metal apps, click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads the open-source portable archive (`WSM-*-win64.zip`) from official GitHub Releases over allowlisted HTTPS hosts, verifies its SHA-256, extracts it cleanly into `<CROSSMAC_HOME>\macos-runtime\` (isolated via `WSM_ROOT`), and preserves your VM disk and registered apps across updates.
+  - **In-CrossMac macOS provisioning (`/api/setup/*`)**: choose storage folder or attach an existing runtime, explicitly accept Apple's macOS Software License Agreement, and watch live provisioning progress (~20 GB downloaded directly from Apple, never redistributed by CrossMac).
 - **Full WSM Runtime Controls (`engine/wsm-daemon.js`)**:
-  - Integrates directly with a user-installed WSM's local loopback daemon (`wsmd.exe` on `http://127.0.0.1:17421`), mapped via **REA** static analysis (`docs/WSM_INTEGRATION.md`).
+  - Integrates directly with the embedded (or existing standalone) `wsmd.exe` loopback daemon (`http://127.0.0.1:17421`), mapped via **REA** static analysis (`docs/WSM_INTEGRATION.md`).
   - **VM lifecycle**: `Start VM`, `Pause`, `Stop`, and `Open Mac Desktop` right inside Mode 2 Settings. Passive status checks never spawn `wsmd.exe` or wake a stopped VM (zero idle RAM).
   - **Mac Mode & hardware tuning**: toggle full macOS desktop mode and adjust `vCPUs`, `RAM`, and `Graphics` (`reims-vgpu` GPU acceleration or `vmware-svga` compatible fallback).
   - **Fast daemon app launch**: when `wsmd.exe` is already healthy, launches registered apps via `POST /api/apps/launch` (surfacing WSM hints like Xcode RAM advice), with automatic fallback to `wsmlaunch.exe`.
-- **Guided WSM Setup Flow inside Mode 2 (off by default)**:
-  - **PC readiness check (`Check PC`)**: checks `WHPX`, `RAM`, `Disk`, and `Vulkan / GPU` without admin rights (and uses real `wsm.exe doctor` JSON output when WSM is already installed).
-  - **SHA-256-verified official WSM installer download**: fetches the latest `WSM-Setup-*.exe` and matching `.sha256` from `mxhm11cr/WSM` GitHub Releases over allowlisted HTTPS hosts, verifies the SHA-256 hash before launching, and streams progress directly inside the button.
-  - **One-click WSM app sync (`Sync WSM Apps to Bottles`)**: parses `wsm.exe apps` JSON, copies app `.ico` icons when available, skips existing Zero-VM Native bottles so they are never overwritten, preserves `launchCount` on re-sync, and avoids bulk Desktop shortcut clutter.
+- **Guided Readiness & App Sync**:
+  - **PC readiness check (`Check PC`)**: checks `WHPX`, `RAM`, `Disk`, and `Vulkan / GPU` without admin rights (using real `wsm.exe doctor` JSON output when present).
+  - **One-click app sync (`Sync WSM Apps`)**: parses `wsm.exe apps` JSON, copies app `.ico` icons when available, skips existing Zero-VM Native bottles so they are never overwritten, preserves `launchCount` on re-sync, and avoids bulk Desktop shortcut clutter.
 - **Two-Mode Per-App Switching (`Zero-VM Native` | `External Runner`)**:
   - Mode 2 stays **dormant and off by default** so CrossMac remains 100% zero-VM out of the box. Zero-VM apps keep the Inspector mode bar hidden until you opt in.
   - Switch compatible bottles between **Zero-VM Native** and **External Runner** inside Bottle Details while preserving `userData`.
-  - Compiled `macOS-Only Binary` packages stay clearly marked with **Activate optional VM mode** when Mode 2 is off, and require External Runner mode if added as a bottle.
-- **Opt-in Optional macOS-Only Runner (off by default)**:
-  - Honest disclosure that WSM requires heavy setup and a multi-GB macOS image you install yourself (~20 GB, ~40 to 60 min first-time setup). CrossMac never bundles or requires a VM.
+  - Compiled `macOS-Only Binary` packages stay clearly marked with **Activate optional VM mode** when Mode 2 is off.
+- **Alternative runners**:
   - **Custom command** template with safe argument tokenization (no shell injection) and `{path}` placeholder substitution.
   - **WSL2 / Darling** detection (`wsl.exe -- which darling`) with automatic Windows-to-Linux path translation.
 - **Direct upstream project links** inside Settings (only when opted in) using an allowlisted external-URL opener:

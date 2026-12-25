@@ -518,31 +518,46 @@ async function probeWsmHostUI() {
 
     if (res.wsm && res.wsm.available) {
       const appCount = Number(res.wsm.registeredAppCount || 0);
+      const isEmbedded = res.wsm.source === "embedded";
+      const srcLabel = isEmbedded ? "Built-in CrossMac Engine" : "Existing WSM Runtime";
       const doctorSummary = res.wsm.doctor
         ? `wsm doctor: WHPX ${res.wsm.doctor.whpx ? "ok" : "needs setup"}, Vulkan ${res.wsm.doctor.vulkan ? "ok" : "SVGA fallback"}.`
-        : "WSM CLI detected.";
-      statusEl.textContent = `WSM installed. ${doctorSummary} Registered apps: ${appCount}.`;
+        : "Engine binaries detected.";
+
       if (!wsmDownloadInProgress) {
         dlBtn.classList.remove("btn-primary");
         dlBtn.classList.add("btn-secondary");
-        dlLabel.textContent = "Update Official WSM Installer";
+        dlLabel.textContent = isEmbedded ? "Update Built-in Engine" : "Install Built-in Engine Copy";
       }
-      syncBtn.disabled = false;
-      syncBtn.textContent = appCount > 0 ? `Sync WSM Apps (${appCount})` : "Sync WSM Apps to Bottles";
-      $("wsm-control-panel").hidden = false;
-      refreshWsmDaemonUI();
+
+      if (res.wsm.provisioned) {
+        statusEl.textContent = `${srcLabel} ready. ${doctorSummary} Registered apps: ${appCount}.`;
+        $("wsm-provision-panel").hidden = true;
+        $("wsm-control-panel").hidden = false;
+        syncBtn.disabled = false;
+        syncBtn.textContent = appCount > 0 ? `Sync WSM Apps (${appCount})` : "Sync WSM Apps to Bottles";
+        refreshWsmDaemonUI();
+      } else {
+        statusEl.textContent = `${srcLabel} installed. Provision macOS below to run native macOS-only apps without a separate WSM install.`;
+        $("wsm-provision-panel").hidden = false;
+        $("wsm-control-panel").hidden = true;
+        syncBtn.disabled = true;
+        syncBtn.textContent = "Sync WSM Apps to Bottles";
+        checkExistingProvisioningUI();
+      }
     } else {
       statusEl.textContent = res.overallReady
-        ? "This PC meets WSM minimums. First-time macOS setup inside WSM downloads ~20 GB from Apple and takes ~40 to 60 minutes."
-        : "One or more WSM requirements need attention above. First-time macOS setup inside WSM downloads ~20 GB from Apple and takes ~40 to 60 minutes.";
+        ? "No separate WSM install needed. Install CrossMac's built-in portable engine (~122 MB), then provision macOS directly from Apple (~20 GB, ~40 to 60 min)."
+        : "One or more requirements need attention above. Install CrossMac's built-in portable engine (~122 MB) after resolving them.";
       if (!wsmDownloadInProgress) {
         dlBtn.classList.remove("btn-secondary");
         dlBtn.classList.add("btn-primary");
-        dlLabel.textContent = "Download & Run Official WSM Installer";
+        dlLabel.textContent = "Install Built-in macOS Engine (~122 MB)";
       }
+      $("wsm-provision-panel").hidden = true;
+      $("wsm-control-panel").hidden = true;
       syncBtn.disabled = true;
       syncBtn.textContent = "Sync WSM Apps to Bottles";
-      $("wsm-control-panel").hidden = true;
     }
     return res;
   } catch (err) {
@@ -561,9 +576,11 @@ async function detectRunnersUI() {
   statusEl.textContent = "Scanning for optional runners...";
   try {
     const det = await api.detectOptionalRunners();
-    let wsmStatus = "not installed";
+    let wsmStatus = "not downloaded";
     if (det.wsm.available) {
-      wsmStatus = det.wsm.launcherPath ? "found (wsmlaunch)" : "found";
+      wsmStatus = det.wsm.source === "embedded"
+        ? "ready (embedded)"
+        : (det.wsm.launcherPath ? "found (wsmlaunch)" : "found");
       if (det.wsm.doctor) {
         const checks = [];
         if (det.wsm.doctor.whpx !== null) checks.push(`WHPX ${det.wsm.doctor.whpx ? "ok" : "missing"}`);
@@ -574,7 +591,7 @@ async function detectRunnersUI() {
     const parts = [
       `Custom: ${det.custom.available ? det.custom.detail : "not set"}`,
       `WSL2 / Darling: ${det.wslDarling.available ? "ready" : "not found"}`,
-      `WSM: ${wsmStatus}`,
+      `Built-in Engine: ${wsmStatus}`,
     ];
     const active = det.resolved ? `Active: ${det.resolved.label}. ` : "No matching runner ready. ";
     statusEl.textContent = active + parts.join(" · ");
@@ -1093,6 +1110,110 @@ $("btn-detect-runners").addEventListener("click", () => detectRunnersUI());
 
 $("btn-wsm-check").addEventListener("click", () => probeWsmHostUI());
 
+let wsmProvPollTimer = null;
+
+function stopWsmProvPoll() {
+  if (wsmProvPollTimer) {
+    clearTimeout(wsmProvPollTimer);
+    wsmProvPollTimer = null;
+  }
+}
+
+async function pollWsmProvisioningUI() {
+  stopWsmProvPoll();
+  const wrap = $("wsm-prov-progress");
+  const fill = $("wsm-prov-fill");
+  const meta = $("wsm-prov-meta");
+  try {
+    const s = await api.getWsmSetupProgress();
+    if (!s || !s.state || s.state === "idle") return;
+    wrap.hidden = false;
+    const pct = Math.min(100, Math.max(0, Math.round(Number(s.percent || 0))));
+    fill.style.width = `${Math.max(4, pct)}%`;
+    meta.textContent = [s.title || s.state, s.detail || s.error || ""].filter(Boolean).join(": ");
+    if (s.state === "ready") {
+      toast("macOS runtime is ready");
+      await probeWsmHostUI();
+      return;
+    }
+    if (s.state === "failed") {
+      toast(`macOS provisioning failed: ${s.error || "check WSM logs"}`, { isError: true });
+      $("btn-wsm-provision").disabled = !$("wsm-accept-sla").checked;
+      return;
+    }
+    wsmProvPollTimer = setTimeout(pollWsmProvisioningUI, 2000);
+  } catch { /* ignore transient poll failure while service idle */ }
+}
+
+async function checkExistingProvisioningUI() {
+  try {
+    const snap = await api.getWsmDaemonStatus();
+    if (snap && snap.serviceRunning && snap.setupProgress && snap.setupProgress.state && snap.setupProgress.state !== "idle") {
+      pollWsmProvisioningUI();
+    }
+  } catch { /* read-only check */ }
+}
+
+window.addEventListener("beforeunload", stopWsmProvPoll);
+
+$("wsm-accept-sla").addEventListener("change", (e) => {
+  $("btn-wsm-provision").disabled = !e.currentTarget.checked;
+});
+
+$("btn-wsm-provision").addEventListener("click", async () => {
+  const btn = $("btn-wsm-provision");
+  if (!$("wsm-accept-sla").checked) return;
+  btn.disabled = true;
+  $("wsm-prov-progress").hidden = false;
+  $("wsm-prov-fill").style.width = "4%";
+  $("wsm-prov-meta").textContent = "Starting macOS provisioning inside CrossMac...";
+  try {
+    await api.beginWsmProvisioning({ licenseAccepted: true });
+    toast("macOS provisioning started");
+    pollWsmProvisioningUI();
+  } catch (err) {
+    btn.disabled = !$("wsm-accept-sla").checked;
+    $("wsm-prov-meta").textContent = `Could not start provisioning: ${cleanErr(err)}`;
+    toast(`Provisioning failed: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("btn-wsm-storage").addEventListener("click", async () => {
+  const btn = $("btn-wsm-storage");
+  btn.disabled = true;
+  try {
+    const res = await api.chooseWsmSetupStorage();
+    if (res && res.ok) {
+      toast("Updated macOS runtime storage folder");
+      await probeWsmHostUI();
+    } else if (res && res.error) {
+      toast(res.error, { isError: true });
+    }
+  } catch (err) {
+    toast(`Could not change storage folder: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("btn-wsm-open-existing").addEventListener("click", async () => {
+  const btn = $("btn-wsm-open-existing");
+  btn.disabled = true;
+  try {
+    const res = await api.openExistingWsmRuntime();
+    if (res && res.ok) {
+      toast("Attached existing macOS runtime");
+      await probeWsmHostUI();
+    } else if (res && res.error) {
+      toast(res.error, { isError: true });
+    }
+  } catch (err) {
+    toast(`Could not attach runtime: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 $("btn-wsm-download").addEventListener("click", async () => {
   if (wsmDownloadInProgress) return;
   wsmDownloadInProgress = true;
@@ -1105,24 +1226,21 @@ $("btn-wsm-download").addEventListener("click", async () => {
   dlFill.style.width = "4%";
   dlLabel.textContent = "Contacting GitHub Releases...";
   actionStatus.hidden = false;
-  actionStatus.textContent = "Fetching latest official WSM installer from mxhm11cr/WSM...";
+  actionStatus.textContent = "Fetching portable macOS engine (powered by mxhm11cr/WSM)...";
   try {
-    const res = await api.downloadWsmInstaller({ launch: true });
+    const res = await api.installBuiltInMacOsEngine();
     dlFill.style.width = "100%";
-    dlLabel.textContent = res.verifiedSha256 ? `Verified WSM v${res.version}` : `Downloaded WSM v${res.version}`;
-    if (res.launched) {
-      actionStatus.textContent = `Downloaded and verified ${res.installerName}. Complete the WSM setup wizard, then click Check PC and Sync WSM Apps.`;
-      toast(`Launched ${res.installerName}`);
-    } else {
-      actionStatus.textContent = `Downloaded ${res.installerName} to ${res.filePath}. Run it manually${res.openError ? ` (${res.openError})` : ""}.`;
-      toast(`Downloaded ${res.installerName}`);
-    }
+    dlLabel.textContent = res.verifiedSha256 ? `Engine v${res.version} Ready` : `Installed Engine v${res.version}`;
+    actionStatus.textContent = `Installed built-in macOS engine v${res.version} inside CrossMac (no separate WSM install required).`;
+    toast(`Installed built-in macOS engine v${res.version}`);
+    await detectRunnersUI();
+    await probeWsmHostUI();
   } catch (err) {
     dlFill.style.width = "0%";
     dlLabel.textContent = origLabel;
     const msg = cleanErr(err);
-    actionStatus.textContent = `Download failed: ${msg}. You can download manually from WSM Official Releases below.`;
-    toast(`WSM download failed: ${msg}`, { isError: true });
+    actionStatus.textContent = `Install failed: ${msg}. You can retry or inspect WSM Official Releases below.`;
+    toast(`Engine install failed: ${msg}`, { isError: true });
   } finally {
     wsmDownloadInProgress = false;
     dlBtn.disabled = false;
@@ -1316,10 +1434,12 @@ api.onWsmDownloadProgress((p) => {
   dlFill.style.width = `${Math.max(4, pct)}%`;
   if (p.phase === "verifying") {
     dlLabel.textContent = "Verifying SHA-256...";
-  } else if (p.phase === "verified") {
-    dlLabel.textContent = `Verified WSM v${p.version || ""}`.trim();
+  } else if (p.phase === "extracting") {
+    dlLabel.textContent = "Extracting engine...";
+  } else if (p.phase === "ready" || p.phase === "verified") {
+    dlLabel.textContent = `Engine v${p.version || ""} Ready`.trim();
   } else {
-    dlLabel.textContent = `Downloading WSM v${p.version || ""} (${pct}%)...`;
+    dlLabel.textContent = `Downloading Engine v${p.version || ""} (${pct}%)...`;
   }
 });
 

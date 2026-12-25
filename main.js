@@ -321,6 +321,44 @@ ipcMain.handle("download-wsm-installer", async (_event, opts) => {
   }
 });
 
+ipcMain.handle("install-builtin-macos-engine", async () => {
+  if (wsmDownloadInFlight) {
+    throw new Error("A macOS engine download is already in progress.");
+  }
+  wsmDownloadInFlight = true;
+  try {
+    return await optionalRunner.installBuiltInMacOsEngine({
+      onProgress: (p) => sendToWindow("wsm-download-progress", p),
+    });
+  } finally {
+    wsmDownloadInFlight = false;
+  }
+});
+
+ipcMain.handle("wsm-setup-plan", async () => {
+  return wsmDaemon.getSetupPlan({ wsmInfo: optionalRunner.findOptionalWsm() });
+});
+
+ipcMain.handle("wsm-setup-storage", async () => {
+  return wsmDaemon.chooseSetupStorage({ wsmInfo: optionalRunner.findOptionalWsm() });
+});
+
+ipcMain.handle("wsm-setup-open-existing", async () => {
+  return wsmDaemon.openExistingRuntime({ wsmInfo: optionalRunner.findOptionalWsm() });
+});
+
+ipcMain.handle("wsm-setup-begin", async (_event, opts) => {
+  return wsmDaemon.beginMacOsProvisioning({
+    licenseAccepted: Boolean(opts?.licenseAccepted),
+    retry: Boolean(opts?.retry),
+    wsmInfo: optionalRunner.findOptionalWsm(),
+  });
+});
+
+ipcMain.handle("wsm-setup-progress", async () => {
+  return wsmDaemon.getSetupProgress();
+});
+
 ipcMain.handle("sync-wsm-apps", async (_event, opts) => {
   return bottles.syncWsmAppsToBottles(opts || {}, nativeImage);
 });
