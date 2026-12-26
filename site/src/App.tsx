@@ -24,43 +24,97 @@ const SCREENSHOTS = [
     id: "bottles-dark",
     label: "Bottles (Dark)",
     src: "./media/bottles-dark.png",
-    alt: "CrossMac Bottles library in Dark mode showing Freehand installed with converted icon and one-click Launch",
-    caption: "Bottles library in Dark mode: installed Mac apps launch natively on Windows with converted .ico icons and Desktop or Start Menu shortcuts.",
+    alt: "CrossMac Bottles library in Dark Acrylic mode showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf",
+    caption: "Dark Acrylic Bottles library: installed Mac apps launch natively on Windows with live frosted glass compositing, converted .ico icons, translucent blue-glass actions, a full 56px continuous drag titlebar, and zero VM overhead.",
   },
   {
-    id: "inspector-recipe",
-    label: "Inspector",
-    src: "./media/inspector-recipe.png",
-    alt: "CrossMac Instant Inspector showing Freehand Native Recipe details and Install and Launch action",
-    caption: "Instant Inspector reads .dmg metadata, .icns icons, and binary architecture in under 1 second before creating a bottle.",
+    id: "glass-mica-dark",
+    label: "Acrylic Glass (Dark)",
+    src: "./media/glass-mica-dark.png",
+    alt: "CrossMac Bottles view in Dark Acrylic mode with live Windows 11 DWM Acrylic backdrop and the Sidebar Surface glass menu open showing Acrylic selected among Mica, Mica Alt, Acrylic, and Solid",
+    caption: "Real Windows 11 DWM Glass (v1.1.0): shown in Dark Acrylic with the custom animated Surface glass menu open to switch live between Mica, Mica Alt, Acrylic, and Solid with zero native select popups.",
   },
   {
-    id: "install-routing",
-    label: "Routing Matrix",
-    src: "./media/install-routing.png",
-    alt: "CrossMac Install App view showing zero-VM dropzone, package routing matrix, and live host engine checks",
-    caption: "Zero-VM package routing matrix with live host engine detection and instant macOS-Only Binary flagging.",
+    id: "glass-acrylic-light",
+    label: "Acrylic Glass (Light)",
+    src: "./media/glass-acrylic-light.png",
+    alt: "CrossMac Settings in Light Acrylic mode with live Windows 11 DWM Acrylic backdrop, translucent blue-glass toggles and buttons, and the custom animated Runner backend glass dropdown open",
+    caption: "Light Acrylic glass compositing (v1.1.0): transparent root surfaces adapt to your Windows 11 desktop backdrop with translucent blue-glass toggles, buttons, and unified custom dropdown menus.",
+  },
+  {
+    id: "glass-settings-dark",
+    label: "Settings Glass (Dark)",
+    src: "./media/glass-settings-dark.png",
+    alt: "CrossMac Settings in Dark Acrylic mode showing Built-in macOS Engine readiness checks, VM runtime controls, and the custom animated glass RAM dropdown open",
+    caption: "Dark Acrylic Settings (v1.1.0): live host readiness cards, built-in VM lifecycle controls, and keyboard-navigable custom animated glass menus across every selector.",
   },
   {
     id: "bottles-light",
     label: "Bottles (Light)",
     src: "./media/bottles-light.png",
-    alt: "CrossMac Bottles library in Light mode showing contrast across cards, search, and badges",
-    caption: "Light mode keeps the same WCAG AA verified semantic token hierarchy across cards, search controls, and status tags.",
+    alt: "CrossMac Bottles library in Light Acrylic mode showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf",
+    caption: "Light Acrylic Bottles library: preserves WCAG AA verified contrast across sheer frosted glass cards, search controls, translucent blue-glass actions, and the System Apps shelf.",
+  },
+  {
+    id: "inspector-recipe",
+    label: "Inspector",
+    src: "./media/inspector-recipe.png",
+    alt: "CrossMac Instant Inspector frosted glass modal in Dark Acrylic mode open on Freehand showing Native Recipe details, shortcut switches, and translucent blue-glass Install and Launch button",
+    caption: "Instant Inspector (Dark Acrylic): reads .dmg metadata, .icns icons, and binary architecture in under 1 second inside a frosted glass modal before creating a bottle.",
+  },
+  {
+    id: "install-routing",
+    label: "Routing Matrix",
+    src: "./media/install-routing.png",
+    alt: "CrossMac Install App view in Dark Acrylic mode showing sheer glass dropzone, 3-row package routing matrix, and live host engine checks",
+    caption: "Zero-VM package routing matrix (Dark Acrylic): sheer glass dropzone, live host engine detection, and instant macOS-Only Binary flagging.",
   },
   {
     id: "two-mode-switch",
     label: "Two-Mode Switch",
     src: "./media/two-mode-switch.png",
-    alt: "CrossMac Bottle Details showing the per-app Zero-VM Native and External Runner mode switcher for Freehand",
-    caption: "Two-mode per-app switching (v1.1.0): toggle compatible bottles between Zero-VM Native and External Runner while preserving userData.",
+    alt: "CrossMac Bottle Details frosted glass modal in Dark Acrylic mode showing the sliding Zero-VM Native and External Runner segmented switch for Freehand",
+    caption: "Two-mode per-app switching (Dark Acrylic, v1.1.0): toggle compatible bottles between Zero-VM Native and External Runner with sliding controls while preserving userData.",
+  },
+  {
+    id: "system-apps-shelf",
+    label: "System Apps Shelf",
+    src: "./media/system-apps-shelf.png",
+    alt: "CrossMac empty Bottles view in Dark Acrylic mode showing the sheer glass dropzone and Built-in macOS System Apps shelf with Safari, Finder, App Store, System Settings, Console, and Disk Utility",
+    caption: "Built-in macOS System Apps shelf (Dark Acrylic, v1.1.0): compact shelf for Safari, Finder, App Store, System Settings, Console, and Disk Utility rendered with original vector icons and 0 MB overhead until clicked.",
+  },
+  {
+    id: "system-apps-guide",
+    label: "System Apps Guide",
+    src: "./media/system-apps-guide.png",
+    alt: "CrossMac 3-step Guided macOS Engine Setup modal in Dark Acrylic mode opened by clicking Safari, showing PC readiness checks, 122 MB engine install button, and Apple SLA provisioning consent",
+    caption: "3-step Guided macOS Engine Setup (Dark Acrylic, v1.1.0): clicking any built-in macOS system app walks through PC checks, SHA-256-verified ~122 MB portable engine install, and Apple-direct provisioning.",
   },
   {
     id: "optional-runner",
-    label: "Guided WSM Setup",
+    label: "Built-in macOS Engine (Mode 2)",
     src: "./media/optional-runner.png",
-    alt: "CrossMac Settings showing opt-in Guided WSM setup with live WHPX, RAM, Disk, and Vulkan readiness checks",
-    caption: "Guided WSM setup (v1.1.0, off by default): checks WHPX, RAM, Disk, and Vulkan readiness only if you opt into Mode 2.",
+    alt: "CrossMac Settings in Dark Acrylic mode showing Built-in macOS Engine (Mode 2) with live WHPX, RAM, Disk, and Vulkan readiness checks, VM runtime controls, Mac Mode switch, and vCPUs, RAM, and Graphics selectors",
+    caption: "Built-in macOS Engine (Dark Acrylic, Mode 2, v1.1.0, off by default): runs directly inside CrossMac with live WHPX, RAM, Disk, and Vulkan checks, VM controls, and hardware tuning with no separate companion app required.",
+  },
+];
+
+const HIGHLIGHTS_V11 = [
+  {
+    title: "Real Windows 11 DWM Glass",
+    desc: "Switch live between Mica, Mica Alt, Acrylic, and Solid backdrops with transparent root surfaces and graceful matte fallback on Windows 10.",
+  },
+  {
+    title: "Blue-Glass Controls & 56px Drag Titlebar",
+    desc: "Translucent blue-glass buttons, toggles, and checkboxes, zero native <select> popups (one custom animated glass menu), and a full 56px continuous drag titlebar.",
+  },
+  {
+    title: "Built-in macOS System Apps Shelf",
+    desc: "Compact launcher for Safari, Finder, App Store, System Settings, Console, and Disk Utility with original vector icons, 0 MB idle overhead, and a 3-step setup guide.",
+  },
+  {
+    title: "Built-in macOS Engine (Mode 2, Opt-In)",
+    desc: "Optional ~122 MB SHA-256-verified portable engine and Apple-direct provisioning inside CrossMac with no separate companion app install, while keeping Zero-VM Native as the default.",
   },
 ];
 
@@ -137,11 +191,11 @@ const ROUTES: RouteSpec[] = [
     name: "Swift / AppKit / Metal Mach-O",
     badge: "macOS-Only Binary",
     kind: "flagged",
-    summary: "Apple's closed-source AppKit and Metal frameworks have no native Windows translation layer. CrossMac inspects the binary header in under 1 second and stops before extraction.",
-    runtime: "Blocked in Zero-VM mode (opt-in Mode 2 available)",
-    overhead: "Zero wasted disk space on failed extract",
-    dataPath: "Optional external runner: custom, Darling (WSL2), or WSM",
-    limits: "Mode 2 is off by default and requires heavy setup plus a multi-GB macOS image you install yourself.",
+    summary: "Apple's closed-source AppKit and Metal frameworks have no native Windows translation layer. CrossMac inspects the binary header in under 1 second, stops before extraction, and offers the upcoming v1.1.0 Built-in macOS Engine (~122 MB SHA-256-verified portable engine + Apple-direct provisioning, no separate WSM app install required) plus the Built-in macOS System Apps 3-step guide when you opt into Mode 2.",
+    runtime: "Blocked in Zero-VM mode (opt-in v1.1.0 Built-in macOS Engine available)",
+    overhead: "Zero wasted disk space; ~122 MB portable engine only if opted in",
+    dataPath: "Isolated macos-runtime folder inside CrossMac (no separate WSM app install required; custom command or Darling WSL2 alternatives remain available)",
+    limits: "Mode 2 is off by default and downloads ~20 GB of macOS directly from Apple under Apple's macOS Software License Agreement, which restricts macOS to Apple-branded hardware.",
   },
 ];
 
@@ -288,7 +342,7 @@ export function App() {
             <div className="hero-copy">
               <h1 className="hero-title">Run compatible macOS apps natively on Windows</h1>
               <p className="hero-lede">
-                CrossMac inspects .dmg, .zip, and .app packages directly on Windows 10/11, stages compatible apps into isolated bottles, converts .icns icons to Windows .ico, and launches with zero macOS VM, Linux VM, or WSL.
+                CrossMac inspects .dmg, .zip, and .app packages directly on Windows 10/11, stages compatible apps into isolated bottles, converts .icns icons to Windows .ico, and launches with zero macOS VM, Linux VM, or WSL. Upcoming v1.1.0 adds real Windows 11 DWM Glass (Mica, Mica Alt, Acrylic, Solid), translucent blue-glass buttons and toggles, zero native &lt;select&gt; popups, a Built-in macOS System Apps shelf, and a full 56px continuous drag titlebar.
               </p>
               <div className="hero-cta-row">
                 <a className="btn-primary" href="https://github.com/eugmars825/crossmac/releases/tag/v1.0.0">
@@ -301,7 +355,7 @@ export function App() {
               </div>
               <div className="hero-meta-line tabular-nums">
                 <span>Windows 10/11 x64</span>
-                <span>Release v1.0.0</span>
+                <span>Current: v1.0.0 (v1.1.0 upcoming)</span>
                 <span>MIT License</span>
               </div>
             </div>
@@ -317,7 +371,7 @@ export function App() {
             <div className="section-header">
               <h2 className="section-title">Desktop App Showcase</h2>
               <p className="section-desc">
-                Real screenshots captured from the CrossMac Windows desktop client across Bottles, Instant Inspector, Routing Matrix, Light mode, and optional v1.1.0 Mode 2 screens.
+                All 11 live screenshots captured from the CrossMac Windows 11 desktop client in real Dark and Light Acrylic glass (switchable live across Mica, Mica Alt, Acrylic, and Solid), featuring translucent blue-glass buttons and toggles, zero native &lt;select&gt; popups, Built-in macOS System Apps shelf and 3-step setup guide, full 56px continuous drag titlebar, Instant Inspector, Routing Matrix, and opt-in Mode 2 controls.
               </p>
             </div>
 
@@ -381,6 +435,15 @@ export function App() {
                   <span>Inspect Full Size</span>
                 </button>
               </div>
+            </div>
+
+            <div className="highlights-grid" aria-label="Upcoming v1.1.0 highlights">
+              {HIGHLIGHTS_V11.map((item) => (
+                <div key={item.title} className="highlight-card">
+                  <h3 className="highlight-title">{item.title}</h3>
+                  <p className="highlight-desc">{item.desc}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -511,7 +574,11 @@ export function App() {
             <div className="section-header">
               <h2 className="section-title">Download v1.0.0 & Build From Source</h2>
               <p className="section-desc">
-                Verify downloaded Windows packages against SHA256SUMS.txt. Source builds require Windows 10/11 x64, Node.js 22.12+, and 7-Zip.
+                Download the current stable v1.0.0 Windows packages below and verify against SHA256SUMS.txt. Upcoming v1.1.0 (real Windows 11 DWM Glass, Built-in macOS System Apps shelf, and opt-in Built-in macOS Engine) is preparing for release on{" "}
+                <a className="inline-link" href="https://github.com/eugmars825/crossmac/releases">
+                  GitHub Releases
+                </a>
+                . Source builds require Windows 10/11 x64, Node.js 22.12+, and 7-Zip.
               </p>
             </div>
 
@@ -552,17 +619,39 @@ export function App() {
 
       <footer className="site-footer">
         <div className="f2-container footer-inner">
-          <div>
-            <strong>CrossMac</strong> is released under the{" "}
-            <a className="inline-link" href="https://github.com/eugmars825/crossmac/blob/main/LICENSE">
-              MIT License
-            </a>
-            . Bundled release builds include 7-Zip (7z.exe, 7z.dll) under GNU LGPL-2.1.
+          <div className="footer-notices">
+            <p className="footer-line">
+              <strong>CrossMac</strong> is released under the{" "}
+              <a className="inline-link" href="https://github.com/eugmars825/crossmac/blob/main/LICENSE">
+                MIT License
+              </a>
+              . Bundled release builds include 7-Zip (7z.exe, 7z.dll) under GNU LGPL-2.1.
+            </p>
+            <p className="footer-line">
+              Upstream credits:{" "}
+              <a className="inline-link" href="https://github.com/mxhm11cr/WSM">
+                WSM (Apache-2.0)
+              </a>{" "}
+              for the optional Mode 2 macOS VM daemon API,{" "}
+              <a className="inline-link" href="https://github.com/morluto/rea">
+                REA (MIT)
+              </a>{" "}
+              for local API static analysis, and{" "}
+              <a className="inline-link" href="https://github.com/darlinghq/darling">
+                Darling (GPL-3.0)
+              </a>{" "}
+              as an optional WSL2 runner link.
+            </p>
+            <p className="footer-line">
+              Apple macOS Software License Agreement notice: optional Mode 2 downloads macOS directly from Apple subject to Apple's macOS Software License Agreement, which restricts macOS to Apple-branded hardware. CrossMac does not redistribute WSM, QEMU, OpenCore, macOS, or Apple system assets.
+            </p>
           </div>
           <div className="footer-links">
             <a className="inline-link" href="https://eugmars825.github.io/">All Projects</a>
             <a className="inline-link" href="https://github.com/eugmars825/crossmac">GitHub Repository</a>
+            <a className="inline-link" href="https://github.com/eugmars825/crossmac/releases">Releases</a>
             <a className="inline-link" href="https://github.com/eugmars825/crossmac/blob/main/DESIGN.md">DESIGN.md</a>
+            <a className="inline-link" href="https://github.com/eugmars825/crossmac/blob/main/docs/WSM_INTEGRATION.md">WSM Architecture</a>
           </div>
         </div>
       </footer>

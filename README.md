@@ -9,11 +9,18 @@
   No macOS VM. No Linux VM. No WSL. No Docker.
 </p>
 
+<p align="center">
+  <a href="https://eugmars825.github.io/crossmac/"><strong>Live Website</strong></a> ·
+  <a href="https://github.com/eugmars825/crossmac/releases"><strong>GitHub Releases</strong></a> ·
+  <a href="DESIGN.md"><strong>Design System</strong></a> ·
+  <a href="docs/WSM_INTEGRATION.md"><strong>WSM Architecture</strong></a>
+</p>
+
 CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts each app into an isolated folder ("bottle"), converts its `.icns` icon into a Windows `.ico`, creates Desktop and Start Menu shortcuts, and launches compatible apps through CrossMac's built-in Windows runtime.
 
 <p align="center">
-  <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark mode showing Freehand installed with converted icon and one-click Launch" width="880"><br>
-  <em>Bottles library (Dark mode): installed Mac apps launch natively on Windows with converted icons, Desktop/Start Menu shortcuts, and zero VM wait.</em>
+  <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark Acrylic mode showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf" width="880"><br>
+  <em>Bottles library (Dark Acrylic): installed Mac apps launch natively on Windows with real frosted Acrylic glass, converted icons, translucent blue-glass controls, a full 56px continuous drag titlebar, and zero VM wait.</em>
 </p>
 
 ## Why CrossMac
@@ -27,20 +34,77 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/inspector-recipe.png" alt="CrossMac Instant Inspector showing Freehand Native Recipe details and Install and Launch action" width="880"><br>
-  <em>Instant Inspector: reads <code>.dmg</code> metadata, <code>.icns</code> icon, and binary architecture in under 1 second before creating a bottle.</em>
-</p>
+### Native Windows 11 DWM Glass & Unified Controls (v1.1.0)
+- **Unified Sheer Windows 11 DWM Glass**: Switch live between **Mica**, **Mica Alt**, **Acrylic**, and **Solid** from the Sidebar or Settings. Transparent root surfaces respond dynamically to your live Windows 11 desktop backdrop and OS accent changes, paired with sheer achromatic glass surfaces, translucent blue-glass primary buttons, toggles, and checkboxes, a full `56px` continuous drag titlebar, translucent scrollbars, and graceful fallback on Windows 10.
+- **Zero Native `<select>` Popups & Zero-Flash Motion**: All 7 dropdown controls share one custom animated glass menu (with full keyboard navigation and 200% zoom reflow), alongside pre-paint hydration that eliminates startup theme/material flicker, smooth modal and toast exit transitions, sliding segmented control thumbs, and full `prefers-reduced-motion` support.
 
-<p align="center">
-  <img src="docs/screenshots/install-routing.png" alt="CrossMac Install App view showing zero-VM dropzone, package routing matrix, and live host engine checks" width="880"><br>
-  <em>Zero-VM package routing: native bottles for Electron, Web, Java, Python, and recipes, with live host engine detection and instant <code>macOS-Only Binary</code> flagging.</em>
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac Bottles view in Dark Acrylic mode with live Windows 11 DWM Acrylic backdrop and Sidebar Surface glass dropdown open showing Acrylic selected among Mica, Mica Alt, Acrylic, and Solid" width="100%"><br />
+      <sub><strong>Dark Acrylic &amp; Surface Switcher</strong><br /><em>Shown in Dark Acrylic with live switching across Mica, Mica Alt, Acrylic, and Solid via a custom animated glass menu.</em></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/glass-acrylic-light.png" alt="CrossMac Settings in Light Acrylic mode with live Windows 11 DWM Acrylic backdrop, translucent blue-glass toggles and buttons, and custom animated glass dropdown open for Runner backend" width="100%"><br />
+      <sub><strong>Light Acrylic &amp; Blue-Glass Controls</strong><br /><em>Real desktop backdrop compositing, translucent blue-glass switches, and zero native <code>&lt;select&gt;</code> popups.</em></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/glass-settings-dark.png" alt="CrossMac Settings in Dark Acrylic mode showing Built-in macOS Engine readiness checks, VM controls, and custom animated glass RAM dropdown open" width="100%"><br />
+      <sub><strong>Dark Acrylic Settings &amp; Unified Glass Menus</strong><br /><em>Every selector uses one keyboard-navigable animated glass menu with translucent selection states.</em></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/bottles-light.png" alt="CrossMac Bottles library in Light Acrylic mode showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf" width="100%"><br />
+      <sub><strong>Light Acrylic Bottles Library</strong><br /><em>Full WCAG AA contrast across sheer frosted Acrylic cards, search controls, translucent blue-glass actions, and badges.</em></sub>
+    </td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="docs/screenshots/bottles-light.png" alt="CrossMac Bottles library in Light mode showing crisp contrast across cards, search, and badges" width="880"><br>
-  <em>Light mode: full WCAG AA contrast across cards, search controls, and status badges.</em>
-</p>
+### Instant Inspection & Zero-VM Routing
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/inspector-recipe.png" alt="CrossMac Instant Inspector frosted glass modal in Dark Acrylic mode showing Freehand Native Recipe details, shortcut switches, and translucent blue-glass Install and Launch action" width="100%"><br />
+      <sub><strong>Instant Inspector (Dark Acrylic)</strong><br /><em>Reads <code>.dmg</code> metadata, <code>.icns</code> icon, and binary architecture in under 1 second before creating a bottle.</em></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/install-routing.png" alt="CrossMac Install App view in Dark Acrylic mode showing sheer glass dropzone, 3-row package routing matrix, and live host engine checks" width="100%"><br />
+      <sub><strong>Zero-VM Package Routing Matrix (Dark Acrylic)</strong><br /><em>Routes Electron, Web, Java, Python, and recipes natively with live host checks and instant <code>macOS-Only Binary</code> flagging.</em></sub>
+    </td>
+  </tr>
+</table>
+
+### Built-in macOS System Apps Shelf & 3-Step Setup (v1.1.0)
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/system-apps-shelf.png" alt="CrossMac empty Bottles view in Dark Acrylic mode showing sheer glass dropzone and Built-in macOS System Apps shelf with Safari, Finder, App Store, System Settings, Console, and Disk Utility" width="100%"><br />
+      <sub><strong>Built-in macOS System Apps Shelf (Dark Acrylic)</strong><br /><em>Original inline vector icons for six macOS system apps with 0 MB overhead until clicked.</em></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/system-apps-guide.png" alt="CrossMac 3-step Guided macOS Engine Setup modal in Dark Acrylic mode opened by clicking Safari, showing PC readiness checks, 122 MB engine install button, and Apple SLA consent" width="100%"><br />
+      <sub><strong>3-Step Guided macOS Engine Setup (Dark Acrylic)</strong><br /><em>Clicking any system app walks through PC checks, ~122 MB portable engine install, and Apple-direct provisioning.</em></sub>
+    </td>
+  </tr>
+</table>
+
+### Opt-In Mode 2: Two-Mode Switching & Built-in macOS Engine (v1.1.0)
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/two-mode-switch.png" alt="CrossMac Bottle Details frosted glass modal in Dark Acrylic mode showing per-app Zero-VM Native and External Runner sliding mode switcher for Freehand" width="100%"><br />
+      <sub><strong>Two-Mode Per-App Switching (Dark Acrylic)</strong><br /><em>Switch compatible bottles between Zero-VM Native and External Runner without losing <code>userData</code>.</em></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings in Dark Acrylic mode showing Built-in macOS Engine (Mode 2) with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and vCPUs, RAM, and Graphics selectors" width="100%"><br />
+      <sub><strong>Built-in macOS Engine (Dark Acrylic, Mode 2)</strong><br /><em>Live readiness checks, VM lifecycle controls, Mac Mode, and hardware tuning inside CrossMac with no separate companion app.</em></sub>
+    </td>
+  </tr>
+</table>
 
 ## What Works (and Honest Limits)
 
@@ -54,32 +118,8 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 ### Detected immediately as macOS-only
 - **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
 - There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
-- **Optional Built-in macOS Engine (Mode 2, v1.1.0, off by default, no separate WSM install required)**: Mode 1 (Zero-VM Native) is always the default. If an app requires compiled Apple frameworks (Swift, AppKit, or Metal), activate Mode 2 in **Settings** and click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads and SHA-256 verifies the open-source portable engine archive (`WSM-*-win64.zip`, powered by `mxhm11cr/WSM`) directly into CrossMac's own isolated `macos-runtime\` folder (`WSM_ROOT`), guides first-time macOS provisioning directly from Apple (~20 GB, ~40 to 60 min, Apple SLA acceptance required), and provides full `wsmd.exe` VM controls (**Start / Pause / Stop**, **Mac Mode**, **vCPUs / RAM / Graphics**, **Sync WSM Apps**). Custom commands and [Darling](https://github.com/darlinghq/darling) in WSL2 remain available as alternatives, and existing standalone WSM runtimes are reused automatically if already installed. See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map.
+- **Optional Built-in macOS Engine (Mode 2, v1.1.0, off by default, no separate WSM install required)**: Mode 1 (Zero-VM Native) is always the default. If an app requires compiled Apple frameworks (Swift, AppKit, or Metal), activate Mode 2 in **Settings** and click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads and SHA-256 verifies the open-source portable engine archive (`WSM-*-win64.zip`, powered by `mxhm11cr/WSM`) directly into CrossMac's own isolated `macos-runtime\` folder (`WSM_ROOT`), guides first-time macOS provisioning directly from Apple (~20 GB, ~40 to 60 min, Apple SLA acceptance required), and provides full `wsmd.exe` VM controls (**Start / Pause / Stop**, **Mac Mode**, **vCPUs / RAM / Graphics**, **Sync Apps**). Custom commands and [Darling](https://github.com/darlinghq/darling) in WSL2 remain available as alternatives, and existing standalone WSM runtimes are reused automatically if already installed. See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map.
 - **Built-in macOS System Apps shelf & click-to-guide setup (v1.1.0)**: The Bottles view includes a compact shelf for built-in macOS apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) rendered with original vector icons and zero VM overhead until clicked. Clicking any tile before provisioning opens a 3-step guided setup modal (PC compatibility check, ~122 MB engine install, and ~20 GB Apple-direct provisioning with explicit Apple SLA opt-in), then syncs and launches automatically once ready.
-
-<p align="center">
-  <img src="docs/screenshots/two-mode-switch.png" alt="CrossMac Bottle Details showing the per-app Zero-VM Native and External Runner mode switcher for Freehand" width="880"><br>
-  <em>Two-mode per-app switching (v1.1.0): switch compatible bottles between <strong>Zero-VM Native</strong> and <strong>External Runner</strong> without losing app data, while keeping Mode 2 off by default.</em>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings showing Built-in macOS Engine (Mode 2) with live WHPX, RAM, Disk, and Vulkan checks, VM runtime controls, Mac Mode, and CPU/RAM/GPU tuning" width="880"><br>
-  <em>Built-in macOS Engine (v1.1.0, off by default): run both Mode 1 and Mode 2 directly inside CrossMac with full VM runtime controls, hardware tuning, and zero separate companion app required.</em>
-</p>
-
-### Native Windows 11 Glass & Motion (v1.1.0)
-- **Unified Sheer Windows 11 DWM Glass**: Switch live between **Mica**, **Mica Alt**, **Acrylic**, and **Solid** from the Sidebar or Settings. Transparent root surfaces respond dynamically to your live Windows 11 desktop backdrop and OS accent changes, paired with sheer achromatic glass surfaces, translucent blue-glass primary buttons, toggles, and checkboxes, translucent scrollbars, and graceful fallback on Windows 10.
-- **Zero Native `<select>` Popups & Zero-Flash Motion**: All 7 dropdown controls share one custom animated glass menu (with full keyboard navigation and 200% zoom reflow), alongside pre-paint hydration that eliminates startup theme/material flicker, smooth modal and toast exit transitions, sliding segmented control thumbs, and full `prefers-reduced-motion` support.
-
-<p align="center">
-  <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac in Dark mode with live Windows 11 DWM Mica glass backdrop, sheer achromatic cards, translucent blue-glass primary actions, Built-in macOS System Apps shelf, and Surface switcher" width="880"><br>
-  <em>Unified sheer Windows 11 DWM Glass (v1.1.0): live <strong>Mica</strong>, <strong>Mica Alt</strong>, <strong>Acrylic</strong>, and <strong>Solid</strong> backdrop switching with translucent blue-glass buttons, toggles, and zero-flash startup.</em>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/glass-acrylic-light.png" alt="CrossMac Settings in Light mode with live Windows 11 DWM Acrylic glass backdrop, translucent blue-glass toggle and primary button, and custom animated glass dropdown menu open for Runner backend" width="880"><br>
-  <em>Live Light Acrylic &amp; unified glass controls (v1.1.0): real desktop backdrop compositing, translucent blue-glass toggles and buttons, and zero native <code>&lt;select&gt;</code> popups across every dropdown.</em>
-</p>
 
 ## Install (End Users)
 
@@ -112,7 +152,7 @@ Prebuilt native sidecars (such as the Freehand Windows backend) are intentionall
 
 - **`main.js`**: Electron desktop shell and `--launch-bottle=<dir>` zero-overhead shared runtime pivot that runs installed Electron bottles directly without downloading a second copy of Electron per app.
 - **`engine/`**: Pure-Node `.dmg`/`.zip` inspector (`inspector.js`), XML and binary plist parser (`plist.js`), `.icns` to multi-size `.ico` converter (`icns.js`), ASAR reader/extractor (`asar.js`), Mach-O binary detector, atomic bottle staging with `userData` preservation (`bottles.js`), recipe matching (`recipes.js`), and Windows shortcut / `.dmg` handler helpers (`windows-os.js`).
-- **`ui/`**: Accessible Dark and Light desktop UI with unified sheer Windows 11 DWM glass (`Mica`, `Mica Alt`, `Acrylic`, `Solid`), translucent blue-glass buttons/toggles/checkboxes, zero native `<select>` popups (custom animated `.glass-menu`), zero-flash pre-paint hydration and smooth transitions, keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
+- **`ui/`**: Accessible Dark and Light desktop UI with unified sheer Windows 11 DWM glass (`Mica`, `Mica Alt`, `Acrylic`, `Solid`), translucent blue-glass buttons/toggles/checkboxes, a full `56px` continuous drag titlebar, zero native `<select>` popups (custom animated `.glass-menu`), zero-flash pre-paint hydration and smooth transitions, keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
 
 ## License, Credits, and Third-Party Notices
 

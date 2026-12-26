@@ -14,10 +14,15 @@ const copies = [
   ["docs/assets/icon-rounded.png", "icon-rounded.png"],
   ["docs/screenshots/bottles-dark.png", "bottles-dark.png"],
   ["docs/screenshots/bottles-light.png", "bottles-light.png"],
+  ["docs/screenshots/glass-mica-dark.png", "glass-mica-dark.png"],
+  ["docs/screenshots/glass-acrylic-light.png", "glass-acrylic-light.png"],
+  ["docs/screenshots/glass-settings-dark.png", "glass-settings-dark.png"],
   ["docs/screenshots/inspector-recipe.png", "inspector-recipe.png"],
   ["docs/screenshots/install-routing.png", "install-routing.png"],
-  ["docs/screenshots/optional-runner.png", "optional-runner.png"],
   ["docs/screenshots/two-mode-switch.png", "two-mode-switch.png"],
+  ["docs/screenshots/optional-runner.png", "optional-runner.png"],
+  ["docs/screenshots/system-apps-shelf.png", "system-apps-shelf.png"],
+  ["docs/screenshots/system-apps-guide.png", "system-apps-guide.png"],
 ];
 
 for (const [srcRel, dstName] of copies) {
