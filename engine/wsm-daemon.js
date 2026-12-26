@@ -1,8 +1,6 @@
 "use strict";
 
-// Local loopback HTTP client for WSM's wsmd.exe background service (127.0.0.1:17421).
-// Integrates with a user-installed WSM (https://github.com/mxhm11cr/WSM, Apache-2.0)
-// without bundling QEMU or guest VM components inside CrossMac.
+// Local loopback HTTP client for the macOS runtime daemon (127.0.0.1:17421).
 
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");

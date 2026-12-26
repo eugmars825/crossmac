@@ -68,12 +68,17 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 </p>
 
 ### Native Windows 11 Glass & Motion (v1.1.0)
-- **Real Windows 11 DWM Glass Theme Switcher**: Choose between **Mica**, **Mica Alt**, **Acrylic**, and **Solid** from an animated dropdown in the Sidebar or Settings, synced with Dark/Light `nativeTheme.themeSource`, a transparent titlebar overlay, and graceful fallback on Windows 10.
-- **Zero-Flash Motion Polish**: Pre-paint hydration eliminates startup theme and material flicker, paired with smooth modal, dropdown, and toast exit transitions, sliding segmented control thumbs, and full `prefers-reduced-motion` support.
+- **Unified Sheer Windows 11 DWM Glass**: Switch live between **Mica**, **Mica Alt**, **Acrylic**, and **Solid** from the Sidebar or Settings. Transparent root surfaces respond dynamically to your live Windows 11 desktop backdrop and OS accent changes, paired with sheer achromatic glass surfaces, translucent blue-glass primary buttons, toggles, and checkboxes, translucent scrollbars, and graceful fallback on Windows 10.
+- **Zero Native `<select>` Popups & Zero-Flash Motion**: All 7 dropdown controls share one custom animated glass menu (with full keyboard navigation and 200% zoom reflow), alongside pre-paint hydration that eliminates startup theme/material flicker, smooth modal and toast exit transitions, sliding segmented control thumbs, and full `prefers-reduced-motion` support.
 
 <p align="center">
-  <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac in Dark mode with real Windows 11 DWM Mica glass backdrop and the open animated surface dropdown switcher showing Mica, Mica Alt, Acrylic, and Solid" width="880"><br>
-  <em>Real Windows 11 DWM Glass (v1.1.0): switch live between <strong>Mica</strong>, <strong>Mica Alt</strong>, <strong>Acrylic</strong>, and <strong>Solid</strong> with zero-flash startup and smooth motion polish.</em>
+  <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac in Dark mode with live Windows 11 DWM Mica glass backdrop, sheer achromatic cards, translucent blue-glass primary actions, Built-in macOS System Apps shelf, and Surface switcher" width="880"><br>
+  <em>Unified sheer Windows 11 DWM Glass (v1.1.0): live <strong>Mica</strong>, <strong>Mica Alt</strong>, <strong>Acrylic</strong>, and <strong>Solid</strong> backdrop switching with translucent blue-glass buttons, toggles, and zero-flash startup.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/glass-acrylic-light.png" alt="CrossMac Settings in Light mode with live Windows 11 DWM Acrylic glass backdrop, translucent blue-glass toggle and primary button, and custom animated glass dropdown menu open for Runner backend" width="880"><br>
+  <em>Live Light Acrylic &amp; unified glass controls (v1.1.0): real desktop backdrop compositing, translucent blue-glass toggles and buttons, and zero native <code>&lt;select&gt;</code> popups across every dropdown.</em>
 </p>
 
 ## Install (End Users)
@@ -107,7 +112,7 @@ Prebuilt native sidecars (such as the Freehand Windows backend) are intentionall
 
 - **`main.js`**: Electron desktop shell and `--launch-bottle=<dir>` zero-overhead shared runtime pivot that runs installed Electron bottles directly without downloading a second copy of Electron per app.
 - **`engine/`**: Pure-Node `.dmg`/`.zip` inspector (`inspector.js`), XML and binary plist parser (`plist.js`), `.icns` to multi-size `.ico` converter (`icns.js`), ASAR reader/extractor (`asar.js`), Mach-O binary detector, atomic bottle staging with `userData` preservation (`bottles.js`), recipe matching (`recipes.js`), and Windows shortcut / `.dmg` handler helpers (`windows-os.js`).
-- **`ui/`**: Accessible Dark and Light desktop UI with a real Windows 11 DWM glass switcher (`Mica`, `Mica Alt`, `Acrylic`, `Solid`), zero-flash pre-paint hydration and smooth transitions, keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
+- **`ui/`**: Accessible Dark and Light desktop UI with unified sheer Windows 11 DWM glass (`Mica`, `Mica Alt`, `Acrylic`, `Solid`), translucent blue-glass buttons/toggles/checkboxes, zero native `<select>` popups (custom animated `.glass-menu`), zero-flash pre-paint hydration and smooth transitions, keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
 
 ## License, Credits, and Third-Party Notices
 

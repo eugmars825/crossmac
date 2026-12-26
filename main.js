@@ -8,7 +8,7 @@ if (launchArg) {
   return;
 }
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, shell, systemPreferences } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -42,8 +42,8 @@ function resolveAppearance(settings) {
   const windowMaterial = MATERIAL_TO_DWM[settings?.windowMaterial] ? settings.windowMaterial : "mica";
   const useNativeGlass = SUPPORTS_NATIVE_GLASS && windowMaterial !== "solid";
   const dwmMaterial = useNativeGlass ? MATERIAL_TO_DWM[windowMaterial] : "none";
-  const backgroundColor = useNativeGlass ? "#00000000" : (theme === "light" ? "#f6f8fb" : "#11151d");
-  const symbolColor = theme === "light" ? "#334155" : "#cbd5e1";
+  const backgroundColor = useNativeGlass ? "#00000000" : (theme === "light" ? "#f3f4f6" : "#121215");
+  const symbolColor = theme === "light" ? "#3f3f46" : "#d4d4dc";
   return { theme, windowMaterial, useNativeGlass, dwmMaterial, backgroundColor, symbolColor };
 }
 
@@ -163,7 +163,7 @@ function createWindow() {
             const label = document.getElementById("insp-install-label")?.textContent || "";
             const err = !document.getElementById("insp-error")?.hidden;
             const other = !document.getElementById("insp-choose-other")?.hidden;
-            if ((label && label !== "Inspecting…") || err || other || Date.now() - started > 10000) return resolve();
+            if ((label && label !== "Inspecting..." && label !== "Inspecting\u2026") || err || other || Date.now() - started > 10000) return resolve();
             setTimeout(check, 80);
           };
           check();
@@ -192,7 +192,23 @@ function createWindow() {
     }
   });
 
-  win.on("closed", () => { win = null; });
+  win.on("restore", () => {
+    applyWindowAppearance(win, bottles.readSettings());
+  });
+
+  const onAccentColorChanged = () => {
+    applyWindowAppearance(win, bottles.readSettings());
+  };
+  if (process.platform === "win32" && typeof systemPreferences?.on === "function") {
+    systemPreferences.on("accent-color-changed", onAccentColorChanged);
+  }
+
+  win.on("closed", () => {
+    if (process.platform === "win32" && typeof systemPreferences?.removeListener === "function") {
+      systemPreferences.removeListener("accent-color-changed", onAccentColorChanged);
+    }
+    win = null;
+  });
   win.loadFile(path.join(__dirname, "ui", "index.html"));
 }
 

@@ -9,6 +9,37 @@ const WINDOW_MATERIALS = [
   { value: "solid", label: "Solid", sub: "Opaque matte surface" },
 ];
 
+const RUNNER_PROVIDER_OPTIONS = [
+  { value: "auto", label: "Auto (first available)" },
+  { value: "custom", label: "Custom command" },
+  { value: "wsl-darling", label: "WSL2 / Darling" },
+  { value: "wsm", label: "Built-in macOS Engine" },
+];
+
+const WSM_CPU_OPTIONS = [
+  { value: "2", label: "2 cores" },
+  { value: "4", label: "4 cores" },
+  { value: "6", label: "6 cores" },
+  { value: "8", label: "8 cores" },
+  { value: "12", label: "12 cores" },
+  { value: "16", label: "16 cores" },
+];
+
+const WSM_RAM_OPTIONS = [
+  { value: "4096", label: "4 GB" },
+  { value: "6144", label: "6 GB" },
+  { value: "8192", label: "8 GB" },
+  { value: "12288", label: "12 GB" },
+  { value: "16384", label: "16 GB" },
+  { value: "24576", label: "24 GB" },
+  { value: "32768", label: "32 GB" },
+];
+
+const WSM_GRAPHICS_OPTIONS = [
+  { value: "reims-vgpu", label: "GPU Acceleration (Vulkan/Metal)" },
+  { value: "vmware-svga", label: "Compatible (Software SVGA)" },
+];
+
 const initialAppearance = api?.initialAppearance || {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
   windowMaterial: document.documentElement.dataset.material || "mica",
@@ -65,7 +96,13 @@ const modalTokens = new WeakMap();
 const modalHideTimers = new WeakMap();
 const menuTokens = new WeakMap();
 const menuHideTimers = new WeakMap();
-let activeMaterialDropdown = null;
+let activeGlassSelect = null;
+
+function closeActiveGlassSelect(opts = { restoreFocus: false }) {
+  if (activeGlassSelect) {
+    activeGlassSelect.close(opts);
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
@@ -230,9 +267,7 @@ function syncSegmentedThumbsIn(root = document) {
 }
 
 function openModal(overlay, triggerEl = null) {
-  if (activeMaterialDropdown) {
-    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
-  }
+  closeActiveGlassSelect({ restoreFocus: false });
   if (activeModal && activeModal !== overlay) {
     closeModal(activeModal, { restoreFocus: false });
   }
@@ -243,6 +278,8 @@ function openModal(overlay, triggerEl = null) {
   }
   activeModal = overlay;
   activeModalTrigger = triggerEl || document.activeElement;
+  const shell = $("shell");
+  if (shell) shell.inert = true;
   overlay.hidden = false;
   overlay.setAttribute("aria-hidden", "false");
   // Force layout flush so the opacity/transform transition starts from closed state.
@@ -291,6 +328,8 @@ function closeModal(overlay, { restoreFocus = true } = {}) {
     const prevTrigger = activeModalTrigger;
     activeModal = null;
     activeModalTrigger = null;
+    const shell = $("shell");
+    if (shell) shell.inert = false;
     if (restoreFocus && prevTrigger && typeof prevTrigger.focus === "function" && prevTrigger.isConnected) {
       prevTrigger.focus();
     }
@@ -322,6 +361,9 @@ function applyWindowMaterial(material) {
   document.documentElement.dataset.material = m;
   document.documentElement.dataset.nativeGlass = supportsNativeGlass ? "true" : "false";
 
+  materialSidebarSelect?.setValue(m, { emit: false });
+  materialSettingsSelect?.setValue(m, { emit: false });
+
   document.querySelectorAll("[data-material-label]").forEach((el) => {
     el.textContent = meta.label;
   });
@@ -343,10 +385,6 @@ function applyWindowMaterial(material) {
   if (settingsTrigger) {
     settingsTrigger.setAttribute("aria-label", `Window surface material: ${meta.label}`);
   }
-
-  document.querySelectorAll(".material-menu .material-option").forEach((opt) => {
-    opt.setAttribute("aria-selected", String(opt.dataset.value === m));
-  });
 }
 
 function bumpMenuToken(menu) {
@@ -364,103 +402,362 @@ function clampPx(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function positionMaterialMenu(menu, trigger) {
+function positionGlassMenu(menu, trigger, { placement = "bottom", align = "left", minMenuWidth = 180 } = {}) {
   const rect = trigger.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const margin = 8;
+  const gap = 6;
+
   menu.style.top = "";
   menu.style.bottom = "";
   menu.style.left = "";
+  menu.style.maxHeight = "";
+  menu.dataset.align = align;
 
-  if (trigger.id === "material-compact-btn") {
-    const w = 220;
-    menu.dataset.placement = "right";
-    menu.style.width = `${w}px`;
-    const h = menu.offsetHeight || 200;
-    const railRight = trigger.closest(".sidebar")?.getBoundingClientRect().right || rect.right;
-    menu.style.left = `${Math.round(clampPx(Math.max(rect.right, railRight) + 8, 8, Math.max(8, vw - w - 8)))}px`;
-    menu.style.bottom = `${Math.round(clampPx(vh - rect.bottom, 8, Math.max(8, vh - h - 8)))}px`;
-    return;
-  }
-
-  if (trigger.id === "material-trigger-sidebar") {
-    const w = Math.max(Math.round(rect.width), 212);
-    menu.dataset.placement = "top";
-    menu.style.width = `${w}px`;
-    const h = menu.offsetHeight || 200;
-    menu.style.left = `${Math.round(clampPx(rect.left, 8, Math.max(8, vw - w - 8)))}px`;
-    menu.style.bottom = `${Math.round(clampPx(vh - rect.top + 6, 8, Math.max(8, vh - h - 8)))}px`;
-    return;
-  }
-
-  const w = Math.max(Math.round(rect.width), 224);
+  const isCompactRail = trigger.id === "material-compact-btn";
+  const desiredWidth = isCompactRail ? 220 : Math.max(Math.round(rect.width), minMenuWidth);
+  const w = Math.min(desiredWidth, Math.max(120, vw - margin * 2));
   menu.style.width = `${w}px`;
-  const h = menu.offsetHeight || 200;
-  menu.style.left = `${Math.round(clampPx(rect.right - w, 8, Math.max(8, vw - w - 8)))}px`;
-  if (rect.bottom + h + 12 <= vh) {
-    menu.dataset.placement = "bottom";
-    menu.style.top = `${Math.round(rect.bottom + 6)}px`;
-  } else {
-    menu.dataset.placement = "top";
-    menu.style.bottom = `${Math.round(clampPx(vh - rect.top + 6, 8, Math.max(8, vh - h - 8)))}px`;
-  }
-}
 
-function openMaterialMenu(menu, trigger, { focusTarget = "selected" } = {}) {
-  if (!menu || !trigger) return;
-  if (activeMaterialDropdown && activeMaterialDropdown.menu !== menu) {
-    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
-  }
-  const tok = bumpMenuToken(menu);
-  menu.hidden = false;
-  positionMaterialMenu(menu, trigger);
-  document.querySelectorAll(`[aria-controls="${menu.id}"]`).forEach((ctrl) => {
-    ctrl.setAttribute("aria-expanded", String(ctrl === trigger));
-  });
-  activeMaterialDropdown = { menu, trigger };
+  const naturalH = Math.min(menu.scrollHeight || 200, Math.min(280, vh - margin * 2));
 
-  void menu.offsetWidth;
-  requestAnimationFrame(() => {
-    if (menuTokens.get(menu) !== tok) return;
-    menu.classList.add("open");
-  });
-
-  const options = [...menu.querySelectorAll(".material-option")];
-  let targetOpt = options[0];
-  if (focusTarget === "last") {
-    targetOpt = options[options.length - 1];
-  } else if (focusTarget === "selected") {
-    targetOpt = options.find((opt) => opt.getAttribute("aria-selected") === "true") || options[0];
-  }
-  if (targetOpt) targetOpt.focus({ preventScroll: true });
-}
-
-function closeMaterialMenu(menu, { restoreFocus = false } = {}) {
-  if (!menu) return;
-  const trigger = activeMaterialDropdown?.menu === menu ? activeMaterialDropdown.trigger : null;
-  const tok = bumpMenuToken(menu);
-  menu.classList.remove("open");
-  document.querySelectorAll(`[aria-controls="${menu.id}"]`).forEach((ctrl) => {
-    ctrl.setAttribute("aria-expanded", "false");
-  });
-  if (activeMaterialDropdown?.menu === menu) {
-    activeMaterialDropdown = null;
-  }
-  if (restoreFocus && trigger && trigger.isConnected && trigger.offsetParent !== null) {
-    trigger.focus();
-  }
-  if (prefersReducedMotion() || menu.hidden) {
-    menu.hidden = true;
+  if (isCompactRail) {
+    menu.dataset.placement = "right";
+    const railRight = trigger.closest(".sidebar")?.getBoundingClientRect().right || rect.right;
+    const left = clampPx(Math.max(rect.right, railRight) + margin, margin, Math.max(margin, vw - w - margin));
+    const maxH = Math.max(96, Math.min(280, vh - margin * 2));
+    menu.style.maxHeight = `${Math.round(maxH)}px`;
+    const finalH = Math.min(naturalH, maxH);
+    const bottom = clampPx(vh - rect.bottom, margin, Math.max(margin, vh - finalH - margin));
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.bottom = `${Math.round(bottom)}px`;
     return;
   }
-  const timer = setTimeout(() => {
-    menuHideTimers.delete(menu);
-    if (menuTokens.get(menu) === tok && !menu.classList.contains("open")) {
-      menu.hidden = true;
-    }
-  }, 150);
-  menuHideTimers.set(menu, timer);
+
+  const spaceBelow = Math.max(0, vh - rect.bottom - gap - margin);
+  const spaceAbove = Math.max(0, rect.top - gap - margin);
+
+  let resolvedPlacement = placement === "top" ? "top" : "bottom";
+  if (resolvedPlacement === "bottom" && spaceBelow < naturalH && spaceAbove > spaceBelow) {
+    resolvedPlacement = "top";
+  } else if (resolvedPlacement === "top" && spaceAbove < naturalH && spaceBelow > spaceAbove) {
+    resolvedPlacement = "bottom";
+  }
+
+  const availH = resolvedPlacement === "top" ? spaceAbove : spaceBelow;
+  const maxH = Math.max(96, Math.min(280, availH));
+  menu.dataset.placement = resolvedPlacement;
+  menu.style.maxHeight = `${Math.round(maxH)}px`;
+
+  const desiredLeft = align === "right" ? rect.right - w : rect.left;
+  const left = clampPx(desiredLeft, margin, Math.max(margin, vw - w - margin));
+  menu.style.left = `${Math.round(left)}px`;
+
+  const renderedH = Math.min(naturalH, maxH);
+  if (resolvedPlacement === "bottom") {
+    const top = clampPx(rect.bottom + gap, margin, Math.max(margin, vh - renderedH - margin));
+    menu.style.top = `${Math.round(top)}px`;
+  } else {
+    const bottom = clampPx(vh - rect.top + gap, margin, Math.max(margin, vh - renderedH - margin));
+    menu.style.bottom = `${Math.round(bottom)}px`;
+  }
 }
+
+function createGlassSelect({
+  menuId,
+  triggers = [],
+  options = [],
+  value = "",
+  ariaLabel = "Options",
+  placement = "bottom",
+  align = "left",
+  minMenuWidth = 180,
+  hasSwatch = false,
+  onLabelSync = null,
+  onChange = null,
+}) {
+  const triggerEls = triggers.filter(Boolean);
+  const menu = document.createElement("div");
+  menu.className = "glass-menu";
+  menu.id = menuId;
+  menu.setAttribute("role", "listbox");
+  menu.tabIndex = -1;
+  menu.setAttribute("aria-label", ariaLabel);
+  menu.dataset.placement = placement;
+  menu.dataset.align = align;
+  menu.hidden = true;
+  menu.innerHTML = options.map((opt) => `
+    <button class="glass-option${opt.sub ? " has-sub" : ""}" type="button" role="option" tabindex="-1" data-value="${escapeHtml(opt.value)}" aria-selected="false">
+      ${hasSwatch ? `<span class="material-swatch" data-swatch="${escapeHtml(opt.value)}" aria-hidden="true"></span>` : ""}
+      <span class="glass-option-copy">
+        <span class="glass-option-title">${escapeHtml(opt.label)}</span>
+        ${opt.sub ? `<span class="glass-option-sub">${escapeHtml(opt.sub)}</span>` : ""}
+      </span>
+      <svg class="glass-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+  `).join("");
+  document.body.appendChild(menu);
+
+  const optionEls = [...menu.querySelectorAll(".glass-option")];
+  let currentValue = String(value || options[0]?.value || "");
+  let openTrigger = null;
+
+  const getEnabledOptions = () => optionEls.filter((optEl) => optEl.getAttribute("aria-disabled") !== "true");
+
+  function setValue(nextVal, { emit = false } = {}) {
+    const matched = options.find((opt) => String(opt.value) === String(nextVal)) || options[0];
+    if (!matched) return;
+    currentValue = String(matched.value);
+    triggerEls.forEach((trig) => {
+      trig.value = currentValue;
+      trig.dataset.value = currentValue;
+      if (typeof onLabelSync === "function") {
+        onLabelSync(matched, trig);
+      } else {
+        const valEl = trig.querySelector(".glass-select-value");
+        if (valEl) valEl.textContent = matched.label;
+      }
+    });
+    optionEls.forEach((optEl) => {
+      optEl.setAttribute("aria-selected", String(optEl.dataset.value === currentValue));
+    });
+    if (emit && typeof onChange === "function") {
+      onChange(currentValue, matched);
+    }
+  }
+
+  function setDisabledPredicate(fn) {
+    optionEls.forEach((optEl) => {
+      const isDisabled = typeof fn === "function" ? Boolean(fn(optEl.dataset.value)) : false;
+      if (isDisabled) {
+        optEl.setAttribute("aria-disabled", "true");
+      } else {
+        optEl.removeAttribute("aria-disabled");
+      }
+    });
+  }
+
+  function open(triggerEl = triggerEls[0], { focusTarget = "selected" } = {}) {
+    if (!triggerEl || triggerEl.disabled) return;
+    if (activeGlassSelect && activeGlassSelect.menu !== menu) {
+      activeGlassSelect.close({ restoreFocus: false });
+    }
+    const tok = bumpMenuToken(menu);
+    openTrigger = triggerEl;
+    menu.hidden = false;
+    positionGlassMenu(menu, triggerEl, { placement, align, minMenuWidth });
+    triggerEls.forEach((ctrl) => {
+      ctrl.setAttribute("aria-expanded", String(ctrl === triggerEl));
+    });
+    activeGlassSelect = controller;
+
+    void menu.offsetWidth;
+    requestAnimationFrame(() => {
+      if (menuTokens.get(menu) !== tok) return;
+      menu.classList.add("open");
+    });
+
+    const enabled = getEnabledOptions();
+    let targetOpt = enabled[0] || optionEls[0];
+    if (focusTarget === "last") {
+      targetOpt = enabled[enabled.length - 1] || optionEls[optionEls.length - 1];
+    } else if (focusTarget === "selected") {
+      targetOpt = enabled.find((opt) => opt.getAttribute("aria-selected") === "true") || enabled[0] || optionEls[0];
+    }
+    if (targetOpt) targetOpt.focus({ preventScroll: true });
+  }
+
+  function close({ restoreFocus = false } = {}) {
+    const trigger = openTrigger;
+    const tok = bumpMenuToken(menu);
+    menu.classList.remove("open");
+    triggerEls.forEach((ctrl) => {
+      ctrl.setAttribute("aria-expanded", "false");
+    });
+    openTrigger = null;
+    if (activeGlassSelect?.menu === menu) {
+      activeGlassSelect = null;
+    }
+    if (restoreFocus && trigger && trigger.isConnected && trigger.offsetParent !== null && !trigger.disabled) {
+      trigger.focus();
+    }
+    if (prefersReducedMotion() || menu.hidden) {
+      menu.hidden = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      menuHideTimers.delete(menu);
+      if (menuTokens.get(menu) === tok && !menu.classList.contains("open")) {
+        menu.hidden = true;
+      }
+    }, 150);
+    menuHideTimers.set(menu, timer);
+  }
+
+  function commitOption(optEl) {
+    if (!optEl || optEl.getAttribute("aria-disabled") === "true") return;
+    const prev = currentValue;
+    const val = optEl.dataset.value;
+    close({ restoreFocus: true });
+    if (val !== prev) {
+      setValue(val, { emit: true });
+    }
+  }
+
+  triggerEls.forEach((trig) => {
+    trig.addEventListener("click", () => {
+      const isThisOpen = activeGlassSelect?.menu === menu && openTrigger === trig;
+      if (isThisOpen) {
+        close({ restoreFocus: false });
+      } else {
+        open(trig, { focusTarget: "selected" });
+      }
+    });
+    trig.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+        e.preventDefault();
+        open(trig, { focusTarget: "selected" });
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        open(trig, { focusTarget: "last" });
+      }
+    });
+  });
+
+  optionEls.forEach((optEl) => {
+    optEl.addEventListener("click", () => commitOption(optEl));
+  });
+
+  menu.addEventListener("keydown", (e) => {
+    const enabled = getEnabledOptions();
+    const idx = enabled.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!enabled.length) return;
+      enabled[idx < 0 ? 0 : (idx + 1) % enabled.length].focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!enabled.length) return;
+      enabled[idx < 0 ? enabled.length - 1 : (idx - 1 + enabled.length) % enabled.length].focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      enabled[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      enabled[enabled.length - 1]?.focus();
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      const picked = optionEls.includes(document.activeElement) ? document.activeElement : enabled[0];
+      commitOption(picked);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close({ restoreFocus: true });
+    } else if (e.key === "Tab") {
+      close({ restoreFocus: true });
+    }
+  });
+
+  const controller = {
+    menu,
+    triggers: triggerEls,
+    getValue: () => currentValue,
+    setValue,
+    setDisabledPredicate,
+    open,
+    close,
+  };
+
+  setValue(currentValue, { emit: false });
+  return controller;
+}
+
+const materialSidebarSelect = createGlassSelect({
+  menuId: "material-menu-sidebar",
+  triggers: [$("material-trigger-sidebar"), $("material-compact-btn")],
+  options: WINDOW_MATERIALS,
+  value: initialAppearance.windowMaterial || "mica",
+  ariaLabel: "Window surface material",
+  placement: "top",
+  align: "left",
+  minMenuWidth: 212,
+  hasSwatch: true,
+  onLabelSync: () => {},
+  onChange: (next) => setWindowMaterial(next),
+});
+
+const materialSettingsSelect = createGlassSelect({
+  menuId: "material-menu-settings",
+  triggers: [$("material-trigger-settings")],
+  options: WINDOW_MATERIALS,
+  value: initialAppearance.windowMaterial || "mica",
+  ariaLabel: "Window surface material",
+  placement: "bottom",
+  align: "right",
+  minMenuWidth: 224,
+  hasSwatch: true,
+  onLabelSync: () => {},
+  onChange: (next) => setWindowMaterial(next),
+});
+
+const runnerProviderSelect = createGlassSelect({
+  menuId: "menu-opt-runner-provider",
+  triggers: [$("opt-runner-provider")],
+  options: RUNNER_PROVIDER_OPTIONS,
+  value: "auto",
+  ariaLabel: "Runner backend",
+  placement: "bottom",
+  align: "left",
+  minMenuWidth: 220,
+  onChange: async (nextProvider) => {
+    try {
+      const saved = await saveOptionalRunner({ provider: nextProvider });
+      if (saved.enabled) {
+        await detectRunnersUI();
+        if (saved.provider === "auto" || saved.provider === "wsm") {
+          await probeWsmHostUI();
+        }
+      }
+    } catch (err) {
+      renderOptionalRunnerSettings();
+      toast(`Could not save runner backend: ${cleanErr(err)}`, { isError: true });
+    }
+  },
+});
+
+const wsmCpusSelect = createGlassSelect({
+  menuId: "menu-wsm-cpus",
+  triggers: [$("wsm-cpus")],
+  options: WSM_CPU_OPTIONS,
+  value: "4",
+  ariaLabel: "vCPUs",
+  placement: "bottom",
+  align: "left",
+  minMenuWidth: 140,
+});
+
+const wsmRamSelect = createGlassSelect({
+  menuId: "menu-wsm-ram",
+  triggers: [$("wsm-ram")],
+  options: WSM_RAM_OPTIONS,
+  value: "8192",
+  ariaLabel: "RAM",
+  placement: "bottom",
+  align: "left",
+  minMenuWidth: 140,
+});
+
+const wsmGraphicsSelect = createGlassSelect({
+  menuId: "menu-wsm-graphics",
+  triggers: [$("wsm-graphics")],
+  options: WSM_GRAPHICS_OPTIONS,
+  value: "reims-vgpu",
+  ariaLabel: "Graphics",
+  placement: "bottom",
+  align: "left",
+  minMenuWidth: 220,
+});
 
 async function setWindowMaterial(material) {
   const next = normalizeMaterial(material);
@@ -507,9 +804,7 @@ function applySidebarCollapsed(collapsed) {
 }
 
 function switchView(view) {
-  if (activeMaterialDropdown) {
-    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
-  }
+  closeActiveGlassSelect({ restoreFocus: false });
   currentView = view;
   document.querySelectorAll(".nav-item").forEach((b) => {
     const isActive = b.dataset.view === view;
@@ -1333,7 +1628,7 @@ function renderOptionalRunnerSettings() {
   const cfg = getOptionalRunnerConfig();
   $("opt-runner-enabled").checked = cfg.enabled;
   $("opt-runner-config").hidden = !cfg.enabled;
-  $("opt-runner-provider").value = cfg.provider;
+  runnerProviderSelect.setValue(cfg.provider);
   if (document.activeElement !== $("opt-runner-cmd")) {
     $("opt-runner-cmd").value = cfg.customCommand;
   }
@@ -1508,7 +1803,6 @@ function applyInspectorMode(mode, { moveFocus = false } = {}) {
     return;
   }
 
-  // External Runner mode
   if (runnerCfg.enabled && inspectorRunnerDet && inspectorRunnerDet.resolved) {
     $("insp-options").hidden = false;
     $("insp-run-optional").hidden = false;
@@ -1682,15 +1976,12 @@ async function refreshSystemStatus() {
   }
 }
 
-// Wire navigation & shell controls
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => switchView(btn.dataset.view));
 });
 
 $("sidebar-toggle").addEventListener("click", async () => {
-  if (activeMaterialDropdown) {
-    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
-  }
+  closeActiveGlassSelect({ restoreFocus: false });
   const next = !$("shell").classList.contains("collapsed");
   applySidebarCollapsed(next);
   try {
@@ -1721,94 +2012,24 @@ $("theme-compact-btn").addEventListener("click", () => {
   setTheme(next);
 });
 
-function wireMaterialTrigger(triggerEl, menuEl) {
-  if (!triggerEl || !menuEl) return;
-  triggerEl.addEventListener("click", () => {
-    const isThisOpen = activeMaterialDropdown?.menu === menuEl && activeMaterialDropdown?.trigger === triggerEl;
-    if (isThisOpen) {
-      closeMaterialMenu(menuEl, { restoreFocus: false });
-    } else {
-      openMaterialMenu(menuEl, triggerEl, { focusTarget: "selected" });
-    }
-  });
-  triggerEl.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
-      e.preventDefault();
-      openMaterialMenu(menuEl, triggerEl, { focusTarget: "selected" });
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      openMaterialMenu(menuEl, triggerEl, { focusTarget: "last" });
-    }
-  });
-}
-
-function wireMaterialMenu(menuEl) {
-  if (!menuEl) return;
-  const options = [...menuEl.querySelectorAll(".material-option")];
-  options.forEach((opt) => {
-    opt.addEventListener("click", () => {
-      const value = opt.dataset.value;
-      closeMaterialMenu(menuEl, { restoreFocus: true });
-      setWindowMaterial(value);
-    });
-  });
-  menuEl.addEventListener("keydown", (e) => {
-    const idx = options.indexOf(document.activeElement);
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      options[idx < 0 ? 0 : (idx + 1) % options.length].focus();
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      options[idx < 0 ? options.length - 1 : (idx - 1 + options.length) % options.length].focus();
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      options[0].focus();
-    } else if (e.key === "End") {
-      e.preventDefault();
-      options[options.length - 1].focus();
-    } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      const picked = options[idx >= 0 ? idx : 0];
-      const value = picked?.dataset.value || "mica";
-      closeMaterialMenu(menuEl, { restoreFocus: true });
-      setWindowMaterial(value);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      closeMaterialMenu(menuEl, { restoreFocus: true });
-    } else if (e.key === "Tab") {
-      closeMaterialMenu(menuEl, { restoreFocus: false });
-    }
-  });
-}
-
-wireMaterialTrigger($("material-trigger-sidebar"), $("material-menu-sidebar"));
-wireMaterialTrigger($("material-compact-btn"), $("material-menu-sidebar"));
-wireMaterialTrigger($("material-trigger-settings"), $("material-menu-settings"));
-wireMaterialMenu($("material-menu-sidebar"));
-wireMaterialMenu($("material-menu-settings"));
-
 document.addEventListener("pointerdown", (e) => {
-  if (!activeMaterialDropdown) return;
-  const { menu } = activeMaterialDropdown;
+  if (!activeGlassSelect) return;
+  const { menu, triggers } = activeGlassSelect;
   if (menu.contains(e.target)) return;
-  const controls = [...document.querySelectorAll(`[aria-controls="${menu.id}"]`)];
-  if (controls.some((ctrl) => ctrl.contains(e.target))) return;
-  closeMaterialMenu(menu, { restoreFocus: false });
+  if (triggers.some((ctrl) => ctrl.contains(e.target))) return;
+  const lbl = e.target?.closest?.("label[for]");
+  if (lbl && triggers.some((ctrl) => ctrl.id && ctrl.id === lbl.htmlFor)) return;
+  closeActiveGlassSelect({ restoreFocus: false });
 });
 
 window.addEventListener("resize", () => {
-  if (activeMaterialDropdown) {
-    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
-  }
+  closeActiveGlassSelect({ restoreFocus: false });
   syncSegmentedThumbsIn(document);
 });
 
 document.querySelectorAll(".view").forEach((viewEl) => {
   viewEl.addEventListener("scroll", () => {
-    if (activeMaterialDropdown) {
-      closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
-    }
+    closeActiveGlassSelect({ restoreFocus: false });
   }, { passive: true });
 });
 
@@ -2028,7 +2249,6 @@ $("opt-startmenu").addEventListener("change", async (e) => {
   }
 });
 
-// Optional macOS-only runner settings (off by default)
 const saveOptionalRunner = async (patch) => {
   const next = { ...getOptionalRunnerConfig(), ...(patch || {}) };
   settings = await api.saveSettings({ optionalRunner: next });
@@ -2050,20 +2270,6 @@ $("opt-runner-enabled").addEventListener("change", async (e) => {
   } catch (err) {
     input.checked = !input.checked;
     toast(`Could not save optional runner setting: ${cleanErr(err)}`, { isError: true });
-  }
-});
-
-$("opt-runner-provider").addEventListener("change", async (e) => {
-  try {
-    const saved = await saveOptionalRunner({ provider: e.currentTarget.value });
-    if (saved.enabled) {
-      await detectRunnersUI();
-      if (saved.provider === "auto" || saved.provider === "wsm") {
-        await probeWsmHostUI();
-      }
-    }
-  } catch (err) {
-    toast(`Could not save runner backend: ${cleanErr(err)}`, { isError: true });
   }
 });
 
@@ -2252,9 +2458,6 @@ async function refreshWsmDaemonUI() {
   const stopBtn = $("btn-wsm-stop");
   const applyBtn = $("btn-wsm-apply");
   const dmToggle = $("wsm-desktop-mode");
-  const cpusSel = $("wsm-cpus");
-  const ramSel = $("wsm-ram");
-  const gfxSel = $("wsm-graphics");
   try {
     const snap = await api.getWsmDaemonStatus();
     if (!snap || !snap.serviceRunning) {
@@ -2265,6 +2468,8 @@ async function refreshWsmDaemonUI() {
       sleepBtn.disabled = true;
       stopBtn.disabled = true;
       applyBtn.disabled = true;
+      wsmCpusSelect.setDisabledPredicate(null);
+      wsmRamSelect.setDisabledPredicate(null);
       return snap;
     }
 
@@ -2302,13 +2507,13 @@ async function refreshWsmDaemonUI() {
     if (snap.resources) {
       const maxCpus = Number(snap.resources.max_cpus || 16);
       const maxMib = Number(snap.resources.max_mib || 32768);
-      Array.from(cpusSel.options).forEach((opt) => { opt.disabled = Number(opt.value) > maxCpus; });
-      Array.from(ramSel.options).forEach((opt) => { opt.disabled = Number(opt.value) > maxMib; });
-      if (snap.resources.cpus) cpusSel.value = String(snap.resources.cpus);
-      if (snap.resources.memory_mib) ramSel.value = String(snap.resources.memory_mib);
+      wsmCpusSelect.setDisabledPredicate((val) => Number(val) > maxCpus);
+      wsmRamSelect.setDisabledPredicate((val) => Number(val) > maxMib);
+      if (snap.resources.cpus) wsmCpusSelect.setValue(String(snap.resources.cpus));
+      if (snap.resources.memory_mib) wsmRamSelect.setValue(String(snap.resources.memory_mib));
     }
     if (snap.graphics?.mode) {
-      gfxSel.value = snap.graphics.mode;
+      wsmGraphicsSelect.setValue(snap.graphics.mode);
     }
     return snap;
   } catch (err) {
@@ -2388,10 +2593,10 @@ $("btn-wsm-apply").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     const resOut = await api.saveWsmResources({
-      cpus: Number($("wsm-cpus").value),
-      memoryMib: Number($("wsm-ram").value),
+      cpus: Number(wsmCpusSelect.getValue()),
+      memoryMib: Number(wsmRamSelect.getValue()),
     });
-    await api.saveWsmGraphics({ mode: $("wsm-graphics").value });
+    await api.saveWsmGraphics({ mode: wsmGraphicsSelect.getValue() });
     toast(resOut?.restart_needed ? "VM settings saved (restart VM to apply)" : "VM settings saved");
   } catch (err) {
     toast(`Could not save VM settings: ${cleanErr(err)}`, { isError: true });
@@ -2446,7 +2651,6 @@ api.onWsmDownloadProgress((p) => {
   if (setupLabel) setupLabel.textContent = label;
 });
 
-// Wire Guided macOS Engine Setup Modal controls
 $("sysapp-setup-close").addEventListener("click", closeSysAppSetupModal);
 $("sysapp-setup-cancel").addEventListener("click", closeSysAppSetupModal);
 $("sysapp-setup-overlay").addEventListener("click", (e) => {
@@ -2668,7 +2872,6 @@ $("insp-run-optional").addEventListener("click", async () => {
   }
 });
 
-// Progress and open-file hooks
 api.onInstallProgress(({ percent, message }) => {
   if (!installing) return;
   $("insp-fill").style.width = `${Math.min(100, Math.max(0, percent))}%`;
@@ -2725,7 +2928,6 @@ window.addEventListener("drop", async (e) => {
   if (fullPath) await openInspectorForPath(fullPath);
 });
 
-// Keyboard shortcuts
 window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     if (!activeModal) {
@@ -2737,9 +2939,9 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
-    if (activeMaterialDropdown) {
+    if (activeGlassSelect) {
       e.preventDefault();
-      closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: true });
+      closeActiveGlassSelect({ restoreFocus: true });
     } else if (isModalOpen($("sysapp-setup-overlay"))) {
       closeSysAppSetupModal();
     } else if (isModalOpen($("details-overlay"))) {

@@ -353,7 +353,6 @@ async function inspectMacPackage(sourcePath) {
 
   nativeModules = [...new Set(nativeModules)];
 
-  // Classify engine & compatibility
   const { matchRecipe } = require("./recipes");
   let engine = "native-macos";
   let compatibility = "macos-only";
@@ -399,7 +398,6 @@ async function inspectMacPackage(sourcePath) {
     summary = "HTML/Web macOS bundle. Runs natively in an isolated CrossMac window.";
     details.push("Zero macOS VM required.");
   } else {
-    // Native Mach-O binary inspection
     let execBuf = null;
     if (execEntry && execEntry.size <= 32 * 1024 * 1024) {
       execBuf = await readFileSlice(execEntry.path);

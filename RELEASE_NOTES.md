@@ -30,25 +30,36 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac in Dark mode with real Windows 11 DWM Mica glass backdrop and the open animated surface dropdown switcher showing Mica, Mica Alt, Acrylic, and Solid" width="840"><br>
-  <em>Real Windows 11 DWM glass theme &amp; zero-flash motion: switch live between <strong>Mica</strong>, <strong>Mica Alt</strong>, <strong>Acrylic</strong>, and <strong>Solid</strong> from the animated dropdown switcher with flicker-free startup and smooth UI transitions.</em>
+  <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac Bottles view in Dark mode with live Windows 11 DWM Mica glass backdrop, sheer achromatic cards, translucent blue-glass buttons, Built-in macOS System Apps shelf, and Surface switcher" width="840"><br>
+  <em>Unified sheer Windows 11 DWM glass &amp; translucent blue-glass actions: live <strong>Mica</strong>, <strong>Mica Alt</strong>, <strong>Acrylic</strong>, and <strong>Solid</strong> backdrop switching with transparent root surfaces and zero-flash startup.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/glass-acrylic-light.png" alt="CrossMac Settings in Light mode with live Windows 11 DWM Acrylic glass backdrop, translucent blue-glass toggle and primary button, and custom animated glass dropdown menu open for Runner backend" width="840"><br>
+  <em>Live Light Acrylic &amp; zero native <code>&lt;select&gt;</code> popups: real desktop backdrop compositing, translucent blue-glass toggles and buttons, and unified custom animated <code>.glass-menu</code> dropdowns.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/glass-settings-dark.png" alt="CrossMac Settings in Dark mode with live Windows 11 DWM Mica glass backdrop, Built-in macOS Engine readiness cards, VM controls, and custom animated glass dropdown menu open for RAM" width="840"><br>
+  <em>Dark Mica Settings &amp; unified glass dropdowns: every dropdown trigger shares one keyboard-navigable animated <code>.glass-menu</code> with translucent blue-glass selection states.</em>
 </p>
 
 ## Downloads
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `00dfe8fbe67d4027e38ccded24b12c1f766771a7d9b8206eac2343bf732e2d6c` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `50262dc1f510244183eccc1622a253a6ef02209b9ea8616d07c61a003d11838d` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `622b49f1afa100c3d7173d14e52cdb975eaa50e93978fe4ec8c5139afaf37f4c` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `703490729fd43a372a803c3f4f6e1f884144876b3cb6ae030d13c7c933be3590` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
 
 ## What's New in v1.1.0
 
-- **Real Windows 11 Glass Theme & Zero-Flash Motion**:
-  - Native Windows 11 DWM backdrop materials (`Mica`, `Mica Alt` via `tabbed`, `Acrylic`, and `Solid`) synced with Dark/Light `nativeTheme.themeSource`, transparent `titleBarOverlay`, graceful Windows 10 fallback, and a custom animated dropdown switcher in both the Sidebar and Settings.
-  - Pre-paint hydration eliminates startup theme/material flash, paired with smooth modal, dropdown, and toast exit animations, sliding segmented control thumbs, full `prefers-reduced-motion` support, and 137/137 verified interactive controls.
+- **Unified Sheer Windows 11 DWM Glass, Blue-Glass Controls & Zero-Flash Motion**:
+  - Live Windows 11 DWM background responsiveness (`Mica`, `Mica Alt` via `tabbed`, `Acrylic`, and `Solid`) with transparent `html`/`body`/`.main` root surfaces, OS accent-color and window-restore re-sync, transparent `titleBarOverlay`, translucent scrollbars, and graceful matte fallback on Windows 10 and Solid mode.
+  - Unified sheer achromatic glass surfaces paired with translucent blue-glass primary buttons, toggles, and checkboxes, plus zero native `<select>` popups (all 7 dropdown triggers unified on one keyboard-navigable animated `.glass-menu`).
+  - Pre-paint hydration eliminates startup theme/material flash, alongside smooth modal, dropdown, and toast exit transitions, sliding segmented control thumbs, full `prefers-reduced-motion` support, 200% zoom reflow with zero horizontal overflow, and 110/110 live button + 765/765 WCAG AA contrast verification.
 
 - **Built-in macOS System Apps shelf & 3-step Guided Engine Setup**:
   - The Bottles view features a compact shelf for six built-in macOS system apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) using original inline vector icons before provisioning (zero Apple asset redistribution and zero idle VM overhead until clicked).

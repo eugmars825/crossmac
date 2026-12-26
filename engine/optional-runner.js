@@ -179,7 +179,7 @@ function makeWsmInfo({ wsmPath = null, launcherPath = null, wsmRoot = null, sour
 }
 
 function findOptionalWsm() {
-  // 1. Explicit env overrides
+  // Lookup priority: explicit env override, embedded portable engine, then standalone install.
   if (process.env.WSM_BIN || process.env.WSM_LAUNCH_BIN) {
     const dirs = [];
     const wsmCandidates = [];
@@ -204,7 +204,6 @@ function findOptionalWsm() {
     if (found) return found;
   }
 
-  // 2. CrossMac built-in embedded portable engine (zero separate WSM app needed)
   const embeddedRoot = getEmbeddedRuntimeRoot();
   const embeddedBin = path.join(embeddedRoot, "bin");
   const embWsm = path.join(embeddedBin, "wsm.exe");
@@ -217,7 +216,6 @@ function findOptionalWsm() {
   });
   if (embInfo) return embInfo;
 
-  // 3. Optional reuse of standalone WSM install if present
   if (process.env.CROSSMAC_IGNORE_EXTERNAL_WSM === "1") {
     return null;
   }

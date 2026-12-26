@@ -41,7 +41,7 @@
           <button class="nav-item active" data-view="bottles" type="button" aria-current="page" title="Bottles">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></svg>
             <span class="nav-label">Bottles</span>
-            <span class="nav-count" id="nav-count" aria-label="Installed bottle count">0</span>
+            <span class="nav-count" id="nav-count">0</span>
           </button>
           <button class="nav-item" data-view="install" type="button" title="Install App">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
@@ -66,7 +66,7 @@
 
         <div class="material-picker material-picker-sidebar">
           <button
-            class="material-trigger"
+            class="glass-select-trigger material-trigger"
             id="material-trigger-sidebar"
             type="button"
             aria-haspopup="listbox"
@@ -77,8 +77,8 @@
           >
             <svg class="material-trigger-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
             <span class="material-trigger-k">Surface</span>
-            <span class="material-trigger-v" data-material-label>Mica</span>
-            <svg class="material-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            <span class="glass-select-value material-trigger-v" data-material-label>Mica</span>
+            <svg class="glass-select-chevron material-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
         </div>
 
@@ -260,7 +260,7 @@
             </div>
             <div class="material-picker material-picker-settings">
               <button
-                class="material-trigger material-trigger-settings"
+                class="glass-select-trigger material-trigger material-trigger-settings"
                 id="material-trigger-settings"
                 type="button"
                 aria-haspopup="listbox"
@@ -269,8 +269,8 @@
                 aria-label="Window surface material: Mica"
               >
                 <span class="material-swatch" data-swatch="mica" data-material-swatch aria-hidden="true"></span>
-                <span class="material-trigger-v" data-material-label>Mica</span>
-                <svg class="material-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                <span class="glass-select-value material-trigger-v" data-material-label>Mica</span>
+                <svg class="glass-select-chevron material-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
             </div>
           </div>
@@ -292,8 +292,20 @@
               <p>Create native Windows shortcuts with the Mac app's converted icon.</p>
             </div>
             <div class="setting-toggles">
-              <label class="toggle"><input type="checkbox" id="opt-desktop" checked><span>Desktop</span></label>
-              <label class="toggle"><input type="checkbox" id="opt-startmenu" checked><span>Start Menu</span></label>
+              <label class="toggle-switch" for="opt-desktop">
+                <span class="toggle-control">
+                  <input type="checkbox" role="switch" id="opt-desktop" checked>
+                  <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                </span>
+                <span class="toggle-label">Desktop</span>
+              </label>
+              <label class="toggle-switch" for="opt-startmenu">
+                <span class="toggle-control">
+                  <input type="checkbox" role="switch" id="opt-startmenu" checked>
+                  <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                </span>
+                <span class="toggle-label">Start Menu</span>
+              </label>
             </div>
           </div>
 
@@ -325,21 +337,31 @@
                 </div>
                 <p>Off by default so CrossMac stays zero-VM. Activate only if an app requires compiled Apple frameworks (Swift, AppKit, or Metal). CrossMac can install its built-in portable macOS engine (~122 MB), then provision macOS directly from Apple (~20 GB).</p>
               </div>
-              <label class="toggle" for="opt-runner-enabled">
-                <input type="checkbox" id="opt-runner-enabled">
-                <span>Enable</span>
+              <label class="toggle-switch" for="opt-runner-enabled">
+                <span class="toggle-control">
+                  <input type="checkbox" role="switch" id="opt-runner-enabled">
+                  <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                </span>
+                <span class="toggle-label">Enable</span>
               </label>
             </div>
 
             <div class="opt-runner-config" id="opt-runner-config" hidden>
               <div class="field-row">
-                <label class="field-label" for="opt-runner-provider">Runner backend</label>
-                <select id="opt-runner-provider" class="field-select">
-                  <option value="auto">Auto (first available)</option>
-                  <option value="custom">Custom command</option>
-                  <option value="wsl-darling">WSL2 / Darling</option>
-                  <option value="wsm">Built-in macOS Engine</option>
-                </select>
+                <label class="field-label" id="lbl-opt-runner-provider" for="opt-runner-provider">Runner backend</label>
+                <button
+                  type="button"
+                  class="glass-select-trigger"
+                  id="opt-runner-provider"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="menu-opt-runner-provider"
+                  aria-labelledby="lbl-opt-runner-provider opt-runner-provider-val"
+                  data-value="auto"
+                >
+                  <span class="glass-select-value" id="opt-runner-provider-val">Auto (first available)</span>
+                  <svg class="glass-select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
               </div>
 
               <div class="field-row" id="opt-runner-custom-wrap">
@@ -387,9 +409,14 @@
 
                 <div class="wsm-provision-panel" id="wsm-provision-panel" hidden>
                   <p class="wsm-ctrl-note">Engine ready. First-time macOS provisioning downloads macOS directly from Apple (~20 GB disk, ~40 to 60 minutes). CrossMac never redistributes macOS.</p>
-                  <label class="toggle" for="wsm-accept-sla">
-                    <input type="checkbox" id="wsm-accept-sla">
-                    <span>I accept <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple's macOS Software License Agreement</a></span>
+                  <label class="consent-check" for="wsm-accept-sla">
+                    <span class="consent-control">
+                      <input type="checkbox" id="wsm-accept-sla">
+                      <span class="consent-box" aria-hidden="true">
+                        <svg class="consent-check-icon" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
+                      </span>
+                    </span>
+                    <span class="consent-text">I accept <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple's macOS Software License Agreement</a></span>
                   </label>
                   <div class="wsm-action-btns">
                     <button class="btn btn-primary" id="btn-wsm-provision" type="button" disabled>Provision macOS Runtime (~20 GB)</button>
@@ -417,41 +444,62 @@
                   </div>
                   <p class="wsm-ctrl-note" id="wsm-ctrl-note">macOS runtime service is idle (zero background RAM). Click Start VM or launch a macOS app to wake it.</p>
 
-                  <label class="toggle" for="wsm-desktop-mode">
-                    <input type="checkbox" id="wsm-desktop-mode">
-                    <span>Mac Mode (full macOS desktop in one window)</span>
+                  <label class="toggle-switch" for="wsm-desktop-mode">
+                    <span class="toggle-control">
+                      <input type="checkbox" role="switch" id="wsm-desktop-mode">
+                      <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                    </span>
+                    <span class="toggle-label">Mac Mode (full macOS desktop in one window)</span>
                   </label>
 
                   <div class="wsm-settings-row">
                     <div class="field-row">
-                      <label class="field-label" for="wsm-cpus">vCPUs</label>
-                      <select id="wsm-cpus" class="field-select">
-                        <option value="2">2 cores</option>
-                        <option value="4" selected>4 cores</option>
-                        <option value="6">6 cores</option>
-                        <option value="8">8 cores</option>
-                        <option value="12">12 cores</option>
-                        <option value="16">16 cores</option>
-                      </select>
+                      <label class="field-label" id="lbl-wsm-cpus" for="wsm-cpus">vCPUs</label>
+                      <button
+                        type="button"
+                        class="glass-select-trigger"
+                        id="wsm-cpus"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-controls="menu-wsm-cpus"
+                        aria-labelledby="lbl-wsm-cpus wsm-cpus-val"
+                        data-value="4"
+                      >
+                        <span class="glass-select-value" id="wsm-cpus-val">4 cores</span>
+                        <svg class="glass-select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </button>
                     </div>
                     <div class="field-row">
-                      <label class="field-label" for="wsm-ram">RAM</label>
-                      <select id="wsm-ram" class="field-select">
-                        <option value="4096">4 GB</option>
-                        <option value="6144">6 GB</option>
-                        <option value="8192" selected>8 GB</option>
-                        <option value="12288">12 GB</option>
-                        <option value="16384">16 GB</option>
-                        <option value="24576">24 GB</option>
-                        <option value="32768">32 GB</option>
-                      </select>
+                      <label class="field-label" id="lbl-wsm-ram" for="wsm-ram">RAM</label>
+                      <button
+                        type="button"
+                        class="glass-select-trigger"
+                        id="wsm-ram"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-controls="menu-wsm-ram"
+                        aria-labelledby="lbl-wsm-ram wsm-ram-val"
+                        data-value="8192"
+                      >
+                        <span class="glass-select-value" id="wsm-ram-val">8 GB</span>
+                        <svg class="glass-select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </button>
                     </div>
                     <div class="field-row">
-                      <label class="field-label" for="wsm-graphics">Graphics</label>
-                      <select id="wsm-graphics" class="field-select">
-                        <option value="reims-vgpu">GPU Acceleration (Vulkan/Metal)</option>
-                        <option value="vmware-svga">Compatible (Software SVGA)</option>
-                      </select>
+                      <label class="field-label" id="lbl-wsm-graphics" for="wsm-graphics">Graphics</label>
+                      <button
+                        type="button"
+                        class="glass-select-trigger"
+                        id="wsm-graphics"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-controls="menu-wsm-graphics"
+                        aria-labelledby="lbl-wsm-graphics wsm-graphics-val"
+                        data-value="reims-vgpu"
+                      >
+                        <span class="glass-select-value" id="wsm-graphics-val">GPU Acceleration (Vulkan/Metal)</span>
+                        <svg class="glass-select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </button>
                     </div>
                     <button class="btn btn-secondary" id="btn-wsm-apply" type="button" disabled>Apply VM Settings</button>
                   </div>
@@ -521,8 +569,20 @@
       <ul class="insp-details" id="insp-details"></ul>
 
       <div class="insp-options" id="insp-options">
-        <label class="toggle"><input type="checkbox" id="insp-desktop" checked><span>Desktop shortcut</span></label>
-        <label class="toggle"><input type="checkbox" id="insp-startmenu" checked><span>Start Menu shortcut</span></label>
+        <label class="toggle-switch" for="insp-desktop">
+          <span class="toggle-control">
+            <input type="checkbox" role="switch" id="insp-desktop" checked>
+            <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+          </span>
+          <span class="toggle-label">Desktop shortcut</span>
+        </label>
+        <label class="toggle-switch" for="insp-startmenu">
+          <span class="toggle-control">
+            <input type="checkbox" role="switch" id="insp-startmenu" checked>
+            <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+          </span>
+          <span class="toggle-label">Start Menu shortcut</span>
+        </label>
       </div>
 
       <pre class="runner-log" id="insp-runner-log" hidden></pre>
@@ -572,8 +632,20 @@
         <p class="mode-switch-note" id="det-mode-note" hidden></p>
       </div>
       <div class="insp-options">
-        <label class="toggle"><input type="checkbox" id="det-desktop"><span>Desktop shortcut</span></label>
-        <label class="toggle"><input type="checkbox" id="det-startmenu"><span>Start Menu shortcut</span></label>
+        <label class="toggle-switch" for="det-desktop">
+          <span class="toggle-control">
+            <input type="checkbox" role="switch" id="det-desktop">
+            <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+          </span>
+          <span class="toggle-label">Desktop shortcut</span>
+        </label>
+        <label class="toggle-switch" for="det-startmenu">
+          <span class="toggle-control">
+            <input type="checkbox" role="switch" id="det-startmenu">
+            <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+          </span>
+          <span class="toggle-label">Start Menu shortcut</span>
+        </label>
       </div>
       <div class="insp-actions">
         <button class="btn btn-danger-ghost" id="det-remove" type="button">Remove bottle</button>
@@ -650,9 +722,14 @@
           </div>
           <p class="setup-step-desc" id="setup-step3-desc">Downloads macOS directly from Apple on first setup. CrossMac never redistributes macOS.</p>
           <div class="setup-step3-controls" id="setup-step3-controls">
-            <label class="toggle setup-sla-toggle" for="setup-accept-sla">
-              <input type="checkbox" id="setup-accept-sla" disabled>
-              <span>I accept <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple's macOS Software License Agreement</a></span>
+            <label class="consent-check" for="setup-accept-sla">
+              <span class="consent-control">
+                <input type="checkbox" id="setup-accept-sla" disabled>
+                <span class="consent-box" aria-hidden="true">
+                  <svg class="consent-check-icon" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
+                </span>
+              </span>
+              <span class="consent-text">I accept <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple's macOS Software License Agreement</a></span>
             </label>
             <div class="setup-step-actions">
               <button class="btn btn-primary" id="btn-setup-provision" type="button" disabled>Provision macOS &amp; Launch</button>
@@ -673,76 +750,6 @@
         <button class="btn btn-primary" id="btn-setup-launch-now" type="button" hidden>Launch</button>
       </div>
     </div>
-  </div>
-
-  <div class="material-menu" id="material-menu-sidebar" role="listbox" tabindex="-1" aria-label="Window surface material" data-placement="top" hidden>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica" aria-selected="true">
-      <span class="material-swatch" data-swatch="mica" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Mica</span>
-        <span class="material-option-sub">Soft wallpaper tint</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica-alt" aria-selected="false">
-      <span class="material-swatch" data-swatch="mica-alt" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Mica Alt</span>
-        <span class="material-option-sub">Deeper tabbed contrast</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="acrylic" aria-selected="false">
-      <span class="material-swatch" data-swatch="acrylic" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Acrylic</span>
-        <span class="material-option-sub">Frosted glass translucency</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="solid" aria-selected="false">
-      <span class="material-swatch" data-swatch="solid" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Solid</span>
-        <span class="material-option-sub">Opaque matte surface</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-  </div>
-
-  <div class="material-menu" id="material-menu-settings" role="listbox" tabindex="-1" aria-label="Window surface material" data-placement="bottom" hidden>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica" aria-selected="true">
-      <span class="material-swatch" data-swatch="mica" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Mica</span>
-        <span class="material-option-sub">Soft wallpaper tint</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica-alt" aria-selected="false">
-      <span class="material-swatch" data-swatch="mica-alt" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Mica Alt</span>
-        <span class="material-option-sub">Deeper tabbed contrast</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="acrylic" aria-selected="false">
-      <span class="material-swatch" data-swatch="acrylic" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Acrylic</span>
-        <span class="material-option-sub">Frosted glass translucency</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-    <button class="material-option" type="button" role="option" tabindex="-1" data-value="solid" aria-selected="false">
-      <span class="material-swatch" data-swatch="solid" aria-hidden="true"></span>
-      <span class="material-option-copy">
-        <span class="material-option-title">Solid</span>
-        <span class="material-option-sub">Opaque matte surface</span>
-      </span>
-      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
   </div>
 
   <!-- Floating Toast / Undo Pill -->

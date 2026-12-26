@@ -80,7 +80,7 @@ async function writeBottleIcons({ inspection, bottleDir, nativeImage }) {
 }
 
 function patchFreehandElectronFiles(appDir) {
-  // 1. Patch main.js for native Windows freehand.exe discovery, windowsHide, WIN_ICON, CRLF split, and no startup update modal.
+  // Patch main.js for Windows freehand.exe discovery, hidden spawn, .ico icon, CRLF split, and no startup update modal.
   const mainPath = path.join(appDir, "main.js");
   if (fs.existsSync(mainPath)) {
     let main = fs.readFileSync(mainPath, "utf8");
@@ -119,7 +119,7 @@ function patchFreehandElectronFiles(appDir) {
     fs.writeFileSync(mainPath, main, "utf8");
   }
 
-  // 2. Patch recovery.js rename fallback for Windows EPERM/EBUSY.
+  // Fallback to copy+unlink when Windows returns EPERM/EBUSY on atomic rename.
   const recPath = path.join(appDir, "recovery.js");
   if (fs.existsSync(recPath)) {
     let rec = fs.readFileSync(recPath, "utf8");
@@ -130,7 +130,7 @@ function patchFreehandElectronFiles(appDir) {
     fs.writeFileSync(recPath, rec, "utf8");
   }
 
-  // 3. Patch updates.js for win32 installer discovery.
+  // Register Windows installer filenames in updates.js.
   const updPath = path.join(appDir, "updates.js");
   if (fs.existsSync(updPath)) {
     let upd = fs.readFileSync(updPath, "utf8");
@@ -176,7 +176,6 @@ const RECIPES = [
       onProgress(45, "Applying Windows compatibility patches…");
       patchFreehandElectronFiles(appDir);
 
-      // Copy app-update.yml if present
       const updYmlPath = inspection.appRoot
         ? `${inspection.appRoot}\\Contents\\Resources\\app-update.yml`
         : "Contents\\Resources\\app-update.yml";
