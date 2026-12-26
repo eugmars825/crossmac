@@ -1,7 +1,7 @@
-/* Microsoft Fluent 2 4px base unit grid, accessible base layer & translucent scrollbars */
+/* Microsoft Fluent 2 4px base unit grid, Light gallery canvas & accessible base layer */
 :root {
   --f2-space-none: 0px;
-  --f2-space-xxs: 2px; /* Optical icon alignment only */
+  --f2-space-xxs: 2px;
   --f2-space-xs: 4px;
   --f2-space-s: 8px;
   --f2-space-m: 12px;
@@ -10,7 +10,7 @@
   --f2-space-xxl: 32px;
   --f2-space-xxxl: 48px;
   --f2-space-hero: 64px;
-  --f2-max-width: 1200px;
+  --f2-max-width: 1040px;
 }
 
 *,
@@ -33,44 +33,40 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: var(--font-sans);
-  background: transparent;
+  background-color: var(--canvas-base);
   color: var(--text-primary);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
 
-/* Calm desktop-style ambient canvas behind glass modes */
+/* Airy neutral mist gallery backdrop behind glass modes */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  z-index: -2;
+  z-index: 0;
   pointer-events: none;
   background-color: var(--canvas-base);
   background-image: var(--canvas-backdrop);
 }
 
-/* Subtle Acrylic fractal grain (disabled in Mica, Mica Alt, Solid) */
+/* Ultra-subtle Light Acrylic fractal grain (disabled in Mica, Mica Alt, Solid) */
 :root[data-material="acrylic"] body::after {
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 90;
-  opacity: 0.024;
+  opacity: 0.016;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
   background-repeat: repeat;
 }
 
-:root[data-theme="light"][data-material="acrylic"] body::after {
-  opacity: 0.016;
-}
-
-/* Solid mode: pure opaque matte backdrop, zero sheen, zero grain */
+/* Solid mode: pure opaque matte light canvas, zero sheen, zero grain */
 :root[data-material="solid"],
 :root[data-material="solid"] body {
-  background: var(--surface-base);
+  background-color: var(--surface-base);
 }
 
 :root[data-material="solid"] body::before,
