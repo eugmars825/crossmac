@@ -1,22 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from "motion/react";
+import type { MotionValue } from "motion/react";
 import { AmbientParticles } from "./components/AmbientParticles";
 import {
   ArrowUpRightIcon,
   BottleWindowIcon,
   CheckMarkIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CloseIcon,
   CopyIcon,
   DownloadTrayIcon,
   ExpandIcon,
   LayersIcon,
   MenuIcon,
+  MoonIcon,
   PlusIcon,
   ShieldFlagIcon,
+  SunIcon,
 } from "./components/Icons";
 
+type Theme = "light" | "dark";
 type Material = "acrylic" | "mica" | "mica-alt" | "solid";
 
 interface MaterialOption {
@@ -51,6 +64,10 @@ const CHAPTERS: ChapterItem[] = [
 
 const crispSpring = { type: "spring" as const, stiffness: 450, damping: 36, mass: 0.8 };
 const glassEase = [0.22, 1, 0.36, 1] as const;
+
+const MANIFESTO_TEXT =
+  "Your Mac .dmg apps in native Windows bottles, with converted .ico icons and Desktop shortcuts. Free and open source, zero VM by default, with an opt-in built-in macOS engine only when a compiled binary needs it.";
+const MANIFESTO_WORDS = MANIFESTO_TEXT.split(/\s+/);
 
 interface ShotItem {
   id: string;
@@ -140,6 +157,42 @@ const SCREENSHOTS: ShotItem[] = [
   },
 ];
 
+type StoryTabId = "bottles" | "glass" | "routing" | "mode2";
+
+interface StoryTab {
+  id: StoryTabId;
+  label: string;
+  lightShotId: string;
+  darkShotId: string;
+}
+
+const STORY_TABS: StoryTab[] = [
+  {
+    id: "bottles",
+    label: "Bottles",
+    lightShotId: "bottles-light",
+    darkShotId: "bottles-dark",
+  },
+  {
+    id: "glass",
+    label: "Glass",
+    lightShotId: "glass-acrylic-light",
+    darkShotId: "glass-mica-dark",
+  },
+  {
+    id: "routing",
+    label: "Routing",
+    lightShotId: "install-routing",
+    darkShotId: "install-routing",
+  },
+  {
+    id: "mode2",
+    label: "Mode 2",
+    lightShotId: "optional-runner",
+    darkShotId: "optional-runner",
+  },
+];
+
 const SHOWCASE_TRIO = [
   {
     shotId: "inspector-recipe",
@@ -147,14 +200,14 @@ const SHOWCASE_TRIO = [
     desc: "Reads .dmg metadata, .icns icons, and Mach-O headers in under 1 second.",
   },
   {
-    shotId: "glass-mica-dark",
-    title: "Real Windows 11 glass",
-    desc: "Live Acrylic, Mica, Mica Alt, and Solid surfaces that react to your desktop.",
+    shotId: "two-mode-switch",
+    title: "Two-mode switching",
+    desc: "Toggle compatible bottles between Zero-VM Native and External Runner with preserved userData.",
   },
   {
-    shotId: "system-apps-guide",
-    title: "Click any system app",
-    desc: "Guided 3-step engine setup for Safari, Finder, App Store, and more.",
+    shotId: "system-apps-shelf",
+    title: "System apps shelf",
+    desc: "Safari, Finder, App Store, System Settings, Console, and Disk Utility at 0 MB overhead until clicked.",
   },
 ];
 
@@ -337,6 +390,15 @@ npm install
 npm start
 npm run dist:win`;
 
+function readInitialTheme(): Theme {
+  if (typeof document === "undefined") return "light";
+  const attr = document.documentElement.getAttribute("data-theme");
+  if (attr === "dark" || attr === "light") {
+    return attr;
+  }
+  return "light";
+}
+
 function readInitialMaterial(): Material {
   if (typeof document === "undefined") return "acrylic";
   const attr = document.documentElement.getAttribute("data-material");
@@ -350,8 +412,47 @@ function getShot(id: string): ShotItem {
   return SCREENSHOTS.find((s) => s.id === id) ?? SCREENSHOTS[0];
 }
 
+function getStoryShotId(tab: StoryTab, theme: Theme): string {
+  return theme === "dark" ? tab.darkShotId : tab.lightShotId;
+}
+
+interface ManifestoWordProps {
+  word: string;
+  index: number;
+  total: number;
+  progress: MotionValue<number>;
+  reducedMotion: boolean;
+}
+
+function ManifestoWord({ word, index, total, progress, reducedMotion }: ManifestoWordProps) {
+  const step = 0.82 / total;
+  const wordStart = index * step;
+  const wordEnd = Math.min(1, wordStart + step * 3.2);
+  const opacity = useTransform(progress, [wordStart, wordEnd], [0.12, 1]);
+  const y = useTransform(progress, [wordStart, wordEnd], [6, 0]);
+
+  if (reducedMotion) {
+    return (
+      <span className="manifesto-word" data-manifesto-word={index}>
+        {word}
+      </span>
+    );
+  }
+
+  return (
+    <motion.span
+      className="manifesto-word"
+      data-manifesto-word={index}
+      style={{ opacity, y }}
+    >
+      {word}
+    </motion.span>
+  );
+}
+
 export function App() {
   const prefersReducedMotion = Boolean(useReducedMotion());
+  const [theme, setTheme] = useState<Theme>(readInitialTheme);
   const [material, setMaterial] = useState<Material>(readInitialMaterial);
   const [materialMenuOpen, setMaterialMenuOpen] = useState(false);
   const [activeMaterialIdx, setActiveMaterialIdx] = useState(() =>
@@ -360,7 +461,8 @@ export function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeChapterId, setActiveChapterId] = useState<string>(CHAPTERS[0].id);
   const [bottomHudHidden, setBottomHudHidden] = useState(false);
-  const [activeShotId, setActiveShotId] = useState(SCREENSHOTS[0].id);
+  const [activeStoryTabId, setActiveStoryTabId] = useState<StoryTabId>("bottles");
+  const [allCapturesOpen, setAllCapturesOpen] = useState(false);
   const [activeRouteId, setActiveRouteId] = useState(ROUTES[0].id);
   const [openFaqId, setOpenFaqId] = useState<string | null>(FAQ_ITEMS[0].id);
   const [lightboxShotId, setLightboxShotId] = useState<string | null>(null);
@@ -370,6 +472,7 @@ export function App() {
   const materialPickerRef = useRef<HTMLDivElement>(null);
   const materialTriggerRef = useRef<HTMLButtonElement>(null);
   const materialOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const storyTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const lightboxCloseRef = useRef<HTMLButtonElement>(null);
   const lightboxReturnRef = useRef<HTMLElement | null>(null);
   const manifestoRef = useRef<HTMLElement>(null);
@@ -377,21 +480,30 @@ export function App() {
   const footerRef = useRef<HTMLElement>(null);
   const chapterLockUntilRef = useRef<number>(0);
 
-  const { scrollYProgress } = useScroll({
+  const { scrollYProgress: manifestoRawProgress } = useScroll({
     target: manifestoRef,
-    offset: ["start 0.85", "center 0.45"],
+    offset: ["start 0.92", "start 0.22"],
   });
-  const trailingOpacity = useTransform(scrollYProgress, [0, 1], [0.78, 1]);
+  const manifestoProgress = useSpring(manifestoRawProgress, {
+    stiffness: 120,
+    damping: 24,
+    mass: 0.35,
+  });
 
   const activeMaterial = MATERIALS.find((m) => m.value === material) ?? MATERIALS[0];
-  const activeShot = getShot(activeShotId);
+  const activeStoryIndex = Math.max(0, STORY_TABS.findIndex((t) => t.id === activeStoryTabId));
+  const activeStoryTab = STORY_TABS[activeStoryIndex] ?? STORY_TABS[0];
+  const activeShot = getShot(getStoryShotId(activeStoryTab, theme));
   const activeRoute = ROUTES.find((r) => r.id === activeRouteId) ?? ROUTES[0];
-  const heroShot = getShot("bottles-light");
+  const heroShot = getShot(theme === "dark" ? "bottles-dark" : "bottles-light");
+  const glassBentoShot = getShot(theme === "dark" ? "glass-mica-dark" : "glass-acrylic-light");
+  const lightboxIndex = lightboxShotId
+    ? Math.max(0, SCREENSHOTS.findIndex((s) => s.id === lightboxShotId))
+    : -1;
   const lightboxShot = lightboxShotId ? getShot(lightboxShotId) : null;
 
-  // Lock light theme attribute & unlock post-paint surface transitions
+  // Unlock post-paint surface transitions (zero startup flash)
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", "light");
     let raf2 = 0;
     const raf1 = window.requestAnimationFrame(() => {
       raf2 = window.requestAnimationFrame(() => {
@@ -403,6 +515,15 @@ export function App() {
       window.cancelAnimationFrame(raf2);
     };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("crossmac-site-theme", theme);
+    } catch {
+      // ignore storage quota failures
+    }
+  }, [theme]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-material", material);
@@ -558,15 +679,33 @@ export function App() {
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [materialMenuOpen]);
 
-  // Global Escape handler for overlays
+  // Global keyboard handler for overlays and Lightbox ArrowLeft/ArrowRight stepping
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (lightboxShotId) {
+      if (lightboxShotId) {
+        if (e.key === "Escape") {
+          e.preventDefault();
           setLightboxShotId(null);
           lightboxReturnRef.current?.focus();
           return;
         }
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          const curIdx = Math.max(0, SCREENSHOTS.findIndex((s) => s.id === lightboxShotId));
+          const prevIdx = (curIdx - 1 + SCREENSHOTS.length) % SCREENSHOTS.length;
+          setLightboxShotId(SCREENSHOTS[prevIdx].id);
+          return;
+        }
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          const curIdx = Math.max(0, SCREENSHOTS.findIndex((s) => s.id === lightboxShotId));
+          const nextIdx = (curIdx + 1) % SCREENSHOTS.length;
+          setLightboxShotId(SCREENSHOTS[nextIdx].id);
+          return;
+        }
+      }
+
+      if (e.key === "Escape") {
         if (materialMenuOpen) {
           setMaterialMenuOpen(false);
           materialTriggerRef.current?.focus();
@@ -589,7 +728,9 @@ export function App() {
       lightboxCloseRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [lightboxShotId]);
+    // Focus only when opening the modal, not on every Prev/Next step
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(lightboxShotId)]);
 
   const openMaterialMenu = (focusIdx?: number) => {
     const currentIdx = Math.max(0, MATERIALS.findIndex((m) => m.value === material));
@@ -666,6 +807,37 @@ export function App() {
     }
   };
 
+  const selectStoryTabByIndex = (nextIdx: number, focus = false) => {
+    const wrapped = (nextIdx + STORY_TABS.length) % STORY_TABS.length;
+    setActiveStoryTabId(STORY_TABS[wrapped].id);
+    if (focus) {
+      storyTabRefs.current[wrapped]?.focus();
+    }
+  };
+
+  const handleStoryTabKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      selectStoryTabByIndex(idx + 1, true);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      selectStoryTabByIndex(idx - 1, true);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      selectStoryTabByIndex(0, true);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      selectStoryTabByIndex(STORY_TABS.length - 1, true);
+    }
+  };
+
+  const stepLightbox = (delta: number) => {
+    if (!lightboxShotId) return;
+    const curIdx = Math.max(0, SCREENSHOTS.findIndex((s) => s.id === lightboxShotId));
+    const nextIdx = (curIdx + delta + SCREENSHOTS.length) % SCREENSHOTS.length;
+    setLightboxShotId(SCREENSHOTS[nextIdx].id);
+  };
+
   const scrollToChapter = (chapterId: string) => {
     setActiveChapterId(chapterId);
     chapterLockUntilRef.current = performance.now() + 750;
@@ -702,9 +874,15 @@ export function App() {
     ? { duration: 0.01 }
     : { duration: 0.18, ease: glassEase };
 
+  const hudStatusLabel = `${theme === "dark" ? "DARK" : "LIGHT"} ${material === "solid" ? "SOLID" : "GLASS"} · ZERO-VM`;
+
   return (
     <>
-      <AmbientParticles disabled={material === "solid"} reducedMotion={prefersReducedMotion} />
+      <AmbientParticles
+        disabled={material === "solid"}
+        reducedMotion={prefersReducedMotion}
+        theme={theme}
+      />
 
       <div id="top" className="page-wrap">
         <a className="skip-link" href="#main-content">
@@ -814,6 +992,18 @@ export function App() {
               </AnimatePresence>
             </div>
 
+            <button
+              type="button"
+              className="icon-btn hud-theme-btn"
+              data-theme-toggle
+              aria-pressed={theme === "dark"}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+            >
+              {theme === "dark" ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+            </button>
+
             <a
               className="btn-primary btn-hud-download"
               href="#downloads"
@@ -906,7 +1096,7 @@ export function App() {
           data-perimeter-bottom
           aria-hidden={bottomHudHidden}
         >
-          <span className="hud-bottom-pill">LIGHT GLASS · ZERO-VM</span>
+          <span className="hud-bottom-pill">{hudStatusLabel}</span>
           <a
             className="hud-bottom-link"
             href="https://github.com/eugmars825/crossmac"
@@ -920,7 +1110,7 @@ export function App() {
         </div>
 
         <main id="main-content">
-          {/* 01 / OVERVIEW - Spacious Light Editorial Hero */}
+          {/* 01 / OVERVIEW - Spacious Editorial Hero */}
           <section id="overview" className="hero-section">
             <div className="section-container">
               <div className="hero-stack">
@@ -982,7 +1172,7 @@ export function App() {
             </div>
           </section>
 
-          {/* 02 / MANIFESTO - Editorial Statement */}
+          {/* 02 / MANIFESTO - Progressive Word-by-Word Scroll Reveal */}
           <section id="manifesto" ref={manifestoRef} className="chapter-section" aria-label="CrossMac manifesto">
             <div className="section-container">
               <div className="manifesto-inner">
@@ -992,19 +1182,24 @@ export function App() {
                   <span>MANIFESTO</span>
                 </p>
                 <p className="editorial-statement">
-                  Your Mac .dmg apps in native Windows bottles, with converted .ico icons and Desktop shortcuts.{" "}
-                  <motion.span
-                    className="editorial-trailing"
-                    style={prefersReducedMotion ? undefined : { opacity: trailingOpacity }}
-                  >
-                    Free and open source, zero VM by default, with an opt-in built-in macOS engine only when a compiled binary needs it.
-                  </motion.span>
+                  {MANIFESTO_WORDS.map((word, idx) => (
+                    <span key={`${idx}-${word}`}>
+                      <ManifestoWord
+                        word={word}
+                        index={idx}
+                        total={MANIFESTO_WORDS.length}
+                        progress={manifestoProgress}
+                        reducedMotion={prefersReducedMotion}
+                      />
+                      {idx < MANIFESTO_WORDS.length - 1 ? " " : ""}
+                    </span>
+                  ))}
                 </p>
               </div>
             </div>
           </section>
 
-          {/* 03 / GALLERY - 11-Screenshot Showcase + 3-Up Unbordered Trio */}
+          {/* 03 / GALLERY - 4-Tab Story Switcher + 3-Up Trio + 11-Capture Contact Sheet */}
           <section id="gallery" className="chapter-section">
             <div className="section-container">
               <div className="centered-head">
@@ -1015,21 +1210,28 @@ export function App() {
                 </p>
                 <h2 className="editorial-h2">Two modes. Zero VM by default.</h2>
                 <p className="editorial-sub">
-                  Explore all 11 live Windows 11 Acrylic captures across native bottles, custom glass menus, and optional Mode 2.
+                  Switch between four core views, or expand all 11 live Windows 11 Acrylic captures below.
                 </p>
               </div>
 
-              <div className="tab-track" role="tablist" aria-label="CrossMac screenshots">
-                {SCREENSHOTS.map((shot) => {
-                  const selected = shot.id === activeShot.id;
+              <div className="tab-track" role="tablist" aria-label="CrossMac showcase views">
+                {STORY_TABS.map((tab, idx) => {
+                  const selected = tab.id === activeStoryTab.id;
                   return (
                     <button
-                      key={shot.id}
+                      key={tab.id}
+                      ref={(el) => {
+                        storyTabRefs.current[idx] = el;
+                      }}
+                      id={`story-tab-${tab.id}`}
                       type="button"
                       role="tab"
                       aria-selected={selected}
+                      aria-controls="story-showcase-panel"
+                      tabIndex={selected ? 0 : -1}
                       className="tab-btn"
-                      onClick={() => setActiveShotId(shot.id)}
+                      onClick={() => setActiveStoryTabId(tab.id)}
+                      onKeyDown={(e) => handleStoryTabKeyDown(e, idx)}
                     >
                       {selected && (
                         <motion.span
@@ -1038,13 +1240,18 @@ export function App() {
                           transition={crispSpring}
                         />
                       )}
-                      <span className="tab-label">{shot.label}</span>
+                      <span className="tab-label">{tab.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="showcase-frame">
+              <div
+                id="story-showcase-panel"
+                className="showcase-frame"
+                role="tabpanel"
+                aria-labelledby={`story-tab-${activeStoryTab.id}`}
+              >
                 <button
                   type="button"
                   className="showcase-img-btn"
@@ -1069,14 +1276,37 @@ export function App() {
                 </button>
                 <div className="showcase-caption-bar">
                   <p className="showcase-caption">{activeShot.caption}</p>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={(e) => openLightbox(activeShot.id, e.currentTarget)}
-                  >
-                    <ExpandIcon size={16} />
-                    <span>Inspect Full Size</span>
-                  </button>
+                  <div className="showcase-actions">
+                    <div className="showcase-step-group">
+                      <button
+                        type="button"
+                        className="icon-btn step-btn"
+                        aria-label="Previous capture"
+                        onClick={() => selectStoryTabByIndex(activeStoryIndex - 1)}
+                      >
+                        <ChevronLeftIcon size={16} />
+                      </button>
+                      <span className="step-counter tabular-nums" aria-live="polite">
+                        {activeStoryIndex + 1} / {STORY_TABS.length}
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-btn step-btn"
+                        aria-label="Next capture"
+                        onClick={() => selectStoryTabByIndex(activeStoryIndex + 1)}
+                      >
+                        <ChevronRightIcon size={16} />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={(e) => openLightbox(activeShot.id, e.currentTarget)}
+                    >
+                      <ExpandIcon size={16} />
+                      <span>Inspect Full Size</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1101,10 +1331,83 @@ export function App() {
                   );
                 })}
               </div>
+
+              <div className="all-captures-disclosure">
+                <button
+                  type="button"
+                  className="all-captures-toggle"
+                  data-all-captures-toggle
+                  aria-expanded={allCapturesOpen}
+                  aria-controls="all-captures-grid"
+                  onClick={() => setAllCapturesOpen((open) => !open)}
+                >
+                  <span>
+                    {allCapturesOpen ? "Hide all 11 captures" : "View all 11 captures"}
+                  </span>
+                  <ChevronDownIcon size={15} className="all-captures-chevron" />
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {allCapturesOpen && (
+                    <motion.div
+                      id="all-captures-grid"
+                      className="all-captures-wrap"
+                      initial={
+                        prefersReducedMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: -6, filter: "blur(4px)" }
+                      }
+                      animate={
+                        prefersReducedMotion
+                          ? { opacity: 1 }
+                          : { opacity: 1, y: 0, filter: "blur(0px)" }
+                      }
+                      exit={
+                        prefersReducedMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: -4 }
+                      }
+                      transition={prefersReducedMotion ? { duration: 0.01 } : { duration: 0.22, ease: glassEase }}
+                    >
+                      <div className="all-captures-grid" data-all-captures-grid>
+                        {SCREENSHOTS.map((shot, idx) => (
+                          <figure key={shot.id} className="contact-card">
+                            <button
+                              type="button"
+                              className="contact-card-btn"
+                              aria-label={`Inspect full size (${idx + 1} of ${SCREENSHOTS.length}): ${shot.label}`}
+                              onClick={(e) => openLightbox(shot.id, e.currentTarget)}
+                            >
+                              <div className="contact-img-wrap">
+                                <img
+                                  src={shot.src}
+                                  alt={shot.alt}
+                                  width={1120}
+                                  height={740}
+                                  className="contact-img"
+                                />
+                              </div>
+                              <figcaption className="contact-copy">
+                                <span className="contact-head">
+                                  <span className="contact-title">{shot.label}</span>
+                                  <span className="contact-index tabular-nums">
+                                    {String(idx + 1).padStart(2, "0")} / {SCREENSHOTS.length}
+                                  </span>
+                                </span>
+                                <span className="contact-caption">{shot.caption}</span>
+                              </figcaption>
+                            </button>
+                          </figure>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </section>
 
-          {/* 04 / FEATURES - Asymmetric 2:1 + 1:1 Framed Light-Glass Bento + 4-Col Strip */}
+          {/* 04 / FEATURES - Asymmetric 2:1 + 1:1 Framed Glass Bento + 4-Col Strip */}
           <section id="features" className="chapter-section">
             <div className="section-container">
               <div className="centered-head">
@@ -1121,21 +1424,21 @@ export function App() {
                   <button
                     type="button"
                     className="bento-media-btn"
-                    aria-label="Inspect full size: Per-app mode switching"
-                    onClick={(e) => openLightbox("two-mode-switch", e.currentTarget)}
+                    aria-label="Inspect full size: Guided 3-step engine setup"
+                    onClick={(e) => openLightbox("system-apps-guide", e.currentTarget)}
                   >
                     <img
-                      src={getShot("two-mode-switch").src}
-                      alt={getShot("two-mode-switch").alt}
+                      src={getShot("system-apps-guide").src}
+                      alt={getShot("system-apps-guide").alt}
                       width={1120}
                       height={740}
                       className="bento-img"
                     />
                   </button>
                   <div className="bento-caption">
-                    <h3 className="bento-title">Per-app mode switching</h3>
+                    <h3 className="bento-title">Guided 3-step engine setup</h3>
                     <p className="bento-desc">
-                      Switch compatible bottles between Zero-VM Native and External Runner while keeping userData intact.
+                      Clicking any built-in macOS system app walks through PC checks, SHA-256-verified ~122 MB engine install, and Apple-direct provisioning.
                     </p>
                   </div>
                 </article>
@@ -1192,12 +1495,12 @@ export function App() {
                   <button
                     type="button"
                     className="bento-media-btn"
-                    aria-label="Inspect full size: Native Acrylic & Mica materials"
-                    onClick={(e) => openLightbox("glass-acrylic-light", e.currentTarget)}
+                    aria-label={`Inspect full size: Native Acrylic & Mica materials (${glassBentoShot.label})`}
+                    onClick={(e) => openLightbox(glassBentoShot.id, e.currentTarget)}
                   >
                     <img
-                      src={getShot("glass-acrylic-light").src}
-                      alt={getShot("glass-acrylic-light").alt}
+                      src={glassBentoShot.src}
+                      alt={glassBentoShot.alt}
                       width={1120}
                       height={740}
                       className="bento-img"
@@ -1464,7 +1767,7 @@ export function App() {
             </div>
           </section>
 
-          {/* 08 / DOWNLOAD - Final Light-Glass CTA Banner */}
+          {/* 08 / DOWNLOAD - Final Glass CTA Banner */}
           <section id="downloads" ref={downloadsRef} className="chapter-section">
             <div className="section-container">
               <div className="cta-banner">
@@ -1619,20 +1922,46 @@ export function App() {
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="lightbox-bar">
-                  <strong>{lightboxShot.label}</strong>
-                  <button
-                    ref={lightboxCloseRef}
-                    type="button"
-                    className="icon-btn"
-                    aria-label="Close full-size screenshot"
-                    onClick={closeLightbox}
-                  >
-                    <CloseIcon size={18} />
-                  </button>
+                  <div className="lightbox-title-group">
+                    <strong>{lightboxShot.label}</strong>
+                    <span className="step-counter tabular-nums" aria-live="polite">
+                      {lightboxIndex + 1} / {SCREENSHOTS.length}
+                    </span>
+                  </div>
+                  <div className="lightbox-nav-group">
+                    <button
+                      type="button"
+                      className="icon-btn step-btn"
+                      data-lightbox-prev
+                      aria-label="Previous screenshot"
+                      onClick={() => stepLightbox(-1)}
+                    >
+                      <ChevronLeftIcon size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn step-btn"
+                      data-lightbox-next
+                      aria-label="Next screenshot"
+                      onClick={() => stepLightbox(1)}
+                    >
+                      <ChevronRightIcon size={16} />
+                    </button>
+                    <button
+                      ref={lightboxCloseRef}
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Close full-size screenshot"
+                      onClick={closeLightbox}
+                    >
+                      <CloseIcon size={18} />
+                    </button>
+                  </div>
                 </div>
                 <div className="lightbox-img-wrap">
                   <img src={lightboxShot.src} alt={lightboxShot.alt} width={1120} height={740} />
                 </div>
+                <p className="lightbox-caption">{lightboxShot.caption}</p>
               </motion.div>
             </motion.div>
           )}

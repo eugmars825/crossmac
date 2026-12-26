@@ -1,4 +1,4 @@
-/* Microsoft Fluent 2 4px base unit grid, Light gallery canvas & accessible base layer */
+/* Microsoft Fluent 2 4px base unit grid, Light/Dark gallery canvas & accessible base layer */
 :root {
   --f2-space-none: 0px;
   --f2-space-xxs: 2px;
@@ -51,7 +51,7 @@ body::before {
   background-image: var(--canvas-backdrop);
 }
 
-/* Ultra-subtle Light Acrylic fractal grain (disabled in Mica, Mica Alt, Solid) */
+/* Ultra-subtle Acrylic fractal grain (disabled in Mica, Mica Alt, Solid) */
 :root[data-material="acrylic"] body::after {
   content: "";
   position: fixed;
@@ -63,7 +63,11 @@ body::before {
   background-repeat: repeat;
 }
 
-/* Solid mode: pure opaque matte light canvas, zero sheen, zero grain */
+:root[data-theme="dark"][data-material="acrylic"] body::after {
+  opacity: 0.024;
+}
+
+/* Solid mode: pure opaque matte canvas, zero sheen, zero grain */
 :root[data-material="solid"],
 :root[data-material="solid"] body {
   background-color: var(--surface-base);

@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 interface AmbientParticlesProps {
   disabled: boolean;
   reducedMotion: boolean;
+  theme: "light" | "dark";
 }
 
 interface Particle {
@@ -40,7 +41,7 @@ function createParticles(width: number, height: number): Particle[] {
   return particles;
 }
 
-export function AmbientParticles({ disabled, reducedMotion }: AmbientParticlesProps) {
+export function AmbientParticles({ disabled, reducedMotion, theme }: AmbientParticlesProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -91,7 +92,9 @@ export function AmbientParticles({ disabled, reducedMotion }: AmbientParticlesPr
 
         ctx.beginPath();
         ctx.arc(p.x, parallaxY, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(17, 18, 22, ${p.alpha.toFixed(3)})`;
+        const rgb = theme === "dark" ? "244, 244, 246" : "17, 18, 22";
+        const alpha = theme === "dark" ? Math.min(0.24, p.alpha * 1.15) : p.alpha;
+        ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
         ctx.fill();
       }
     };
@@ -129,7 +132,7 @@ export function AmbientParticles({ disabled, reducedMotion }: AmbientParticlesPr
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", onResize);
     };
-  }, [disabled, reducedMotion]);
+  }, [disabled, reducedMotion, theme]);
 
   return (
     <canvas

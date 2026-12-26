@@ -13,7 +13,9 @@
   <script>
     (function () {
       try {
-        document.documentElement.setAttribute("data-theme", "light");
+        var savedTheme = localStorage.getItem("crossmac-site-theme");
+        var theme = savedTheme === "dark" || savedTheme === "light" ? savedTheme : "light";
+        document.documentElement.setAttribute("data-theme", theme);
         var savedMaterial = localStorage.getItem("crossmac-site-material");
         var material =
           savedMaterial === "acrylic" ||
