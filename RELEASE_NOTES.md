@@ -24,18 +24,27 @@
   <em>Built-in macOS Engine (off by default): clean CrossMac UI with no separate companion app required. Download the SHA-256-verified portable engine inside CrossMac, provision macOS directly from Apple, and control the VM right in Settings.</em>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/system-apps-guide.png" alt="CrossMac 3-step Guided macOS Engine Setup modal opened by clicking Safari from the Built-in macOS System Apps shelf" width="840"><br>
+  <em>Built-in macOS System Apps shelf &amp; guided setup: clicking any built-in macOS system app (Safari, Finder, App Store, System Settings, Console, or Disk Utility) opens the 3-step guided engine setup modal.</em>
+</p>
+
 ## Downloads
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `09583e283c944a4d1ea9380eb27c40e457f1001ccca42e149da6b901808a8842` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `01fb102db9e69717fe7d0fa6f3653791f644ae2a4c4c747fa3d090c716e82c70` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `9bce678e85cdd9b6a9e2504f161648ea085c38e7e04c2fd9904de579b6d863ce` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `1110389516723231982b0b3febd9eb53894439b46ddb37026e22f47758e7c612` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
 
 ## What's New in v1.1.0
 
+- **Built-in macOS System Apps shelf & 3-step Guided Engine Setup**:
+  - The Bottles view features a compact shelf for six built-in macOS system apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) using original inline vector icons before provisioning (zero Apple asset redistribution and zero idle VM overhead until clicked).
+  - Clicking any system app tile before provisioning opens a 3-step guided setup modal (live PC compatibility checks, ~122 MB SHA-256-verified engine install, and ~20 GB Apple-direct provisioning with explicit Apple SLA opt-in or attaching an existing runtime), then automatically enables Mode 2, syncs apps, and launches the selected app once ready.
+  - Fixed `syncWsmAppsToBottles` to pass `WSM_ROOT` context cleanly when querying registered apps from embedded runtimes.
 - **Upgrade confirmation prompt in Setup**:
   - When an older or existing CrossMac version is detected in HKCU/HKLM, `CrossMac-1.1.0-win-x64-Setup.exe` shows an **OK/Cancel** dialog asking to uninstall the old version and install `v1.1.0`, while keeping user bottles and macOS runtime data intact. Silent (`/S`) installs skip the prompt automatically.
 - **Built-in Portable macOS Engine for Mode 2 (zero separate WSM install required)**:
@@ -69,5 +78,6 @@ Note: Installers are currently unsigned, so Windows SmartScreen may show a promp
 - **WSM (Windows Subsystem for macOS)** by `mxhm11cr` and contributors ([github.com/mxhm11cr/WSM](https://github.com/mxhm11cr/WSM), Apache-2.0): credited for the optional Mode 2 macOS VM daemon API (`wsmd.exe`) and CLI (`wsm.exe` / `wsmlaunch.exe`). CrossMac does not redistribute WSM, QEMU, `reims-vgpu`, `metal2vulkan`, OpenCore, or macOS.
 - **REA (Reverse Engineer Anything)** by `morluto` and contributors ([github.com/morluto/rea](https://github.com/morluto/rea), MIT): credited for static analysis of WSM's local UI API surface.
 - **Darling** ([github.com/darlinghq/darling](https://github.com/darlinghq/darling), GPL-3.0): credited as an optional user-installed WSL2 backend.
+- **Apple macOS Software License Agreement notice**: Optional Mode 2 downloads macOS directly from Apple subject to Apple's macOS Software License Agreement, which restricts macOS to Apple-branded hardware. Users who choose to enable Mode 2 are responsible for complying with Apple's terms; CrossMac does not redistribute macOS or Apple system assets.
 
 <!-- When publishing to GitHub Releases, rewrite relative docs/... image URLs to https://raw.githubusercontent.com/<owner>/<repo>/main/docs/... so images render inline on the Releases page. -->

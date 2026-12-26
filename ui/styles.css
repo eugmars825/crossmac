@@ -62,7 +62,7 @@
   --action-primary-soft: rgba(37, 99, 235, 0.11);
   --action-focus-ring: #1d4ed8;
 
-  --status-success: #047857;
+  --status-success: #065f46;
   --status-success-bg: rgba(5, 150, 105, 0.11);
   --status-warning: #92400e;
   --status-warning-bg: rgba(217, 119, 6, 0.12);
@@ -854,7 +854,7 @@ svg {
 .empty-state {
   display: grid;
   place-items: center;
-  min-height: calc(100vh - 140px);
+  padding: 12px 0 4px;
 }
 
 .empty-drop {
@@ -862,13 +862,162 @@ svg {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 12px;
-  max-width: 520px;
+  gap: 10px;
+  max-width: 540px;
   width: 100%;
-  padding: 44px 32px;
+  padding: 28px 28px;
   border-radius: 18px;
   background: var(--surface-elevated);
   border: 1.5px dashed var(--border-control);
+}
+
+/* Built-in macOS System Apps Shelf */
+.sysapps-shelf {
+  margin-top: 22px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.sysapps-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+}
+
+.sysapps-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sysapps-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.sysapps-title-row h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.sysapps-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sysapps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sysapp-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  transition: background 150ms var(--ease-out-expo), border-color 150ms ease, transform 120ms ease-out;
+}
+
+:root[data-theme="light"] .sysapp-tile {
+  background: var(--surface-base);
+}
+
+.sysapp-tile:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.sysapp-tile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.sysapp-tile:focus-visible {
+  outline: 2px solid var(--action-focus-ring);
+  outline-offset: 2px;
+}
+
+.sysapp-tile:disabled {
+  opacity: 0.6;
+}
+
+.sysapp-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--surface-track);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sysapp-tile:hover:not(:disabled) .sysapp-icon {
+  background: var(--action-primary-soft);
+  border-color: var(--action-primary-soft);
+  color: var(--action-primary-text);
+}
+
+.sysapp-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sysapp-icon-img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  display: block;
+}
+
+.sysapp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sysapp-name {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sysapp-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .empty-icon, .drop-ring {
@@ -1731,6 +1880,200 @@ svg {
   word-break: break-word;
 }
 
+/* Guided macOS Engine Setup Modal */
+.sysapp-setup-sheet {
+  max-width: 604px;
+  padding: 16px 20px;
+}
+
+.sysapp-setup-head {
+  margin-bottom: 10px;
+}
+
+.sysapp-setup-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  color: var(--action-primary-text);
+  background: var(--action-primary-soft);
+  border-color: var(--border-subtle);
+}
+
+.sysapp-setup-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.sysapp-setup-icon img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  display: block;
+}
+
+.sysapp-setup-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+
+.sysapp-setup-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.setup-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-track);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.sysapp-setup-sheet .wsm-checks-grid {
+  gap: 6px;
+}
+
+.sysapp-setup-sheet .wsm-check-item {
+  padding: 6px 9px;
+  gap: 2px;
+}
+
+.setup-step[data-step-state="active"] {
+  border-color: var(--border-strong);
+}
+
+.setup-step[data-step-state="done"] {
+  border-color: var(--border-subtle);
+}
+
+.setup-step[data-step-state="locked"] {
+  border-style: dashed;
+  border-color: var(--border-subtle);
+}
+
+.setup-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.setup-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--action-primary-soft);
+  color: var(--action-primary-text);
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+
+.setup-step-num svg {
+  width: 13px;
+  height: 13px;
+}
+
+.setup-step[data-step-state="done"] .setup-step-num {
+  background: var(--status-success-bg);
+  color: var(--status-success);
+}
+
+.setup-step[data-step-state="locked"] .setup-step-num {
+  background: var(--surface-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.setup-step-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--text-primary);
+  margin-right: auto;
+  min-width: 0;
+}
+
+.setup-step[data-step-state="locked"] .setup-step-head h3 {
+  color: var(--text-secondary);
+}
+
+.btn-compact {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.setup-step-desc,
+.setup-step-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.setup-step-note {
+  color: var(--status-warning);
+}
+
+.setup-step3-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setup-sla-toggle {
+  min-height: 26px;
+  color: var(--text-primary);
+}
+
+.setup-sla-toggle:has(input:disabled) {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+.setup-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup-step-actions .btn {
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.setup-step-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.setup-step-status.is-error {
+  color: var(--status-error);
+}
+
+.setup-footer {
+  margin-top: 10px;
+}
+
 /* Floating Toast & Undo Pill */
 .toast-host {
   position: fixed;
@@ -1794,6 +2137,24 @@ svg {
   .view {
     padding: 16px 16px 28px;
   }
+  .empty-state {
+    padding: 4px 0 0;
+  }
+  .empty-drop {
+    padding: 20px 20px;
+    gap: 8px;
+  }
+  .sysapps-shelf {
+    margin-top: 16px;
+    padding: 14px;
+  }
+  .sysapps-grid {
+    gap: 8px;
+  }
+  .sysapp-tile {
+    padding: 9px 10px;
+    min-height: 54px;
+  }
   .install-split {
     grid-template-columns: 1fr;
   }
@@ -1846,6 +2207,15 @@ svg {
   .wsm-settings-row {
     grid-template-columns: 1fr;
   }
+  .sysapps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .sysapps-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Reduced motion support (R-39) */
@@ -1867,7 +2237,8 @@ svg {
   .nav-item:active,
   .seg-btn:active:not(:disabled),
   .theme-seg:active,
-  .insp-close:active {
+  .insp-close:active,
+  .sysapp-tile:active:not(:disabled) {
     transform: none !important;
   }
   .state-spinner {

@@ -551,9 +551,9 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
     if (!wsmInfo || !wsmInfo.wsmPath) {
       throw new Error("Built-in macOS Engine is not installed yet.");
     }
-    apps = await optionalRunner.listWsmApps(wsmInfo.wsmPath);
+    apps = await optionalRunner.listWsmApps(wsmInfo.wsmPath, wsmInfo);
     if (!wsmRoot) {
-      wsmRoot = path.resolve(path.dirname(wsmInfo.wsmPath), "..");
+      wsmRoot = wsmInfo.wsmRoot || path.resolve(path.dirname(wsmInfo.wsmPath), "..");
     }
   }
 

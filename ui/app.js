@@ -12,12 +12,34 @@ let installing = false;
 let runningOptional = false;
 let wsmDownloadInProgress = false;
 let wsmHostProbing = false;
+let setupProbing = false;
+let setupProvisioningActive = false;
+let setupProvPollTimer = null;
+let setupCompletedAutoLaunch = false;
+let setupTarget = null;
+const sysAppLaunchingIds = new Set();
 let settings = {
   theme: "dark",
   createDesktopShortcut: true,
   createStartMenuShortcut: true,
   sidebarCollapsed: false,
   optionalRunner: { enabled: false, provider: "auto", customCommand: "" },
+};
+
+const DEFAULT_SYSTEM_APPS = [
+  { id: "com.apple.Safari", name: "Safari", category: "Browser", description: "Apple web browser", iconKey: "safari", iconDataUrl: null },
+  { id: "com.apple.finder", name: "Finder", category: "Files", description: "macOS file manager", iconKey: "finder", iconDataUrl: null },
+  { id: "com.apple.AppStore", name: "App Store", category: "Apps", description: "macOS App Store", iconKey: "appstore", iconDataUrl: null },
+  { id: "com.apple.systempreferences", name: "System Settings", category: "Settings", description: "macOS system preferences", iconKey: "settings", iconDataUrl: null },
+  { id: "com.apple.Console", name: "Console", category: "Diagnostics", description: "macOS system logs", iconKey: "console", iconDataUrl: null },
+  { id: "com.apple.DiskUtility", name: "Disk Utility", category: "Storage", description: "macOS disk management", iconKey: "disk", iconDataUrl: null },
+];
+
+let sysAppsState = {
+  engineInstalled: false,
+  engineSource: null,
+  provisioned: false,
+  apps: DEFAULT_SYSTEM_APPS.slice(),
 };
 
 let activeModal = null;
@@ -37,6 +59,20 @@ const ICONS = {
   sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>',
   moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>',
 };
+
+const SYSAPP_ICONS = {
+  safari: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+  finder: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16M8 9.5v1.5M16 9.5v1.5M8.5 14.5c1.1 1.1 2.3 1.5 3.5 1.5s2.4-.4 3.5-1.5"/></svg>',
+  appstore: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7.5 7.5 16.5M12 7.5l4.5 9M8.5 14h7"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
+  console: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12 15h5"/></svg>',
+  disk: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>',
+  default: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>',
+};
+
+function getSysAppIconSvg(iconKey) {
+  return SYSAPP_ICONS[iconKey] || SYSAPP_ICONS.default;
+}
 
 function fmtBytes(n) {
   if (!n) return "0 MB";
@@ -321,13 +357,13 @@ function renderBottles() {
           try {
             const res = await api.launchBottle(id);
             if (res && res.ok === false) {
-              toast(cleanErr(res.error || "Launch failed."), { isError: true });
+              handleBottleLaunchFailure(bottle, res.error || "Launch failed.", btn);
             } else {
               toast(res?.mode === "external" ? `Ran ${bottle.name} via ${res.runner || "External Runner"}` : `Launched ${bottle.name}`);
             }
             setTimeout(() => refreshBottles({ silent: true }), 450);
           } catch (err) {
-            toast(`Could not launch ${bottle.name}: ${cleanErr(err)}`, { isError: true });
+            handleBottleLaunchFailure(bottle, err, btn);
           } finally {
             setTimeout(() => {
               if (btn.isConnected) {
@@ -452,6 +488,505 @@ function openDetails(bottle, triggerEl = null) {
 function closeDetails() {
   closeModal($("details-overlay"));
   currentDetailsBottle = null;
+}
+
+function shouldOfferEngineSetupForBottleFailure(bottle, errMessage) {
+  const isExternal = bottle && (bottle.preferredMode === "external" || bottle.launchMode === "external-runner");
+  const msg = String(errMessage || "");
+  const mentionsEngine = /(optional runner|macos engine|provision|mode 2|not installed|not provisioned|not enabled|no optional runner|runtime.*ready)/i.test(msg);
+  if (!isExternal && !mentionsEngine) return false;
+  const cfg = getOptionalRunnerConfig();
+  if (cfg.enabled && (cfg.provider === "custom" || cfg.provider === "wsl-darling")) {
+    return false;
+  }
+  return !cfg.enabled || !sysAppsState.engineInstalled || !sysAppsState.provisioned || mentionsEngine;
+}
+
+function handleBottleLaunchFailure(bottle, errMessage, triggerEl = null) {
+  const msg = cleanErr(errMessage || "Launch failed.");
+  if (shouldOfferEngineSetupForBottleFailure(bottle, msg)) {
+    if ($("details-overlay").classList.contains("open")) {
+      closeDetails();
+    }
+    openSysAppSetupModal({
+      kind: "bottle",
+      bottle,
+      id: bottle.bundleId || bottle.id,
+      name: bottle.name,
+      iconKey: "console",
+      iconDataUrl: bottle.iconDataUrl || null,
+    }, triggerEl);
+    return;
+  }
+  toast(`Could not launch ${bottle.name}: ${msg}`, { isError: true });
+}
+
+function renderSystemApps() {
+  const badge = $("sysapps-badge");
+  const sub = $("sysapps-sub");
+  const grid = $("sysapps-grid");
+  if (!badge || !sub || !grid) return;
+
+  const isReady = Boolean(sysAppsState.engineInstalled && sysAppsState.provisioned);
+  if (isReady) {
+    badge.className = "badge badge-success";
+    badge.innerHTML = `${ICONS.check}macOS Engine Ready`;
+    sub.textContent = "Click any app to launch directly in CrossMac.";
+  } else if (sysAppsState.engineInstalled) {
+    badge.className = "badge badge-warning";
+    badge.innerHTML = `${ICONS.warn}Engine installed · Setup required`;
+    sub.textContent = "Click any app to finish macOS setup and launch.";
+  } else {
+    badge.className = "badge badge-neutral";
+    badge.textContent = "Optional macOS Engine · 0 MB until clicked";
+    sub.textContent = "Click any app to start guided setup (zero VM until you opt in).";
+  }
+
+  const apps = Array.isArray(sysAppsState.apps) && sysAppsState.apps.length > 0
+    ? sysAppsState.apps
+    : DEFAULT_SYSTEM_APPS;
+
+  const focusedTileId = document.activeElement?.classList?.contains("sysapp-tile")
+    ? document.activeElement.dataset.bundleId
+    : null;
+
+  grid.innerHTML = apps.map((app) => {
+    const safeName = escapeHtml(app.name);
+    const isLaunching = sysAppLaunchingIds.has(app.id);
+    const subtitle = isLaunching
+      ? "Launching..."
+      : (app.category || (isReady ? "Click to launch" : "Set up engine"));
+    const iconHtml = app.iconDataUrl
+      ? `<img class="sysapp-icon-img" src="${escapeHtml(app.iconDataUrl)}" width="36" height="36" alt="">`
+      : getSysAppIconSvg(app.iconKey);
+    const ariaHint = isReady ? "Click to launch" : "Set up macOS Engine";
+    return `
+      <button type="button" class="sysapp-tile" data-bundle-id="${escapeHtml(app.id)}" ${isLaunching ? "disabled" : ""} aria-label="${safeName} (${ariaHint})" title="${escapeHtml(app.description || app.name)}">
+        <span class="sysapp-icon" aria-hidden="true">${iconHtml}</span>
+        <span class="sysapp-body">
+          <span class="sysapp-name">${safeName}</span>
+          <span class="sysapp-meta">${escapeHtml(subtitle)}</span>
+        </span>
+      </button>
+    `;
+  }).join("");
+
+  grid.querySelectorAll(".sysapp-tile").forEach((tile) => {
+    const bundleId = tile.dataset.bundleId;
+    const app = apps.find((a) => a.id === bundleId);
+    if (!app) return;
+    const img = tile.querySelector("img.sysapp-icon-img");
+    if (img) {
+      img.addEventListener("error", () => {
+        const iconWrap = tile.querySelector(".sysapp-icon");
+        if (iconWrap) iconWrap.innerHTML = getSysAppIconSvg(app.iconKey);
+      }, { once: true });
+    }
+    tile.addEventListener("click", () => handleSysAppTileClick(app, tile));
+  });
+
+  if (focusedTileId) {
+    const restored = Array.from(grid.querySelectorAll(".sysapp-tile")).find((t) => t.dataset.bundleId === focusedTileId);
+    if (restored) restored.focus();
+  }
+}
+
+async function refreshSystemApps() {
+  if (!api || typeof api.getSystemApps !== "function") {
+    renderSystemApps();
+    return sysAppsState;
+  }
+  try {
+    const res = await api.getSystemApps();
+    if (res && typeof res === "object") {
+      sysAppsState = {
+        engineInstalled: Boolean(res.engineInstalled),
+        engineSource: res.engineSource || null,
+        provisioned: Boolean(res.provisioned),
+        apps: Array.isArray(res.apps) && res.apps.length > 0 ? res.apps : DEFAULT_SYSTEM_APPS.slice(),
+      };
+    }
+  } catch {
+    // Keep existing or default catalog when backend IPC is unavailable
+  }
+  renderSystemApps();
+  if ($("sysapp-setup-overlay")?.classList.contains("open")) {
+    renderSysAppSetupState();
+  }
+  return sysAppsState;
+}
+
+async function launchSystemAppWithFeedback(app, tileEl = null) {
+  if (!app || sysAppLaunchingIds.has(app.id)) return false;
+  sysAppLaunchingIds.add(app.id);
+  const metaEl = tileEl?.querySelector(".sysapp-meta");
+  const prevMeta = metaEl ? metaEl.textContent : null;
+  if (tileEl && tileEl.isConnected) {
+    tileEl.disabled = true;
+    if (metaEl) metaEl.textContent = "Launching...";
+  }
+  try {
+    if (!getOptionalRunnerConfig().enabled) {
+      await saveOptionalRunner({ enabled: true }).catch(() => null);
+    }
+    if (!api || typeof api.launchSystemApp !== "function") {
+      throw new Error("Built-in macOS app launcher is not available.");
+    }
+    const res = await api.launchSystemApp(app.id);
+    if (res && res.ok === false) {
+      toast(cleanErr(res.error || `Could not launch ${app.name}.`), { isError: true });
+      return false;
+    }
+    toast(`Launched ${app.name}`);
+    return true;
+  } catch (err) {
+    toast(`Could not launch ${app.name}: ${cleanErr(err)}`, { isError: true });
+    return false;
+  } finally {
+    setTimeout(() => {
+      sysAppLaunchingIds.delete(app.id);
+      if (tileEl && tileEl.isConnected) {
+        tileEl.disabled = false;
+        if (metaEl && prevMeta !== null) metaEl.textContent = prevMeta;
+      }
+    }, 900);
+  }
+}
+
+async function handleSysAppTileClick(app, tileEl) {
+  if (sysAppsState.engineInstalled && sysAppsState.provisioned) {
+    await launchSystemAppWithFeedback(app, tileEl);
+    return;
+  }
+  openSysAppSetupModal({
+    kind: "sysapp",
+    id: app.id,
+    name: app.name,
+    iconKey: app.iconKey,
+    iconDataUrl: app.iconDataUrl || null,
+  }, tileEl);
+}
+
+function stopSetupProvPoll() {
+  if (setupProvPollTimer) {
+    clearTimeout(setupProvPollTimer);
+    setupProvPollTimer = null;
+  }
+}
+
+function renderSetupTargetIcon(target) {
+  const wrap = $("sysapp-setup-icon");
+  if (!wrap) return;
+  if (target && target.iconDataUrl) {
+    wrap.innerHTML = `<img src="${escapeHtml(target.iconDataUrl)}" width="48" height="48" alt="">`;
+    const img = wrap.querySelector("img");
+    if (img) {
+      img.addEventListener("error", () => {
+        wrap.innerHTML = getSysAppIconSvg(target.iconKey);
+      }, { once: true });
+    }
+  } else {
+    wrap.innerHTML = getSysAppIconSvg(target?.iconKey);
+  }
+}
+
+function renderSysAppSetupState() {
+  const engineInstalled = Boolean(sysAppsState.engineInstalled);
+  const provisioned = Boolean(sysAppsState.provisioned);
+  const targetName = setupTarget?.name || "macOS Apps";
+
+  const step2 = $("setup-step-2");
+  const step2Num = $("setup-step2-num");
+  const step2Badge = $("setup-step2-badge");
+  const step2Desc = $("setup-step2-desc");
+  const step2Actions = $("setup-step2-actions");
+  const installBtn = $("btn-setup-install-engine");
+
+  if (engineInstalled) {
+    step2.dataset.stepState = "done";
+    step2Num.innerHTML = ICONS.check;
+    step2Badge.className = "badge badge-success";
+    step2Badge.innerHTML = `${ICONS.check}Ready`;
+    step2Desc.textContent = "Built-in macOS Engine installed.";
+    step2Actions.hidden = true;
+  } else {
+    step2.dataset.stepState = "active";
+    step2Num.textContent = "2";
+    step2Badge.className = "badge badge-neutral";
+    step2Badge.textContent = wsmDownloadInProgress ? "Installing..." : "Required";
+    step2Desc.textContent = "Downloads and SHA-256 verifies CrossMac's portable macOS engine inside your CrossMac folder.";
+    step2Actions.hidden = false;
+    installBtn.disabled = wsmDownloadInProgress;
+    if (!wsmDownloadInProgress) {
+      $("setup-dl-fill").style.width = "0%";
+      $("setup-dl-label").textContent = "Install Built-in macOS Engine (~122 MB)";
+    }
+  }
+
+  const step3 = $("setup-step-3");
+  const step3Num = $("setup-step3-num");
+  const step3Badge = $("setup-step3-badge");
+  const step3Desc = $("setup-step3-desc");
+  const step3Controls = $("setup-step3-controls");
+  const slaInput = $("setup-accept-sla");
+  const provBtn = $("btn-setup-provision");
+  const storageBtn = $("btn-setup-storage");
+  const attachBtn = $("btn-setup-attach");
+  const launchNowBtn = $("btn-setup-launch-now");
+
+  if (engineInstalled && provisioned) {
+    step3.dataset.stepState = "done";
+    step3Num.innerHTML = ICONS.check;
+    step3Badge.className = "badge badge-success";
+    step3Badge.innerHTML = `${ICONS.check}Ready`;
+    step3Desc.textContent = `macOS Runtime is ready. You can launch ${targetName} now.`;
+    step3Controls.hidden = true;
+    launchNowBtn.hidden = false;
+    launchNowBtn.disabled = false;
+    launchNowBtn.textContent = `Launch ${targetName}`;
+  } else if (engineInstalled) {
+    step3.dataset.stepState = "active";
+    step3Num.textContent = "3";
+    step3Badge.className = "badge badge-warning";
+    step3Badge.innerHTML = setupProvisioningActive ? `${ICONS.warn}Provisioning...` : `${ICONS.warn}Setup required`;
+    step3Desc.textContent = "Downloads macOS directly from Apple on first setup. CrossMac never redistributes macOS.";
+    step3Controls.hidden = false;
+    slaInput.disabled = setupProvisioningActive;
+    storageBtn.disabled = setupProvisioningActive;
+    attachBtn.disabled = setupProvisioningActive;
+    provBtn.disabled = setupProvisioningActive || !slaInput.checked;
+    provBtn.textContent = setupProvisioningActive ? "Provisioning macOS..." : `Provision macOS & Launch ${targetName}`;
+    launchNowBtn.hidden = true;
+  } else {
+    step3.dataset.stepState = "locked";
+    step3Num.textContent = "3";
+    step3Badge.className = "badge badge-neutral";
+    step3Badge.textContent = "Complete Step 2 first";
+    step3Desc.textContent = "Downloads macOS directly from Apple on first setup. CrossMac never redistributes macOS.";
+    step3Controls.hidden = false;
+    slaInput.disabled = true;
+    storageBtn.disabled = true;
+    attachBtn.disabled = true;
+    provBtn.disabled = true;
+    provBtn.textContent = `Provision macOS & Launch ${targetName}`;
+    $("setup-prov-progress").hidden = true;
+    launchNowBtn.hidden = true;
+  }
+}
+
+async function checkExistingSetupProvisioning() {
+  if (!api || typeof api.getWsmDaemonStatus !== "function") return;
+  try {
+    const snap = await api.getWsmDaemonStatus();
+    const st = snap?.setupProgress?.state;
+    if (snap && snap.serviceRunning && st && st !== "idle" && st !== "ready" && st !== "failed") {
+      setupProvisioningActive = true;
+      renderSysAppSetupState();
+      pollSetupProvisioningUI();
+    }
+  } catch { /* read-only check */ }
+}
+
+async function runSetupHostProbe() {
+  if (setupProbing) return null;
+  setupProbing = true;
+  const recheckBtn = $("btn-setup-recheck");
+  const grid = $("setup-checks-grid");
+  const noteEl = $("setup-step1-note");
+  const step1 = $("setup-step-1");
+  const step1Num = $("setup-step1-num");
+  recheckBtn.disabled = true;
+  noteEl.hidden = true;
+  grid.innerHTML = [
+    renderWsmCheckCard("WHPX", "loading", "Hardware virtualization"),
+    renderWsmCheckCard("RAM", "loading", "6 GB min (16 GB for Xcode)"),
+    renderWsmCheckCard("Disk", "loading", "~20 GB+ free space"),
+    renderWsmCheckCard("Vulkan / GPU", "loading", "Virtual Metal acceleration"),
+  ].join("");
+
+  try {
+    const res = await api.probeWsmHost();
+    grid.innerHTML = [
+      renderWsmCheckCard("WHPX", res.whpxStatus, res.whpxDetail),
+      renderWsmCheckCard("RAM", res.ramStatus, res.ramDetail),
+      renderWsmCheckCard("Disk", res.diskStatus, res.diskDetail),
+      renderWsmCheckCard("Vulkan / GPU", res.vulkanStatus, res.vulkanDetail),
+    ].join("");
+
+    if (res.overallReady) {
+      step1.dataset.stepState = "done";
+      step1Num.innerHTML = ICONS.check;
+      noteEl.hidden = true;
+    } else {
+      step1.dataset.stepState = "active";
+      step1Num.textContent = "1";
+      noteEl.hidden = false;
+      noteEl.textContent = "One or more PC requirements above need attention before provisioning macOS.";
+    }
+
+    if (api && typeof api.getSystemApps === "function") {
+      await refreshSystemApps();
+    } else if (res.wsm) {
+      sysAppsState.engineInstalled = Boolean(res.wsm.available);
+      sysAppsState.provisioned = Boolean(res.wsm.provisioned);
+      renderSystemApps();
+      renderSysAppSetupState();
+    }
+
+    if (sysAppsState.engineInstalled && !sysAppsState.provisioned) {
+      checkExistingSetupProvisioning();
+    }
+    return res;
+  } catch (err) {
+    step1.dataset.stepState = "active";
+    step1Num.textContent = "1";
+    noteEl.hidden = false;
+    noteEl.textContent = `PC check failed: ${cleanErr(err)}`;
+    return null;
+  } finally {
+    setupProbing = false;
+    recheckBtn.disabled = false;
+  }
+}
+
+async function finishSetupAndLaunchTarget() {
+  if (setupCompletedAutoLaunch) return;
+  setupCompletedAutoLaunch = true;
+  setupProvisioningActive = false;
+
+  if (!getOptionalRunnerConfig().enabled) {
+    await saveOptionalRunner({ enabled: true }).catch(() => null);
+  }
+  if (api && typeof api.syncWsmApps === "function") {
+    await api.syncWsmApps().catch(() => null);
+  }
+  await Promise.all([
+    refreshBottles({ silent: true }),
+    refreshSystemApps(),
+    probeWsmHostUI().catch(() => null),
+  ]);
+
+  const statusEl = $("setup-step3-status");
+  if (statusEl) {
+    statusEl.hidden = false;
+    statusEl.classList.remove("is-error");
+    statusEl.textContent = "macOS Runtime is ready.";
+  }
+  renderSysAppSetupState();
+
+  const target = setupTarget;
+  if (!target) return;
+  try {
+    if (target.kind === "bottle" && target.bottle) {
+      const res = await api.launchBottle(target.bottle.id);
+      if (res && res.ok === false) {
+        toast(cleanErr(res.error || `Could not launch ${target.name}.`), { isError: true });
+      } else {
+        toast(`Launched ${target.name}`);
+      }
+      setTimeout(() => refreshBottles({ silent: true }), 450);
+    } else {
+      await launchSystemAppWithFeedback(target);
+    }
+  } catch (err) {
+    toast(`Could not launch ${target.name}: ${cleanErr(err)}`, { isError: true });
+  }
+}
+
+async function pollSetupProvisioningUI() {
+  stopSetupProvPoll();
+  if (!$("sysapp-setup-overlay")?.classList.contains("open")) return;
+  const wrap = $("setup-prov-progress");
+  const fill = $("setup-prov-fill");
+  const meta = $("setup-prov-meta");
+  const statusEl = $("setup-step3-status");
+  try {
+    const s = await api.getWsmSetupProgress();
+    if (!s || !s.state || s.state === "idle") {
+      setupProvisioningActive = false;
+      renderSysAppSetupState();
+      return;
+    }
+    wrap.hidden = false;
+    const pct = Math.min(100, Math.max(0, Math.round(Number(s.percent || 0))));
+    fill.style.width = `${Math.max(4, pct)}%`;
+    meta.textContent = [s.title || s.state, s.detail || s.error || ""].filter(Boolean).join(": ");
+    if (s.state === "ready") {
+      setupProvisioningActive = false;
+      await refreshSystemApps();
+      if (sysAppsState.provisioned) {
+        toast("macOS runtime is ready");
+        await finishSetupAndLaunchTarget();
+      } else {
+        wrap.hidden = true;
+        fill.style.width = "0%";
+        renderSysAppSetupState();
+      }
+      return;
+    }
+    if (s.state === "failed") {
+      setupProvisioningActive = false;
+      const msg = s.error || "check runtime logs";
+      statusEl.hidden = false;
+      statusEl.classList.add("is-error");
+      statusEl.textContent = `Provisioning failed: ${msg}`;
+      toast(`macOS provisioning failed: ${msg}`, { isError: true });
+      renderSysAppSetupState();
+      return;
+    }
+    setupProvisioningActive = true;
+    renderSysAppSetupState();
+    setupProvPollTimer = setTimeout(pollSetupProvisioningUI, 2000);
+  } catch {
+    if ($("sysapp-setup-overlay")?.classList.contains("open")) {
+      setupProvPollTimer = setTimeout(pollSetupProvisioningUI, 2500);
+    }
+  }
+}
+
+function openSysAppSetupModal(target, triggerEl = null) {
+  if ($("details-overlay").classList.contains("open")) {
+    closeDetails();
+  }
+  if ($("inspector-overlay").classList.contains("open") && !installing && !runningOptional) {
+    closeInspector();
+  }
+  stopSetupProvPoll();
+  setupTarget = target;
+  setupCompletedAutoLaunch = false;
+  setupProvisioningActive = false;
+
+  $("sysapp-setup-title").textContent = `Set up macOS Engine for ${target.name}`;
+  $("sysapp-setup-sub").textContent = `One-time setup to run ${target.name} and other compiled macOS apps in CrossMac.`;
+  renderSetupTargetIcon(target);
+
+  $("setup-accept-sla").checked = false;
+  $("setup-step1-note").hidden = true;
+  $("setup-step2-status").hidden = true;
+  $("setup-step2-status").classList.remove("is-error");
+  $("setup-step3-status").hidden = true;
+  $("setup-step3-status").classList.remove("is-error");
+  $("setup-prov-progress").hidden = true;
+  $("setup-prov-fill").style.width = "0%";
+  $("setup-prov-meta").textContent = "Starting provisioning...";
+
+  renderSysAppSetupState();
+  openModal($("sysapp-setup-overlay"), triggerEl);
+  runSetupHostProbe();
+}
+
+function closeSysAppSetupModal() {
+  stopSetupProvPoll();
+  const targetBundleId = setupTarget?.kind === "sysapp" ? setupTarget.id : null;
+  const triggerEl = activeModalTrigger;
+  const triggerUsable = Boolean(triggerEl && triggerEl.isConnected && !triggerEl.disabled);
+  closeModal($("sysapp-setup-overlay"), { restoreFocus: triggerUsable });
+  if (!triggerUsable && targetBundleId) {
+    const fallbackTile = Array.from($("sysapps-grid")?.querySelectorAll(".sysapp-tile") || [])
+      .find((t) => t.dataset.bundleId === targetBundleId);
+    if (fallbackTile && !fallbackTile.disabled) fallbackTile.focus();
+  }
+  setupTarget = null;
 }
 
 function getOptionalRunnerConfig() {
@@ -928,20 +1463,21 @@ $("det-folder").addEventListener("click", async () => {
     toast(`Could not open folder: ${cleanErr(err)}`, { isError: true });
   }
 });
-$("det-launch").addEventListener("click", async () => {
+$("det-launch").addEventListener("click", async (e) => {
   if (!currentDetailsBottle) return;
   const b = currentDetailsBottle;
+  const triggerEl = e.currentTarget;
   try {
     const res = await api.launchBottle(b.id);
     if (res && res.ok === false) {
-      toast(cleanErr(res.error || "Launch failed."), { isError: true });
+      handleBottleLaunchFailure(b, res.error || "Launch failed.", triggerEl);
     } else {
       toast(res?.mode === "external" ? `Ran ${b.name} via ${res.runner || "External Runner"}` : `Launched ${b.name}`);
       closeDetails();
     }
     setTimeout(() => refreshBottles({ silent: true }), 450);
   } catch (err) {
-    toast(`Could not launch ${b.name}: ${cleanErr(err)}`, { isError: true });
+    handleBottleLaunchFailure(b, err, triggerEl);
   }
 });
 
@@ -1128,8 +1664,15 @@ async function pollWsmProvisioningUI() {
     fill.style.width = `${Math.max(4, pct)}%`;
     meta.textContent = [s.title || s.state, s.detail || s.error || ""].filter(Boolean).join(": ");
     if (s.state === "ready") {
-      toast("macOS runtime is ready");
-      await probeWsmHostUI();
+      const hostRes = await probeWsmHostUI();
+      await refreshSystemApps();
+      if (hostRes?.wsm?.provisioned || sysAppsState.provisioned) {
+        toast("macOS runtime is ready");
+      } else {
+        wrap.hidden = true;
+        fill.style.width = "0%";
+        $("btn-wsm-provision").disabled = !$("wsm-accept-sla").checked;
+      }
       return;
     }
     if (s.state === "failed") {
@@ -1144,13 +1687,17 @@ async function pollWsmProvisioningUI() {
 async function checkExistingProvisioningUI() {
   try {
     const snap = await api.getWsmDaemonStatus();
-    if (snap && snap.serviceRunning && snap.setupProgress && snap.setupProgress.state && snap.setupProgress.state !== "idle") {
+    const st = snap?.setupProgress?.state;
+    if (snap && snap.serviceRunning && st && st !== "idle" && st !== "ready" && st !== "failed") {
       pollWsmProvisioningUI();
     }
   } catch { /* read-only check */ }
 }
 
-window.addEventListener("beforeunload", stopWsmProvPoll);
+window.addEventListener("beforeunload", () => {
+  stopWsmProvPoll();
+  stopSetupProvPoll();
+});
 
 $("wsm-accept-sla").addEventListener("change", (e) => {
   $("btn-wsm-provision").disabled = !e.currentTarget.checked;
@@ -1182,6 +1729,7 @@ $("btn-wsm-storage").addEventListener("click", async () => {
     if (res && res.ok) {
       toast("Updated macOS runtime storage folder");
       await probeWsmHostUI();
+      await refreshSystemApps();
     } else if (res && res.error) {
       toast(res.error, { isError: true });
     }
@@ -1200,6 +1748,7 @@ $("btn-wsm-open-existing").addEventListener("click", async () => {
     if (res && res.ok) {
       toast("Attached existing macOS runtime");
       await probeWsmHostUI();
+      await refreshSystemApps();
     } else if (res && res.error) {
       toast(res.error, { isError: true });
     }
@@ -1231,6 +1780,7 @@ $("btn-wsm-download").addEventListener("click", async () => {
     toast(`Installed built-in macOS engine v${res.version}`);
     await detectRunnersUI();
     await probeWsmHostUI();
+    await refreshSystemApps();
   } catch (err) {
     dlFill.style.width = "0%";
     dlLabel.textContent = origLabel;
@@ -1409,6 +1959,7 @@ $("btn-wsm-sync").addEventListener("click", async () => {
   try {
     const res = await api.syncWsmApps();
     await refreshBottles({ silent: true });
+    await refreshSystemApps();
     const skippedNote = res.skippedNative > 0 ? ` (${res.skippedNative} native kept native)` : "";
     const msg = `Synced ${res.synced} new and ${res.updated} updated macOS apps${skippedNote}.`;
     actionStatus.textContent = msg;
@@ -1424,18 +1975,187 @@ $("btn-wsm-sync").addEventListener("click", async () => {
 
 api.onWsmDownloadProgress((p) => {
   if (!wsmDownloadInProgress || !p) return;
+  const pct = Math.min(100, Math.max(0, Number(p.percent || 0)));
+  let label = `Downloading Engine v${p.version || ""} (${pct}%)...`;
+  if (p.phase === "verifying") {
+    label = "Verifying SHA-256...";
+  } else if (p.phase === "extracting") {
+    label = "Extracting engine...";
+  } else if (p.phase === "ready" || p.phase === "verified") {
+    label = `Engine v${p.version || ""} Ready`.trim();
+  }
+  const widthStr = `${Math.max(4, pct)}%`;
   const dlFill = $("wsm-dl-fill");
   const dlLabel = $("wsm-dl-label");
-  const pct = Math.min(100, Math.max(0, Number(p.percent || 0)));
-  dlFill.style.width = `${Math.max(4, pct)}%`;
-  if (p.phase === "verifying") {
-    dlLabel.textContent = "Verifying SHA-256...";
-  } else if (p.phase === "extracting") {
-    dlLabel.textContent = "Extracting engine...";
-  } else if (p.phase === "ready" || p.phase === "verified") {
-    dlLabel.textContent = `Engine v${p.version || ""} Ready`.trim();
-  } else {
-    dlLabel.textContent = `Downloading Engine v${p.version || ""} (${pct}%)...`;
+  if (dlFill) dlFill.style.width = widthStr;
+  if (dlLabel) dlLabel.textContent = label;
+  const setupFill = $("setup-dl-fill");
+  const setupLabel = $("setup-dl-label");
+  if (setupFill) setupFill.style.width = widthStr;
+  if (setupLabel) setupLabel.textContent = label;
+});
+
+// Wire Guided macOS Engine Setup Modal controls
+$("sysapp-setup-close").addEventListener("click", closeSysAppSetupModal);
+$("sysapp-setup-cancel").addEventListener("click", closeSysAppSetupModal);
+$("sysapp-setup-overlay").addEventListener("click", (e) => {
+  if (e.target === $("sysapp-setup-overlay")) closeSysAppSetupModal();
+});
+$("btn-setup-recheck").addEventListener("click", () => runSetupHostProbe());
+
+$("btn-setup-install-engine").addEventListener("click", async () => {
+  if (wsmDownloadInProgress) return;
+  wsmDownloadInProgress = true;
+  const dlBtn = $("btn-setup-install-engine");
+  const dlFill = $("setup-dl-fill");
+  const dlLabel = $("setup-dl-label");
+  const statusEl = $("setup-step2-status");
+  const badge = $("setup-step2-badge");
+  dlBtn.disabled = true;
+  badge.className = "badge badge-neutral";
+  badge.textContent = "Installing...";
+  dlFill.style.width = "4%";
+  dlLabel.textContent = "Contacting GitHub Releases...";
+  statusEl.hidden = false;
+  statusEl.classList.remove("is-error");
+  statusEl.textContent = "Fetching built-in portable macOS engine...";
+  try {
+    const res = await api.installBuiltInMacOsEngine();
+    dlFill.style.width = "100%";
+    dlLabel.textContent = res.verifiedSha256 ? `Engine v${res.version} Ready` : `Installed Engine v${res.version}`;
+    statusEl.textContent = `Installed built-in macOS engine v${res.version} inside CrossMac.`;
+    toast(`Installed built-in macOS engine v${res.version}`);
+    await refreshSystemApps();
+    await runSetupHostProbe();
+    probeWsmHostUI().catch(() => null);
+  } catch (err) {
+    dlFill.style.width = "0%";
+    dlLabel.textContent = "Install Built-in macOS Engine (~122 MB)";
+    const msg = cleanErr(err);
+    statusEl.classList.add("is-error");
+    statusEl.textContent = `Install failed: ${msg}. Please check your connection and retry.`;
+    toast(`Engine install failed: ${msg}`, { isError: true });
+  } finally {
+    wsmDownloadInProgress = false;
+    renderSysAppSetupState();
+  }
+});
+
+$("setup-accept-sla").addEventListener("change", (e) => {
+  if (!sysAppsState.engineInstalled || setupProvisioningActive) return;
+  $("btn-setup-provision").disabled = !e.currentTarget.checked;
+});
+
+$("btn-setup-storage").addEventListener("click", async () => {
+  const btn = $("btn-setup-storage");
+  btn.disabled = true;
+  try {
+    const res = await api.chooseWsmSetupStorage();
+    if (res && res.ok) {
+      toast("Updated macOS runtime storage folder");
+      await runSetupHostProbe();
+      probeWsmHostUI().catch(() => null);
+    } else if (res && res.error) {
+      toast(cleanErr(res.error), { isError: true });
+    }
+  } catch (err) {
+    toast(`Could not change storage folder: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    renderSysAppSetupState();
+  }
+});
+
+$("btn-setup-attach").addEventListener("click", async () => {
+  const btn = $("btn-setup-attach");
+  const statusEl = $("setup-step3-status");
+  btn.disabled = true;
+  statusEl.hidden = true;
+  statusEl.classList.remove("is-error");
+  try {
+    const res = await api.openExistingWsmRuntime();
+    if (res && res.ok) {
+      toast("Attached existing macOS runtime");
+      await refreshSystemApps();
+      await runSetupHostProbe();
+      if (sysAppsState.provisioned) {
+        await finishSetupAndLaunchTarget();
+      } else {
+        probeWsmHostUI().catch(() => null);
+      }
+    } else if (res && res.error) {
+      const msg = cleanErr(res.error);
+      statusEl.hidden = false;
+      statusEl.classList.add("is-error");
+      statusEl.textContent = msg;
+      toast(msg, { isError: true });
+    }
+  } catch (err) {
+    const msg = cleanErr(err);
+    statusEl.hidden = false;
+    statusEl.classList.add("is-error");
+    statusEl.textContent = `Could not attach runtime: ${msg}`;
+    toast(`Could not attach runtime: ${msg}`, { isError: true });
+  } finally {
+    renderSysAppSetupState();
+  }
+});
+
+$("btn-setup-provision").addEventListener("click", async () => {
+  if (!sysAppsState.engineInstalled || !$("setup-accept-sla").checked || setupProvisioningActive) return;
+  setupProvisioningActive = true;
+  const statusEl = $("setup-step3-status");
+  statusEl.hidden = true;
+  statusEl.classList.remove("is-error");
+  $("setup-prov-progress").hidden = false;
+  $("setup-prov-fill").style.width = "4%";
+  $("setup-prov-meta").textContent = "Starting macOS provisioning inside CrossMac...";
+  renderSysAppSetupState();
+  try {
+    await api.beginWsmProvisioning({ licenseAccepted: true });
+    toast("macOS provisioning started");
+    pollSetupProvisioningUI();
+  } catch (err) {
+    setupProvisioningActive = false;
+    const msg = cleanErr(err);
+    $("setup-prov-meta").textContent = `Could not start provisioning: ${msg}`;
+    statusEl.hidden = false;
+    statusEl.classList.add("is-error");
+    statusEl.textContent = `Provisioning failed: ${msg}`;
+    toast(`Provisioning failed: ${msg}`, { isError: true });
+    renderSysAppSetupState();
+  }
+});
+
+$("btn-setup-launch-now").addEventListener("click", async () => {
+  if (!setupTarget) return;
+  const btn = $("btn-setup-launch-now");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Launching...";
+  try {
+    if (setupTarget.kind === "bottle" && setupTarget.bottle) {
+      if (!getOptionalRunnerConfig().enabled) {
+        await saveOptionalRunner({ enabled: true }).catch(() => null);
+      }
+      const res = await api.launchBottle(setupTarget.bottle.id);
+      if (res && res.ok === false) {
+        toast(cleanErr(res.error || "Launch failed."), { isError: true });
+      } else {
+        toast(`Launched ${setupTarget.name}`);
+        closeSysAppSetupModal();
+      }
+      setTimeout(() => refreshBottles({ silent: true }), 450);
+    } else {
+      const ok = await launchSystemAppWithFeedback(setupTarget);
+      if (ok) closeSysAppSetupModal();
+    }
+  } catch (err) {
+    toast(`Could not launch ${setupTarget.name}: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    if (btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
   }
 });
 
@@ -1566,7 +2286,9 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
-    if ($("details-overlay").classList.contains("open")) {
+    if ($("sysapp-setup-overlay").classList.contains("open")) {
+      closeSysAppSetupModal();
+    } else if ($("details-overlay").classList.contains("open")) {
       closeDetails();
     } else if ($("inspector-overlay").classList.contains("open")) {
       closeInspector();
@@ -1589,5 +2311,6 @@ window.addEventListener("keydown", (e) => {
   $("opt-desktop").checked = settings.createDesktopShortcut !== false;
   $("opt-startmenu").checked = settings.createStartMenuShortcut !== false;
   renderOptionalRunnerSettings();
-  await Promise.all([refreshBottles(), refreshSystemStatus()]);
+  renderSystemApps();
+  await Promise.all([refreshBottles(), refreshSystemStatus(), refreshSystemApps()]);
 })();

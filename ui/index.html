@@ -132,6 +132,19 @@
             <button class="btn btn-primary" id="btn-empty-pick" type="button">Choose .dmg or .zip</button>
           </div>
         </div>
+
+        <section class="sysapps-shelf" id="sysapps-shelf" aria-labelledby="sysapps-title">
+          <div class="sysapps-head">
+            <div class="sysapps-title-group">
+              <div class="sysapps-title-row">
+                <h2 id="sysapps-title">Built-in macOS System Apps</h2>
+                <span class="badge badge-neutral" id="sysapps-badge">Optional macOS Engine · 0 MB until clicked</span>
+              </div>
+              <p class="sysapps-sub" id="sysapps-sub">Click any app to start guided setup (zero VM until you opt in).</p>
+            </div>
+          </div>
+          <div class="sysapps-grid" id="sysapps-grid"></div>
+        </section>
       </section>
 
       <!-- View: Install App -->
@@ -503,6 +516,98 @@
         <button class="btn btn-danger-ghost" id="det-remove" type="button">Remove bottle</button>
         <button class="btn btn-secondary" id="det-folder" type="button">Open folder</button>
         <button class="btn btn-primary" id="det-launch" type="button">Launch</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Guided macOS Engine Setup Modal -->
+  <div class="inspector-overlay" id="sysapp-setup-overlay" aria-hidden="true" hidden>
+    <div class="inspector-sheet sysapp-setup-sheet" role="dialog" aria-modal="true" aria-labelledby="sysapp-setup-title">
+      <button class="insp-close" id="sysapp-setup-close" type="button" aria-label="Close setup">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+
+      <div class="insp-head sysapp-setup-head">
+        <div class="insp-icon-wrap sysapp-setup-icon" id="sysapp-setup-icon" aria-hidden="true"></div>
+        <div class="insp-title-block">
+          <h2 id="sysapp-setup-title">Set up macOS Engine</h2>
+          <p class="sysapp-setup-sub" id="sysapp-setup-sub">One-time guided setup to run built-in macOS apps in CrossMac.</p>
+        </div>
+      </div>
+
+      <div class="setup-steps" id="sysapp-setup-steps">
+        <section class="setup-step" id="setup-step-1" data-step-state="active" aria-labelledby="setup-step1-title">
+          <div class="setup-step-head">
+            <span class="setup-step-num" id="setup-step1-num" aria-hidden="true">1</span>
+            <h3 id="setup-step1-title">Check PC Compatibility</h3>
+            <button class="btn btn-secondary btn-compact" id="btn-setup-recheck" type="button">Re-check</button>
+          </div>
+          <div class="wsm-checks-grid" id="setup-checks-grid" aria-label="PC compatibility checks">
+            <div class="wsm-check-item" data-state="loading">
+              <div class="wsm-check-top"><span>WHPX</span><span class="wsm-pill">Checking...</span></div>
+              <div class="wsm-check-detail">Hardware virtualization</div>
+            </div>
+            <div class="wsm-check-item" data-state="loading">
+              <div class="wsm-check-top"><span>RAM</span><span class="wsm-pill">Checking...</span></div>
+              <div class="wsm-check-detail">6 GB min (16 GB for Xcode)</div>
+            </div>
+            <div class="wsm-check-item" data-state="loading">
+              <div class="wsm-check-top"><span>Disk</span><span class="wsm-pill">Checking...</span></div>
+              <div class="wsm-check-detail">~20 GB+ free space</div>
+            </div>
+            <div class="wsm-check-item" data-state="loading">
+              <div class="wsm-check-top"><span>Vulkan / GPU</span><span class="wsm-pill">Checking...</span></div>
+              <div class="wsm-check-detail">Virtual Metal acceleration</div>
+            </div>
+          </div>
+          <p class="setup-step-note" id="setup-step1-note" hidden></p>
+        </section>
+
+        <section class="setup-step" id="setup-step-2" data-step-state="active" aria-labelledby="setup-step2-title">
+          <div class="setup-step-head">
+            <span class="setup-step-num" id="setup-step2-num" aria-hidden="true">2</span>
+            <h3 id="setup-step2-title">Install Built-in macOS Engine (~122 MB)</h3>
+            <span class="badge badge-neutral" id="setup-step2-badge">Required</span>
+          </div>
+          <p class="setup-step-desc" id="setup-step2-desc">Downloads and SHA-256 verifies CrossMac's portable macOS engine inside your CrossMac folder.</p>
+          <div class="setup-step-actions" id="setup-step2-actions">
+            <button class="btn btn-primary btn-progress" id="btn-setup-install-engine" type="button">
+              <span class="btn-fill" id="setup-dl-fill" aria-hidden="true"></span>
+              <span class="btn-label" id="setup-dl-label">Install Built-in macOS Engine (~122 MB)</span>
+            </button>
+          </div>
+          <div class="setup-step-status" id="setup-step2-status" role="status" aria-live="polite" hidden></div>
+        </section>
+
+        <section class="setup-step" id="setup-step-3" data-step-state="locked" aria-labelledby="setup-step3-title">
+          <div class="setup-step-head">
+            <span class="setup-step-num" id="setup-step3-num" aria-hidden="true">3</span>
+            <h3 id="setup-step3-title">Provision macOS Runtime (~20 GB, ~40 to 60 min)</h3>
+            <span class="badge badge-neutral" id="setup-step3-badge">Complete Step 2 first</span>
+          </div>
+          <p class="setup-step-desc" id="setup-step3-desc">Downloads macOS directly from Apple on first setup. CrossMac never redistributes macOS.</p>
+          <div class="setup-step3-controls" id="setup-step3-controls">
+            <label class="toggle setup-sla-toggle" for="setup-accept-sla">
+              <input type="checkbox" id="setup-accept-sla" disabled>
+              <span>I accept <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple's macOS Software License Agreement</a></span>
+            </label>
+            <div class="setup-step-actions">
+              <button class="btn btn-primary" id="btn-setup-provision" type="button" disabled>Provision macOS &amp; Launch</button>
+              <button class="btn btn-secondary" id="btn-setup-storage" type="button" disabled>Choose Storage Folder</button>
+              <button class="btn btn-secondary" id="btn-setup-attach" type="button" disabled>Attach Existing Runtime</button>
+            </div>
+            <div class="wsm-prov-progress" id="setup-prov-progress" hidden>
+              <div class="wsm-prov-bar"><div class="wsm-prov-fill" id="setup-prov-fill"></div></div>
+              <div class="wsm-prov-meta" id="setup-prov-meta" role="status" aria-live="polite">Starting provisioning...</div>
+            </div>
+          </div>
+          <div class="setup-step-status" id="setup-step3-status" role="status" aria-live="polite" hidden></div>
+        </section>
+      </div>
+
+      <div class="insp-actions setup-footer">
+        <button class="btn btn-secondary" id="sysapp-setup-cancel" type="button">Close</button>
+        <button class="btn btn-primary" id="btn-setup-launch-now" type="button" hidden>Launch</button>
       </div>
     </div>
   </div>

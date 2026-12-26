@@ -42,6 +42,51 @@ const DEFAULT_OPTIONAL_RUNNER = Object.freeze({
   customCommand: "",
 });
 
+const BUILTIN_MACOS_SYSTEM_APPS = Object.freeze([
+  Object.freeze({
+    id: "com.apple.Safari",
+    name: "Safari",
+    category: "Browser",
+    description: "Apple web browser",
+    iconKey: "safari",
+  }),
+  Object.freeze({
+    id: "com.apple.finder",
+    name: "Finder",
+    category: "Files",
+    description: "macOS file manager",
+    iconKey: "finder",
+  }),
+  Object.freeze({
+    id: "com.apple.AppStore",
+    name: "App Store",
+    category: "Store",
+    description: "Browse macOS apps",
+    iconKey: "appstore",
+  }),
+  Object.freeze({
+    id: "com.apple.systempreferences",
+    name: "System Settings",
+    category: "System",
+    description: "Configure macOS",
+    iconKey: "settings",
+  }),
+  Object.freeze({
+    id: "com.apple.Console",
+    name: "Console",
+    category: "Utilities",
+    description: "View system logs",
+    iconKey: "console",
+  }),
+  Object.freeze({
+    id: "com.apple.DiskUtility",
+    name: "Disk Utility",
+    category: "Utilities",
+    description: "Manage virtual disks",
+    iconKey: "disk",
+  }),
+]);
+
 function normalizeOptionalRunner(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const provider = VALID_PROVIDERS.has(src.provider) ? src.provider : "auto";
@@ -1078,10 +1123,196 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
   });
 }
 
+function getSystemAppsCatalog() {
+  const wsmInfo = findOptionalWsm();
+  const engineInstalled = Boolean(wsmInfo);
+  const engineSource = wsmInfo?.source || null;
+  const provisioned = Boolean(wsmInfo?.provisioned);
+  const iconsDir = provisioned && wsmInfo?.wsmRoot
+    ? path.join(wsmInfo.wsmRoot, "runtime", "apps", "icons")
+    : null;
+
+  const apps = BUILTIN_MACOS_SYSTEM_APPS.map((app) => {
+    let iconDataUrl = null;
+    if (iconsDir) {
+      const iconPath = path.join(iconsDir, `${app.id}.png`);
+      if (fs.existsSync(iconPath)) {
+        try {
+          const buf = fs.readFileSync(iconPath);
+          if (buf.length > 0) {
+            iconDataUrl = `data:image/png;base64,${buf.toString("base64")}`;
+          }
+        } catch { /* ignore unreadable icon */ }
+      }
+    }
+    return {
+      id: app.id,
+      name: app.name,
+      category: app.category,
+      description: app.description,
+      iconKey: app.iconKey,
+      iconDataUrl,
+    };
+  });
+
+  return {
+    engineInstalled,
+    engineSource,
+    provisioned,
+    apps,
+  };
+}
+
+async function launchSystemApp(bundleId, onLog = () => {}) {
+  const id = typeof bundleId === "string" ? bundleId.trim() : "";
+  if (!id || !/^[A-Za-z0-9._-]+$/.test(id)) {
+    throw new Error("Invalid macOS application bundle identifier.");
+  }
+
+  const wsmInfo = findOptionalWsm();
+  if (!wsmInfo) {
+    throw new Error("Built-in macOS Engine is not installed yet.");
+  }
+  if (!wsmInfo.provisioned) {
+    throw new Error("macOS runtime is not provisioned yet.");
+  }
+
+  const runnerLabel = "Built-in macOS Engine";
+  let daemonError = "";
+  const daemonUp = await wsmDaemon.isWsmdHealthy();
+  if (daemonUp) {
+    try {
+      const dres = await wsmDaemon.launchAppViaWsmd(id, { wsmInfo });
+      if (dres.ok) {
+        onLog(`[macOS engine] Launched ${id}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
+        if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
+        return {
+          ok: true,
+          code: 0,
+          bundleId: id,
+          runner: runnerLabel,
+          daemon: true,
+          ...(dres.hint ? { hint: dres.hint } : {}),
+        };
+      }
+      daemonError = dres.error || "";
+      if (!wsmInfo.launcherPath) {
+        return {
+          ok: false,
+          code: 1,
+          bundleId: id,
+          runner: runnerLabel,
+          daemon: true,
+          error: daemonError || "Failed to launch macOS app.",
+        };
+      }
+    } catch (err) {
+      daemonError = err?.message || "";
+      if (!wsmInfo.launcherPath) {
+        return {
+          ok: false,
+          code: 1,
+          bundleId: id,
+          runner: runnerLabel,
+          daemon: true,
+          error: daemonError || "Failed to launch macOS app.",
+        };
+      }
+    }
+  }
+
+  if (wsmInfo.launcherPath) {
+    onLog(`[macOS engine] Launching system app ${id}\n`);
+    return new Promise((resolve) => {
+      let settled = false;
+      const stderrChunks = [];
+      const done = (payload) => {
+        if (settled) return;
+        settled = true;
+        resolve(payload);
+      };
+
+      const proc = spawn(wsmInfo.launcherPath, [id], {
+        windowsHide: false,
+        stdio: ["ignore", "pipe", "pipe"],
+        shell: false,
+        env: buildWsmEnv(wsmInfo),
+      });
+
+      if (proc.stdout) proc.stdout.on("data", (chunk) => onLog(chunk.toString("utf8")));
+      if (proc.stderr) {
+        proc.stderr.on("data", (chunk) => {
+          const text = chunk.toString("utf8");
+          stderrChunks.push(text);
+          onLog(text);
+        });
+      }
+      proc.on("error", (err) => {
+        done({
+          ok: false,
+          code: 1,
+          bundleId: id,
+          runner: runnerLabel,
+          daemon: false,
+          error: err.message,
+        });
+      });
+      proc.on("exit", (code) => {
+        if (code === 0) {
+          done({
+            ok: true,
+            code: 0,
+            bundleId: id,
+            runner: runnerLabel,
+            daemon: false,
+          });
+        } else {
+          const detail = stderrChunks.join("").trim();
+          done({
+            ok: false,
+            code: code ?? 1,
+            bundleId: id,
+            runner: runnerLabel,
+            daemon: false,
+            error: detail || daemonError || `macOS app launcher exited with code ${code ?? 1}.`,
+          });
+        }
+      });
+    });
+  }
+
+  if (wsmDaemon.findWsmdExecutable(wsmInfo)) {
+    const dres = await wsmDaemon.launchAppViaWsmd(id, { wsmInfo });
+    if (dres.ok) {
+      onLog(`[macOS engine] Launched ${id}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
+      if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
+      return {
+        ok: true,
+        code: 0,
+        bundleId: id,
+        runner: runnerLabel,
+        daemon: true,
+        ...(dres.hint ? { hint: dres.hint } : {}),
+      };
+    }
+    return {
+      ok: false,
+      code: 1,
+      bundleId: id,
+      runner: runnerLabel,
+      daemon: true,
+      error: dres.error || "Failed to launch macOS app.",
+    };
+  }
+
+  throw new Error("Built-in macOS Engine launcher executable was not found.");
+}
+
 module.exports = {
   UPSTREAM_LINKS,
   WSM_LATEST_RELEASE_API,
   DEFAULT_OPTIONAL_RUNNER,
+  BUILTIN_MACOS_SYSTEM_APPS,
   normalizeOptionalRunner,
   tokenizeCommand,
   buildCustomInvocation,
@@ -1101,4 +1332,6 @@ module.exports = {
   detectWslDarling,
   detectOptionalRunners,
   launchOptionalRunner,
+  getSystemAppsCatalog,
+  launchSystemApp,
 };

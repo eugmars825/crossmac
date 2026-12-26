@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld("crossmac", {
   setDmgAssociation: (mode) => ipcRenderer.invoke("set-dmg-association", String(mode)),
   detectOptionalRunners: () => ipcRenderer.invoke("detect-optional-runners"),
   runOptionalRunner: (filePath) => ipcRenderer.invoke("run-optional-runner", String(filePath)),
+  getSystemApps: () => ipcRenderer.invoke("get-system-apps"),
+  launchSystemApp: (bundleId) => ipcRenderer.invoke("launch-system-app", bundleId == null ? "" : String(bundleId)),
   probeWsmHost: () => ipcRenderer.invoke("probe-wsm-host"),
   installBuiltInMacOsEngine: () => ipcRenderer.invoke("install-builtin-macos-engine"),
   downloadWsmInstaller: (opts) => ipcRenderer.invoke("download-wsm-installer", opts || {}),

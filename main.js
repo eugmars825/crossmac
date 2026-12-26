@@ -297,13 +297,22 @@ ipcMain.handle("open-external-url", async (_event, rawUrl) => {
   return { ok: true };
 });
 
+ipcMain.handle("get-system-apps", () => optionalRunner.getSystemAppsCatalog());
+
+ipcMain.handle("launch-system-app", async (_event, bundleId) => {
+  return optionalRunner.launchSystemApp(
+    bundleId == null ? "" : String(bundleId),
+    (chunk) => sendToWindow("runner-log", chunk)
+  );
+});
+
 ipcMain.handle("probe-wsm-host", async () => {
   return optionalRunner.probeWsmHostReadiness(paths.getHome());
 });
 
 ipcMain.handle("download-wsm-installer", async (_event, opts) => {
   if (wsmDownloadInFlight) {
-    throw new Error("An official WSM installer download is already in progress.");
+    throw new Error("A macOS engine installer download is already in progress.");
   }
   wsmDownloadInFlight = true;
   try {
@@ -373,7 +382,7 @@ ipcMain.handle("wsm-vm-action", async (_event, action) => {
   if (act === "start") return wsmDaemon.vmStart({ wsmInfo });
   if (act === "sleep") return wsmDaemon.vmSleep();
   if (act === "stop") return wsmDaemon.vmStop();
-  throw new Error(`Unknown WSM VM action: ${act}`);
+  throw new Error(`Unknown macOS VM action: ${act}`);
 });
 
 ipcMain.handle("wsm-desktop-mode", async (_event, opts) => {
