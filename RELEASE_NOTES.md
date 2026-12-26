@@ -48,8 +48,8 @@
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `622b49f1afa100c3d7173d14e52cdb975eaa50e93978fe4ec8c5139afaf37f4c` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `703490729fd43a372a803c3f4f6e1f884144876b3cb6ae030d13c7c933be3590` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `7aa591d3d54178c5ecefe805311efa81bf5cc925e126ed69171d0028e8ddf096` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `9cd968df8511b3f3fe0d6aec498c6fff167aeb17dcbef68291b9b9eb079816cf` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
