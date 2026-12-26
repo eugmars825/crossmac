@@ -29,17 +29,26 @@
   <em>Built-in macOS System Apps shelf &amp; guided setup: clicking any built-in macOS system app (Safari, Finder, App Store, System Settings, Console, or Disk Utility) opens the 3-step guided engine setup modal.</em>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac in Dark mode with real Windows 11 DWM Mica glass backdrop and the open animated surface dropdown switcher showing Mica, Mica Alt, Acrylic, and Solid" width="840"><br>
+  <em>Real Windows 11 DWM glass theme &amp; zero-flash motion: switch live between <strong>Mica</strong>, <strong>Mica Alt</strong>, <strong>Acrylic</strong>, and <strong>Solid</strong> from the animated dropdown switcher with flicker-free startup and smooth UI transitions.</em>
+</p>
+
 ## Downloads
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `9bce678e85cdd9b6a9e2504f161648ea085c38e7e04c2fd9904de579b6d863ce` |
-| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `1110389516723231982b0b3febd9eb53894439b46ddb37026e22f47758e7c612` |
+| `CrossMac-1.1.0-win-x64-Setup.exe` | 141.8 MB | `00dfe8fbe67d4027e38ccded24b12c1f766771a7d9b8206eac2343bf732e2d6c` |
+| `CrossMac-1.1.0-win-x64-Portable.zip` | 177.7 MB | `50262dc1f510244183eccc1622a253a6ef02209b9ea8616d07c61a003d11838d` |
 | `SHA256SUMS-1.1.0.txt` | Text checksums | Verify both downloads locally |
 
 Note: Installers are currently unsigned, so Windows SmartScreen may show a prompt on first run.
 
 ## What's New in v1.1.0
+
+- **Real Windows 11 Glass Theme & Zero-Flash Motion**:
+  - Native Windows 11 DWM backdrop materials (`Mica`, `Mica Alt` via `tabbed`, `Acrylic`, and `Solid`) synced with Dark/Light `nativeTheme.themeSource`, transparent `titleBarOverlay`, graceful Windows 10 fallback, and a custom animated dropdown switcher in both the Sidebar and Settings.
+  - Pre-paint hydration eliminates startup theme/material flash, paired with smooth modal, dropdown, and toast exit animations, sliding segmented control thumbs, full `prefers-reduced-motion` support, and 137/137 verified interactive controls.
 
 - **Built-in macOS System Apps shelf & 3-step Guided Engine Setup**:
   - The Bottles view features a compact shelf for six built-in macOS system apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) using original inline vector icons before provisioning (zero Apple asset redistribution and zero idle VM overhead until clicked).

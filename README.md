@@ -67,6 +67,15 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
   <em>Built-in macOS Engine (v1.1.0, off by default): run both Mode 1 and Mode 2 directly inside CrossMac with full VM runtime controls, hardware tuning, and zero separate companion app required.</em>
 </p>
 
+### Native Windows 11 Glass & Motion (v1.1.0)
+- **Real Windows 11 DWM Glass Theme Switcher**: Choose between **Mica**, **Mica Alt**, **Acrylic**, and **Solid** from an animated dropdown in the Sidebar or Settings, synced with Dark/Light `nativeTheme.themeSource`, a transparent titlebar overlay, and graceful fallback on Windows 10.
+- **Zero-Flash Motion Polish**: Pre-paint hydration eliminates startup theme and material flicker, paired with smooth modal, dropdown, and toast exit transitions, sliding segmented control thumbs, and full `prefers-reduced-motion` support.
+
+<p align="center">
+  <img src="docs/screenshots/glass-mica-dark.png" alt="CrossMac in Dark mode with real Windows 11 DWM Mica glass backdrop and the open animated surface dropdown switcher showing Mica, Mica Alt, Acrylic, and Solid" width="880"><br>
+  <em>Real Windows 11 DWM Glass (v1.1.0): switch live between <strong>Mica</strong>, <strong>Mica Alt</strong>, <strong>Acrylic</strong>, and <strong>Solid</strong> with zero-flash startup and smooth motion polish.</em>
+</p>
+
 ## Install (End Users)
 
 Download from **GitHub Releases**:
@@ -98,7 +107,7 @@ Prebuilt native sidecars (such as the Freehand Windows backend) are intentionall
 
 - **`main.js`**: Electron desktop shell and `--launch-bottle=<dir>` zero-overhead shared runtime pivot that runs installed Electron bottles directly without downloading a second copy of Electron per app.
 - **`engine/`**: Pure-Node `.dmg`/`.zip` inspector (`inspector.js`), XML and binary plist parser (`plist.js`), `.icns` to multi-size `.ico` converter (`icns.js`), ASAR reader/extractor (`asar.js`), Mach-O binary detector, atomic bottle staging with `userData` preservation (`bottles.js`), recipe matching (`recipes.js`), and Windows shortcut / `.dmg` handler helpers (`windows-os.js`).
-- **`ui/`**: Accessible Dark and Light desktop UI with keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
+- **`ui/`**: Accessible Dark and Light desktop UI with a real Windows 11 DWM glass switcher (`Mica`, `Mica Alt`, `Acrylic`, `Solid`), zero-flash pre-paint hydration and smooth transitions, keyboard navigation, modal focus traps, `prefers-reduced-motion` support, live bottle filtering (`Ctrl+K`), Undo restore on uninstall, and WCAG AA verified color tokens (see [DESIGN.md](DESIGN.md)).
 
 ## License, Credits, and Third-Party Notices
 

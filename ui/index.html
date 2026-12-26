@@ -1,9 +1,19 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-material="mica" data-native-glass="false">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CrossMac</title>
+  <script>
+    (function () {
+      var init = window.crossmac && window.crossmac.initialAppearance;
+      if (!init) return;
+      var root = document.documentElement;
+      root.dataset.theme = init.theme === "light" ? "light" : "dark";
+      root.dataset.material = init.windowMaterial || "mica";
+      root.dataset.nativeGlass = init.supportsNativeGlass ? "true" : "false";
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -53,6 +63,37 @@
           <span class="dot" aria-hidden="true"></span>
           <span class="runtime-text" id="runtime-label">Checking runtime...</span>
         </div>
+
+        <div class="material-picker material-picker-sidebar">
+          <button
+            class="material-trigger"
+            id="material-trigger-sidebar"
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="material-menu-sidebar"
+            aria-label="Window surface material: Mica"
+            title="Window surface: Mica"
+          >
+            <svg class="material-trigger-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+            <span class="material-trigger-k">Surface</span>
+            <span class="material-trigger-v" data-material-label>Mica</span>
+            <svg class="material-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+
+        <button
+          class="icon-btn material-compact-btn"
+          id="material-compact-btn"
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          aria-controls="material-menu-sidebar"
+          aria-label="Window surface: Mica"
+          title="Window surface: Mica"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+        </button>
 
         <div class="theme-group" role="group" aria-label="Color theme">
           <button class="theme-seg" id="theme-dark" type="button" aria-pressed="true" title="Switch to dark theme">
@@ -212,6 +253,28 @@
         </div>
 
         <div class="settings-list">
+          <div class="setting-card" id="setting-card-material">
+            <div class="setting-info">
+              <h2>Window surface material</h2>
+              <p id="material-desc">Choose how CrossMac blends with your Windows 11 desktop backdrop.</p>
+            </div>
+            <div class="material-picker material-picker-settings">
+              <button
+                class="material-trigger material-trigger-settings"
+                id="material-trigger-settings"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="material-menu-settings"
+                aria-label="Window surface material: Mica"
+              >
+                <span class="material-swatch" data-swatch="mica" data-material-swatch aria-hidden="true"></span>
+                <span class="material-trigger-v" data-material-label>Mica</span>
+                <svg class="material-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+          </div>
+
           <div class="setting-card">
             <div class="setting-info">
               <h2>Default <code>.dmg</code> double-click handler</h2>
@@ -610,6 +673,76 @@
         <button class="btn btn-primary" id="btn-setup-launch-now" type="button" hidden>Launch</button>
       </div>
     </div>
+  </div>
+
+  <div class="material-menu" id="material-menu-sidebar" role="listbox" tabindex="-1" aria-label="Window surface material" data-placement="top" hidden>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica" aria-selected="true">
+      <span class="material-swatch" data-swatch="mica" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Mica</span>
+        <span class="material-option-sub">Soft wallpaper tint</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica-alt" aria-selected="false">
+      <span class="material-swatch" data-swatch="mica-alt" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Mica Alt</span>
+        <span class="material-option-sub">Deeper tabbed contrast</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="acrylic" aria-selected="false">
+      <span class="material-swatch" data-swatch="acrylic" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Acrylic</span>
+        <span class="material-option-sub">Frosted glass translucency</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="solid" aria-selected="false">
+      <span class="material-swatch" data-swatch="solid" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Solid</span>
+        <span class="material-option-sub">Opaque matte surface</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+  </div>
+
+  <div class="material-menu" id="material-menu-settings" role="listbox" tabindex="-1" aria-label="Window surface material" data-placement="bottom" hidden>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica" aria-selected="true">
+      <span class="material-swatch" data-swatch="mica" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Mica</span>
+        <span class="material-option-sub">Soft wallpaper tint</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="mica-alt" aria-selected="false">
+      <span class="material-swatch" data-swatch="mica-alt" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Mica Alt</span>
+        <span class="material-option-sub">Deeper tabbed contrast</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="acrylic" aria-selected="false">
+      <span class="material-swatch" data-swatch="acrylic" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Acrylic</span>
+        <span class="material-option-sub">Frosted glass translucency</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="material-option" type="button" role="option" tabindex="-1" data-value="solid" aria-selected="false">
+      <span class="material-swatch" data-swatch="solid" aria-hidden="true"></span>
+      <span class="material-option-copy">
+        <span class="material-option-title">Solid</span>
+        <span class="material-option-sub">Opaque matte surface</span>
+      </span>
+      <svg class="material-option-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
   </div>
 
   <!-- Floating Toast / Undo Pill -->

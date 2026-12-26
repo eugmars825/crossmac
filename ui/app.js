@@ -2,6 +2,20 @@
 
 const api = window.crossmac;
 
+const WINDOW_MATERIALS = [
+  { value: "mica", label: "Mica", sub: "Soft wallpaper tint" },
+  { value: "mica-alt", label: "Mica Alt", sub: "Deeper tabbed contrast" },
+  { value: "acrylic", label: "Acrylic", sub: "Frosted glass translucency" },
+  { value: "solid", label: "Solid", sub: "Opaque matte surface" },
+];
+
+const initialAppearance = api?.initialAppearance || {
+  theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
+  windowMaterial: document.documentElement.dataset.material || "mica",
+  supportsNativeGlass: document.documentElement.dataset.nativeGlass === "true",
+};
+let supportsNativeGlass = Boolean(initialAppearance.supportsNativeGlass);
+
 let allBottles = [];
 let currentView = "bottles";
 let currentInspection = null;
@@ -18,8 +32,10 @@ let setupProvPollTimer = null;
 let setupCompletedAutoLaunch = false;
 let setupTarget = null;
 const sysAppLaunchingIds = new Set();
+const bottleLaunchingIds = new Set();
 let settings = {
-  theme: "dark",
+  theme: initialAppearance.theme || "dark",
+  windowMaterial: initialAppearance.windowMaterial || "mica",
   createDesktopShortcut: true,
   createStartMenuShortcut: true,
   sidebarCollapsed: false,
@@ -45,8 +61,20 @@ let sysAppsState = {
 let activeModal = null;
 let activeModalTrigger = null;
 let activeModalReleaseTrap = null;
+const modalTokens = new WeakMap();
+const modalHideTimers = new WeakMap();
+const menuTokens = new WeakMap();
+const menuHideTimers = new WeakMap();
+let activeMaterialDropdown = null;
 
 const $ = (id) => document.getElementById(id);
+const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+const isModalOpen = (el) => Boolean(el && (activeModal === el || el.classList.contains("open")));
+
+function normalizeMaterial(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return WINDOW_MATERIALS.some((item) => item.value === normalized) ? normalized : "mica";
+}
 
 const ICONS = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
@@ -109,12 +137,25 @@ function cleanErr(err) {
   return raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, "").trim();
 }
 
+function dismissToast(el) {
+  if (!el || !el.isConnected || el.dataset.dismissing === "true") return;
+  el.dataset.dismissing = "true";
+  if (prefersReducedMotion()) {
+    el.remove();
+    return;
+  }
+  el.classList.add("toast-leaving");
+  setTimeout(() => {
+    if (el.isConnected) el.remove();
+  }, 185);
+}
+
 function toast(message, { undoFn = null, isError = false, durationMs = 4500 } = {}) {
   const host = $("toast-host");
   // Cap active toasts so rapid actions never stack over compact viewports
-  while (host.children.length >= (undoFn ? 2 : 1)) {
-    const oldest = host.firstElementChild;
-    if (oldest) oldest.remove();
+  const liveToasts = [...host.children].filter((c) => c.dataset.dismissing !== "true");
+  while (liveToasts.length >= (undoFn ? 2 : 1)) {
+    dismissToast(liveToasts.shift());
   }
   const el = document.createElement("div");
   el.className = isError ? "toast toast-error" : "toast";
@@ -128,7 +169,7 @@ function toast(message, { undoFn = null, isError = false, durationMs = 4500 } = 
     btn.className = "undo-btn";
     btn.textContent = "Undo";
     btn.addEventListener("click", async () => {
-      el.remove();
+      dismissToast(el);
       try {
         await undoFn();
       } catch (err) {
@@ -138,7 +179,7 @@ function toast(message, { undoFn = null, isError = false, durationMs = 4500 } = 
     el.appendChild(btn);
   }
   host.appendChild(el);
-  setTimeout(() => el.remove(), durationMs);
+  setTimeout(() => dismissToast(el), durationMs);
 }
 
 function getFocusableIn(container) {
@@ -147,15 +188,71 @@ function getFocusableIn(container) {
   )].filter((el) => !el.hidden && el.offsetParent !== null);
 }
 
+function bumpModalToken(overlay) {
+  const next = (modalTokens.get(overlay) || 0) + 1;
+  modalTokens.set(overlay, next);
+  const timer = modalHideTimers.get(overlay);
+  if (timer) {
+    clearTimeout(timer);
+    modalHideTimers.delete(overlay);
+  }
+  return next;
+}
+
+function syncSegmentedThumb(groupEl) {
+  if (!groupEl) return;
+  let thumb = groupEl.querySelector(":scope > .seg-thumb");
+  if (!thumb) {
+    thumb = document.createElement("span");
+    thumb.className = "seg-thumb";
+    thumb.setAttribute("aria-hidden", "true");
+    groupEl.prepend(thumb);
+  }
+  const activeBtn = groupEl.querySelector(".seg-btn.active");
+  if (!activeBtn || activeBtn.offsetWidth === 0) {
+    thumb.style.opacity = "0";
+    return;
+  }
+  const isFirstSync = groupEl.dataset.hasThumb !== "true";
+  if (isFirstSync) thumb.style.transition = "none";
+  groupEl.dataset.hasThumb = "true";
+  thumb.style.width = `${activeBtn.offsetWidth}px`;
+  thumb.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+  thumb.style.opacity = "1";
+  if (isFirstSync) {
+    void thumb.offsetWidth;
+    thumb.style.transition = "";
+  }
+}
+
+function syncSegmentedThumbsIn(root = document) {
+  root.querySelectorAll(".segmented").forEach(syncSegmentedThumb);
+}
+
 function openModal(overlay, triggerEl = null) {
+  if (activeMaterialDropdown) {
+    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
+  }
   if (activeModal && activeModal !== overlay) {
     closeModal(activeModal, { restoreFocus: false });
+  }
+  const tok = bumpModalToken(overlay);
+  if (activeModalReleaseTrap) {
+    activeModalReleaseTrap();
+    activeModalReleaseTrap = null;
   }
   activeModal = overlay;
   activeModalTrigger = triggerEl || document.activeElement;
   overlay.hidden = false;
   overlay.setAttribute("aria-hidden", "false");
-  requestAnimationFrame(() => overlay.classList.add("open"));
+  // Force layout flush so the opacity/transform transition starts from closed state.
+  void overlay.offsetWidth;
+  syncSegmentedThumbsIn(overlay);
+  requestAnimationFrame(() => {
+    if (modalTokens.get(overlay) !== tok) return;
+    overlay.classList.add("open");
+    syncSegmentedThumbsIn(overlay);
+  });
 
   const sheet = overlay.querySelector(".inspector-sheet") || overlay;
   const focusables = getFocusableIn(sheet);
@@ -183,20 +280,200 @@ function openModal(overlay, triggerEl = null) {
 
 function closeModal(overlay, { restoreFocus = true } = {}) {
   if (!overlay) return;
+  const tok = bumpModalToken(overlay);
   overlay.classList.remove("open");
   overlay.setAttribute("aria-hidden", "true");
-  overlay.hidden = true;
-  if (activeModalReleaseTrap) {
-    activeModalReleaseTrap();
-    activeModalReleaseTrap = null;
-  }
-  const prevTrigger = activeModalTrigger;
   if (activeModal === overlay) {
+    if (activeModalReleaseTrap) {
+      activeModalReleaseTrap();
+      activeModalReleaseTrap = null;
+    }
+    const prevTrigger = activeModalTrigger;
     activeModal = null;
     activeModalTrigger = null;
+    if (restoreFocus && prevTrigger && typeof prevTrigger.focus === "function" && prevTrigger.isConnected) {
+      prevTrigger.focus();
+    }
   }
-  if (restoreFocus && prevTrigger && typeof prevTrigger.focus === "function" && prevTrigger.isConnected) {
-    prevTrigger.focus();
+  if (prefersReducedMotion() || overlay.hidden) {
+    overlay.hidden = true;
+    return;
+  }
+  const timer = setTimeout(() => {
+    modalHideTimers.delete(overlay);
+    if (modalTokens.get(overlay) === tok && !overlay.classList.contains("open")) {
+      overlay.hidden = true;
+    }
+  }, 195);
+  modalHideTimers.set(overlay, timer);
+}
+
+function updateMaterialDescription() {
+  const desc = $("material-desc");
+  if (!desc) return;
+  desc.textContent = supportsNativeGlass
+    ? "Choose how CrossMac blends with your Windows 11 desktop backdrop."
+    : "Layered surface styling. Native Windows 11 glass effects require Windows 11 22H2 or newer.";
+}
+
+function applyWindowMaterial(material) {
+  const m = normalizeMaterial(material);
+  const meta = WINDOW_MATERIALS.find((item) => item.value === m) || WINDOW_MATERIALS[0];
+  document.documentElement.dataset.material = m;
+  document.documentElement.dataset.nativeGlass = supportsNativeGlass ? "true" : "false";
+
+  document.querySelectorAll("[data-material-label]").forEach((el) => {
+    el.textContent = meta.label;
+  });
+  document.querySelectorAll("[data-material-swatch]").forEach((el) => {
+    el.dataset.swatch = m;
+  });
+
+  const sidebarTrigger = $("material-trigger-sidebar");
+  if (sidebarTrigger) {
+    sidebarTrigger.setAttribute("aria-label", `Window surface material: ${meta.label}`);
+    sidebarTrigger.title = `Window surface: ${meta.label}`;
+  }
+  const compactBtn = $("material-compact-btn");
+  if (compactBtn) {
+    compactBtn.setAttribute("aria-label", `Window surface: ${meta.label}`);
+    compactBtn.title = `Window surface: ${meta.label}`;
+  }
+  const settingsTrigger = $("material-trigger-settings");
+  if (settingsTrigger) {
+    settingsTrigger.setAttribute("aria-label", `Window surface material: ${meta.label}`);
+  }
+
+  document.querySelectorAll(".material-menu .material-option").forEach((opt) => {
+    opt.setAttribute("aria-selected", String(opt.dataset.value === m));
+  });
+}
+
+function bumpMenuToken(menu) {
+  const next = (menuTokens.get(menu) || 0) + 1;
+  menuTokens.set(menu, next);
+  const timer = menuHideTimers.get(menu);
+  if (timer) {
+    clearTimeout(timer);
+    menuHideTimers.delete(menu);
+  }
+  return next;
+}
+
+function clampPx(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function positionMaterialMenu(menu, trigger) {
+  const rect = trigger.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  menu.style.top = "";
+  menu.style.bottom = "";
+  menu.style.left = "";
+
+  if (trigger.id === "material-compact-btn") {
+    const w = 220;
+    menu.dataset.placement = "right";
+    menu.style.width = `${w}px`;
+    const h = menu.offsetHeight || 200;
+    const railRight = trigger.closest(".sidebar")?.getBoundingClientRect().right || rect.right;
+    menu.style.left = `${Math.round(clampPx(Math.max(rect.right, railRight) + 8, 8, Math.max(8, vw - w - 8)))}px`;
+    menu.style.bottom = `${Math.round(clampPx(vh - rect.bottom, 8, Math.max(8, vh - h - 8)))}px`;
+    return;
+  }
+
+  if (trigger.id === "material-trigger-sidebar") {
+    const w = Math.max(Math.round(rect.width), 212);
+    menu.dataset.placement = "top";
+    menu.style.width = `${w}px`;
+    const h = menu.offsetHeight || 200;
+    menu.style.left = `${Math.round(clampPx(rect.left, 8, Math.max(8, vw - w - 8)))}px`;
+    menu.style.bottom = `${Math.round(clampPx(vh - rect.top + 6, 8, Math.max(8, vh - h - 8)))}px`;
+    return;
+  }
+
+  const w = Math.max(Math.round(rect.width), 224);
+  menu.style.width = `${w}px`;
+  const h = menu.offsetHeight || 200;
+  menu.style.left = `${Math.round(clampPx(rect.right - w, 8, Math.max(8, vw - w - 8)))}px`;
+  if (rect.bottom + h + 12 <= vh) {
+    menu.dataset.placement = "bottom";
+    menu.style.top = `${Math.round(rect.bottom + 6)}px`;
+  } else {
+    menu.dataset.placement = "top";
+    menu.style.bottom = `${Math.round(clampPx(vh - rect.top + 6, 8, Math.max(8, vh - h - 8)))}px`;
+  }
+}
+
+function openMaterialMenu(menu, trigger, { focusTarget = "selected" } = {}) {
+  if (!menu || !trigger) return;
+  if (activeMaterialDropdown && activeMaterialDropdown.menu !== menu) {
+    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
+  }
+  const tok = bumpMenuToken(menu);
+  menu.hidden = false;
+  positionMaterialMenu(menu, trigger);
+  document.querySelectorAll(`[aria-controls="${menu.id}"]`).forEach((ctrl) => {
+    ctrl.setAttribute("aria-expanded", String(ctrl === trigger));
+  });
+  activeMaterialDropdown = { menu, trigger };
+
+  void menu.offsetWidth;
+  requestAnimationFrame(() => {
+    if (menuTokens.get(menu) !== tok) return;
+    menu.classList.add("open");
+  });
+
+  const options = [...menu.querySelectorAll(".material-option")];
+  let targetOpt = options[0];
+  if (focusTarget === "last") {
+    targetOpt = options[options.length - 1];
+  } else if (focusTarget === "selected") {
+    targetOpt = options.find((opt) => opt.getAttribute("aria-selected") === "true") || options[0];
+  }
+  if (targetOpt) targetOpt.focus({ preventScroll: true });
+}
+
+function closeMaterialMenu(menu, { restoreFocus = false } = {}) {
+  if (!menu) return;
+  const trigger = activeMaterialDropdown?.menu === menu ? activeMaterialDropdown.trigger : null;
+  const tok = bumpMenuToken(menu);
+  menu.classList.remove("open");
+  document.querySelectorAll(`[aria-controls="${menu.id}"]`).forEach((ctrl) => {
+    ctrl.setAttribute("aria-expanded", "false");
+  });
+  if (activeMaterialDropdown?.menu === menu) {
+    activeMaterialDropdown = null;
+  }
+  if (restoreFocus && trigger && trigger.isConnected && trigger.offsetParent !== null) {
+    trigger.focus();
+  }
+  if (prefersReducedMotion() || menu.hidden) {
+    menu.hidden = true;
+    return;
+  }
+  const timer = setTimeout(() => {
+    menuHideTimers.delete(menu);
+    if (menuTokens.get(menu) === tok && !menu.classList.contains("open")) {
+      menu.hidden = true;
+    }
+  }, 150);
+  menuHideTimers.set(menu, timer);
+}
+
+async function setWindowMaterial(material) {
+  const next = normalizeMaterial(material);
+  const prev = normalizeMaterial(settings.windowMaterial);
+  applyWindowMaterial(next);
+  settings.windowMaterial = next;
+  try {
+    settings = await api.saveSettings({ windowMaterial: next });
+    applyWindowMaterial(settings.windowMaterial);
+  } catch (err) {
+    settings.windowMaterial = prev;
+    applyWindowMaterial(prev);
+    toast(`Could not save window surface: ${cleanErr(err)}`, { isError: true });
   }
 }
 
@@ -230,6 +507,9 @@ function applySidebarCollapsed(collapsed) {
 }
 
 function switchView(view) {
+  if (activeMaterialDropdown) {
+    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
+  }
   currentView = view;
   document.querySelectorAll(".nav-item").forEach((b) => {
     const isActive = b.dataset.view === view;
@@ -242,8 +522,15 @@ function switchView(view) {
   });
   const titles = { bottles: "Bottles", install: "Install App", settings: "Settings" };
   $("page-title").textContent = titles[view] || "CrossMac";
-  $("search-wrap").hidden = view !== "bottles";
+  const showSearch = view === "bottles";
+  const searchWrap = $("search-wrap");
+  if (searchWrap) {
+    searchWrap.classList.toggle("is-hidden", !showSearch);
+    searchWrap.inert = !showSearch;
+    searchWrap.setAttribute("aria-hidden", String(!showSearch));
+  }
   if (view === "settings") {
+    requestAnimationFrame(() => syncSegmentedThumbsIn($("view-settings")));
     refreshSystemStatus();
     const cfg = getOptionalRunnerConfig();
     if (cfg.enabled && (cfg.provider === "auto" || cfg.provider === "wsm")) {
@@ -254,6 +541,26 @@ function switchView(view) {
 
 function updateSearchClearVisibility() {
   $("search-clear").hidden = $("search").value.length === 0;
+}
+
+function buildBottleMeta(b) {
+  const isExternal = b.preferredMode === "external" || b.launchMode === "external-runner";
+  const engineBadge = isExternal
+    ? badgeHtml("warning", "External Runner", ICONS.container)
+    : b.recipeId === "freehand"
+      ? badgeHtml("success", "Native Recipe", ICONS.check)
+      : badgeHtml(
+        "success",
+        escapeHtml(b.engine === "java" ? "Java Native" : b.engine === "web" ? "Web Native" : "Native Electron"),
+        ICONS.container
+      );
+  const shortcutBadge = b.shortcuts?.desktop || b.shortcuts?.startMenu
+    ? badgeHtml("neutral", "Shortcut ready")
+    : "";
+  return {
+    subText: `v${b.version} · ${fmtBytes(b.diskBytes)} · ${fmtRel(b.lastLaunchedAt)}`,
+    tagsHtml: `${engineBadge}${shortcutBadge}`,
+  };
 }
 
 function renderBottles() {
@@ -292,38 +599,53 @@ function renderBottles() {
   }
 
   noMatch.hidden = true;
+  const existingCards = [...grid.querySelectorAll(".bottle-card")];
+  const canPatchInPlace = existingCards.length === filtered.length &&
+    existingCards.every((card, idx) => card.dataset.id === filtered[idx].id);
+
+  if (canPatchInPlace) {
+    filtered.forEach((b, idx) => {
+      const card = existingCards[idx];
+      const meta = buildBottleMeta(b);
+      const titleEl = card.querySelector(".bottle-title h2");
+      if (titleEl && titleEl.textContent !== b.name) {
+        titleEl.textContent = b.name;
+        titleEl.title = b.name;
+      }
+      const subEl = card.querySelector(".bottle-sub");
+      if (subEl && subEl.textContent !== meta.subText) {
+        subEl.textContent = meta.subText;
+      }
+      const tagsEl = card.querySelector(".bottle-tags");
+      if (tagsEl && tagsEl.innerHTML !== meta.tagsHtml) {
+        tagsEl.innerHTML = meta.tagsHtml;
+      }
+    });
+    return;
+  }
+
   grid.innerHTML = filtered.map((b) => {
     const safeName = escapeHtml(b.name);
     const initial = escapeHtml((b.name || "M")[0].toUpperCase());
     const iconHtml = b.iconDataUrl
       ? `<img class="bottle-icon" src="${b.iconDataUrl}" alt="" width="48" height="48">`
       : `<div class="bottle-icon-fallback" aria-hidden="true">${initial}</div>`;
-    const isExternal = b.preferredMode === "external" || b.launchMode === "external-runner";
-    const engineBadge = isExternal
-      ? badgeHtml("warning", "External Runner", ICONS.container)
-      : b.recipeId === "freehand"
-        ? badgeHtml("success", "Native Recipe", ICONS.check)
-        : badgeHtml(
-          "success",
-          escapeHtml(b.engine === "java" ? "Java Native" : b.engine === "web" ? "Web Native" : "Native Electron"),
-          ICONS.container
-        );
-    const shortcutBadge = b.shortcuts?.desktop || b.shortcuts?.startMenu
-      ? badgeHtml("neutral", "Shortcut ready")
-      : "";
+    const meta = buildBottleMeta(b);
+    const isLaunching = bottleLaunchingIds.has(b.id);
+    const launchBody = isLaunching ? "<span>Launching...</span>" : `${ICONS.play}<span>Launch</span>`;
     return `
       <article class="bottle-card" data-id="${escapeHtml(b.id)}">
         <div class="bottle-head">
           ${iconHtml}
           <div class="bottle-title">
             <h2 title="${safeName}">${safeName}</h2>
-            <div class="bottle-sub">v${escapeHtml(b.version)} · ${fmtBytes(b.diskBytes)} · ${escapeHtml(fmtRel(b.lastLaunchedAt))}</div>
+            <div class="bottle-sub">${escapeHtml(meta.subText)}</div>
           </div>
         </div>
-        <div class="bottle-tags">${engineBadge}${shortcutBadge}</div>
+        <div class="bottle-tags">${meta.tagsHtml}</div>
         <div class="bottle-foot">
-          <button class="btn btn-primary btn-launch" data-action="launch" type="button" aria-label="Launch ${safeName}">
-            ${ICONS.play}<span>Launch</span>
+          <button class="btn btn-primary btn-launch" data-action="launch" type="button" ${isLaunching ? "disabled" : ""} aria-label="Launch ${safeName}">
+            ${launchBody}
           </button>
           <button class="icon-btn" data-action="folder" type="button" aria-label="Open ${safeName} folder" title="Open bottle folder">${ICONS.folder}</button>
           <button class="icon-btn" data-action="details" type="button" aria-label="${safeName} details and shortcuts" title="Bottle details and shortcuts">${ICONS.sliders}</button>
@@ -335,25 +657,29 @@ function renderBottles() {
 
   grid.querySelectorAll(".bottle-card").forEach((card) => {
     const id = card.dataset.id;
-    const bottle = allBottles.find((b) => b.id === id);
     const img = card.querySelector("img.bottle-icon");
     if (img) {
       img.addEventListener("error", () => {
+        const current = allBottles.find((b) => b.id === id);
         const fb = document.createElement("div");
         fb.className = "bottle-icon-fallback";
         fb.setAttribute("aria-hidden", "true");
-        fb.textContent = (bottle?.name || "M")[0].toUpperCase();
+        fb.textContent = (current?.name || "M")[0].toUpperCase();
         img.replaceWith(fb);
       }, { once: true });
     }
 
     card.querySelectorAll("button").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        const bottle = allBottles.find((b) => b.id === id);
+        if (!bottle) return;
         const action = btn.dataset.action;
         if (action === "launch") {
-          const origHtml = btn.innerHTML;
+          if (bottleLaunchingIds.has(id)) return;
+          bottleLaunchingIds.add(id);
+          const origHtml = `${ICONS.play}<span>Launch</span>`;
           btn.disabled = true;
-          btn.innerHTML = `<span>Launching...</span>`;
+          btn.innerHTML = "<span>Launching...</span>";
           try {
             const res = await api.launchBottle(id);
             if (res && res.ok === false) {
@@ -366,9 +692,11 @@ function renderBottles() {
             handleBottleLaunchFailure(bottle, err, btn);
           } finally {
             setTimeout(() => {
-              if (btn.isConnected) {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
+              bottleLaunchingIds.delete(id);
+              const liveBtn = grid.querySelector(`.bottle-card[data-id="${CSS.escape(id)}"] .btn-launch`) || btn;
+              if (liveBtn && liveBtn.isConnected) {
+                liveBtn.disabled = false;
+                liveBtn.innerHTML = origHtml;
               }
             }, 900);
           }
@@ -445,6 +773,7 @@ function renderDetailsGridAndMode(bottle) {
   $("det-mode-external").disabled = !runnerEnabled && !isExternal;
   $("det-mode-external").classList.toggle("active", isExternal);
   $("det-mode-external").setAttribute("aria-pressed", String(isExternal));
+  syncSegmentedThumb($("det-mode-native")?.closest(".segmented"));
 
   const note = $("det-mode-note");
   if (!supportsNative) {
@@ -505,7 +834,7 @@ function shouldOfferEngineSetupForBottleFailure(bottle, errMessage) {
 function handleBottleLaunchFailure(bottle, errMessage, triggerEl = null) {
   const msg = cleanErr(errMessage || "Launch failed.");
   if (shouldOfferEngineSetupForBottleFailure(bottle, msg)) {
-    if ($("details-overlay").classList.contains("open")) {
+    if (isModalOpen($("details-overlay"))) {
       closeDetails();
     }
     openSysAppSetupModal({
@@ -610,7 +939,7 @@ async function refreshSystemApps() {
     // Keep existing or default catalog when backend IPC is unavailable
   }
   renderSystemApps();
-  if ($("sysapp-setup-overlay")?.classList.contains("open")) {
+  if (isModalOpen($("sysapp-setup-overlay"))) {
     renderSysAppSetupState();
   }
   return sysAppsState;
@@ -895,7 +1224,7 @@ async function finishSetupAndLaunchTarget() {
 
 async function pollSetupProvisioningUI() {
   stopSetupProvPoll();
-  if (!$("sysapp-setup-overlay")?.classList.contains("open")) return;
+  if (!isModalOpen($("sysapp-setup-overlay"))) return;
   const wrap = $("setup-prov-progress");
   const fill = $("setup-prov-fill");
   const meta = $("setup-prov-meta");
@@ -938,17 +1267,17 @@ async function pollSetupProvisioningUI() {
     renderSysAppSetupState();
     setupProvPollTimer = setTimeout(pollSetupProvisioningUI, 2000);
   } catch {
-    if ($("sysapp-setup-overlay")?.classList.contains("open")) {
+    if (isModalOpen($("sysapp-setup-overlay"))) {
       setupProvPollTimer = setTimeout(pollSetupProvisioningUI, 2500);
     }
   }
 }
 
 function openSysAppSetupModal(target, triggerEl = null) {
-  if ($("details-overlay").classList.contains("open")) {
+  if (isModalOpen($("details-overlay"))) {
     closeDetails();
   }
-  if ($("inspector-overlay").classList.contains("open") && !installing && !runningOptional) {
+  if (isModalOpen($("inspector-overlay")) && !installing && !runningOptional) {
     closeInspector();
   }
   stopSetupProvPoll();
@@ -1149,6 +1478,7 @@ function applyInspectorMode(mode, { moveFocus = false } = {}) {
   $("insp-mode-native").setAttribute("aria-pressed", String(inspectorMode === "native"));
   $("insp-mode-external").classList.toggle("active", inspectorMode === "external");
   $("insp-mode-external").setAttribute("aria-pressed", String(inspectorMode === "external"));
+  syncSegmentedThumb($("insp-mode-native")?.closest(".segmented"));
 
   $("insp-config-runner").hidden = true;
   $("insp-config-runner").textContent = isMacOnly && !runnerCfg.enabled
@@ -1203,7 +1533,7 @@ function applyInspectorMode(mode, { moveFocus = false } = {}) {
 
 async function openInspectorForPath(filePath, triggerEl = null) {
   if (!filePath || installing || runningOptional) return;
-  if ($("details-overlay").classList.contains("open")) {
+  if (isModalOpen($("details-overlay"))) {
     closeDetails();
   }
   currentInspection = null;
@@ -1335,6 +1665,13 @@ async function refreshSystemStatus() {
     $("assoc-crossmac").setAttribute("aria-pressed", String(isCrossMac));
     $("assoc-default").classList.toggle("active", !isCrossMac);
     $("assoc-default").setAttribute("aria-pressed", String(!isCrossMac));
+    syncSegmentedThumb($("assoc-crossmac")?.closest(".segmented"));
+
+    if (typeof st.supportsNativeGlass === "boolean") {
+      supportsNativeGlass = st.supportsNativeGlass;
+      document.documentElement.dataset.nativeGlass = supportsNativeGlass ? "true" : "false";
+      updateMaterialDescription();
+    }
 
     updateInstallCaps(st);
   } catch (err) {
@@ -1351,6 +1688,9 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
 });
 
 $("sidebar-toggle").addEventListener("click", async () => {
+  if (activeMaterialDropdown) {
+    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
+  }
   const next = !$("shell").classList.contains("collapsed");
   applySidebarCollapsed(next);
   try {
@@ -1361,10 +1701,16 @@ $("sidebar-toggle").addEventListener("click", async () => {
 });
 
 const setTheme = async (theme) => {
+  const next = theme === "light" ? "light" : "dark";
+  const prev = settings.theme === "light" ? "light" : "dark";
+  applyTheme(next);
+  settings.theme = next;
   try {
-    settings = await api.saveSettings({ theme });
-    applyTheme(theme);
+    settings = await api.saveSettings({ theme: next });
+    applyTheme(settings.theme);
   } catch (err) {
+    settings.theme = prev;
+    applyTheme(prev);
     toast(`Could not save theme: ${cleanErr(err)}`, { isError: true });
   }
 };
@@ -1373,6 +1719,97 @@ $("theme-light").addEventListener("click", () => setTheme("light"));
 $("theme-compact-btn").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
   setTheme(next);
+});
+
+function wireMaterialTrigger(triggerEl, menuEl) {
+  if (!triggerEl || !menuEl) return;
+  triggerEl.addEventListener("click", () => {
+    const isThisOpen = activeMaterialDropdown?.menu === menuEl && activeMaterialDropdown?.trigger === triggerEl;
+    if (isThisOpen) {
+      closeMaterialMenu(menuEl, { restoreFocus: false });
+    } else {
+      openMaterialMenu(menuEl, triggerEl, { focusTarget: "selected" });
+    }
+  });
+  triggerEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+      e.preventDefault();
+      openMaterialMenu(menuEl, triggerEl, { focusTarget: "selected" });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      openMaterialMenu(menuEl, triggerEl, { focusTarget: "last" });
+    }
+  });
+}
+
+function wireMaterialMenu(menuEl) {
+  if (!menuEl) return;
+  const options = [...menuEl.querySelectorAll(".material-option")];
+  options.forEach((opt) => {
+    opt.addEventListener("click", () => {
+      const value = opt.dataset.value;
+      closeMaterialMenu(menuEl, { restoreFocus: true });
+      setWindowMaterial(value);
+    });
+  });
+  menuEl.addEventListener("keydown", (e) => {
+    const idx = options.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      options[idx < 0 ? 0 : (idx + 1) % options.length].focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      options[idx < 0 ? options.length - 1 : (idx - 1 + options.length) % options.length].focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      options[0].focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      options[options.length - 1].focus();
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      const picked = options[idx >= 0 ? idx : 0];
+      const value = picked?.dataset.value || "mica";
+      closeMaterialMenu(menuEl, { restoreFocus: true });
+      setWindowMaterial(value);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMaterialMenu(menuEl, { restoreFocus: true });
+    } else if (e.key === "Tab") {
+      closeMaterialMenu(menuEl, { restoreFocus: false });
+    }
+  });
+}
+
+wireMaterialTrigger($("material-trigger-sidebar"), $("material-menu-sidebar"));
+wireMaterialTrigger($("material-compact-btn"), $("material-menu-sidebar"));
+wireMaterialTrigger($("material-trigger-settings"), $("material-menu-settings"));
+wireMaterialMenu($("material-menu-sidebar"));
+wireMaterialMenu($("material-menu-settings"));
+
+document.addEventListener("pointerdown", (e) => {
+  if (!activeMaterialDropdown) return;
+  const { menu } = activeMaterialDropdown;
+  if (menu.contains(e.target)) return;
+  const controls = [...document.querySelectorAll(`[aria-controls="${menu.id}"]`)];
+  if (controls.some((ctrl) => ctrl.contains(e.target))) return;
+  closeMaterialMenu(menu, { restoreFocus: false });
+});
+
+window.addEventListener("resize", () => {
+  if (activeMaterialDropdown) {
+    closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
+  }
+  syncSegmentedThumbsIn(document);
+});
+
+document.querySelectorAll(".view").forEach((viewEl) => {
+  viewEl.addEventListener("scroll", () => {
+    if (activeMaterialDropdown) {
+      closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: false });
+    }
+  }, { passive: true });
 });
 
 $("search").addEventListener("input", renderBottles);
@@ -1509,23 +1946,37 @@ $("det-remove").addEventListener("click", async () => {
   await removeBottleWithUndo(b);
 });
 
+let updatingDetShortcuts = false;
 const updateDetShortcuts = async (changedInput) => {
-  if (!currentDetailsBottle) return;
+  if (!currentDetailsBottle || updatingDetShortcuts) return;
+  updatingDetShortcuts = true;
+  const bottleId = currentDetailsBottle.id;
+  const desktopInput = $("det-desktop");
+  const startMenuInput = $("det-startmenu");
   const prevState = {
     desktop: Boolean(currentDetailsBottle.shortcuts?.desktop),
     startMenu: Boolean(currentDetailsBottle.shortcuts?.startMenu),
   };
+  desktopInput.disabled = true;
+  startMenuInput.disabled = true;
   try {
-    currentDetailsBottle = await api.toggleShortcuts(currentDetailsBottle.id, {
-      desktop: $("det-desktop").checked,
-      startMenu: $("det-startmenu").checked,
+    const updated = await api.toggleShortcuts(bottleId, {
+      desktop: desktopInput.checked,
+      startMenu: startMenuInput.checked,
     });
+    if (currentDetailsBottle && currentDetailsBottle.id === bottleId) {
+      currentDetailsBottle = updated;
+    }
     await refreshBottles({ silent: true });
   } catch (err) {
-    $("det-desktop").checked = prevState.desktop;
-    $("det-startmenu").checked = prevState.startMenu;
+    desktopInput.checked = prevState.desktop;
+    startMenuInput.checked = prevState.startMenu;
     toast(`Could not update shortcuts: ${cleanErr(err)}`, { isError: true });
     if (changedInput) changedInput.focus();
+  } finally {
+    updatingDetShortcuts = false;
+    desktopInput.disabled = false;
+    startMenuInput.disabled = false;
   }
 };
 $("det-desktop").addEventListener("change", (e) => updateDetShortcuts(e.currentTarget));
@@ -2286,11 +2737,14 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
-    if ($("sysapp-setup-overlay").classList.contains("open")) {
+    if (activeMaterialDropdown) {
+      e.preventDefault();
+      closeMaterialMenu(activeMaterialDropdown.menu, { restoreFocus: true });
+    } else if (isModalOpen($("sysapp-setup-overlay"))) {
       closeSysAppSetupModal();
-    } else if ($("details-overlay").classList.contains("open")) {
+    } else if (isModalOpen($("details-overlay"))) {
       closeDetails();
-    } else if ($("inspector-overlay").classList.contains("open")) {
+    } else if (isModalOpen($("inspector-overlay"))) {
       closeInspector();
     } else if (document.activeElement === $("search") && $("search").value) {
       e.preventDefault();
@@ -2299,18 +2753,28 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// Init
 (async function init() {
+  applyTheme(initialAppearance.theme || "dark");
+  applyWindowMaterial(initialAppearance.windowMaterial || "mica");
+  updateMaterialDescription();
+
   try {
     settings = await api.getSettings();
   } catch (err) {
     toast(`Could not load saved settings: ${cleanErr(err)}`, { isError: true });
   }
   applyTheme(settings.theme || "dark");
+  applyWindowMaterial(settings.windowMaterial || "mica");
   applySidebarCollapsed(Boolean(settings.sidebarCollapsed));
   $("opt-desktop").checked = settings.createDesktopShortcut !== false;
   $("opt-startmenu").checked = settings.createStartMenuShortcut !== false;
   renderOptionalRunnerSettings();
   renderSystemApps();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      document.documentElement.dataset.motionReady = "true";
+      syncSegmentedThumbsIn(document);
+    });
+  });
   await Promise.all([refreshBottles(), refreshSystemStatus(), refreshSystemApps()]);
 })();

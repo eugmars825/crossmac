@@ -33,9 +33,21 @@ function dirSizeBytes(dir) {
   return total;
 }
 
+const VALID_WINDOW_MATERIALS = ["mica", "mica-alt", "acrylic", "solid"];
+
+function normalizeTheme(value) {
+  return String(value || "").trim().toLowerCase() === "light" ? "light" : "dark";
+}
+
+function normalizeWindowMaterial(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return VALID_WINDOW_MATERIALS.includes(normalized) ? normalized : "mica";
+}
+
 function readSettings() {
   const defaults = {
     theme: "dark",
+    windowMaterial: "mica",
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
     optionalRunner: { ...DEFAULT_OPTIONAL_RUNNER },
@@ -46,6 +58,8 @@ function readSettings() {
     return {
       ...defaults,
       ...data,
+      theme: normalizeTheme(data.theme),
+      windowMaterial: normalizeWindowMaterial(data.windowMaterial),
       optionalRunner: normalizeOptionalRunner(data.optionalRunner),
     };
   } catch {
@@ -56,6 +70,8 @@ function readSettings() {
 function saveSettings(changes) {
   const current = readSettings();
   const next = { ...current, ...(changes || {}) };
+  next.theme = normalizeTheme(next.theme);
+  next.windowMaterial = normalizeWindowMaterial(next.windowMaterial);
   if (changes && Object.prototype.hasOwnProperty.call(changes, "optionalRunner")) {
     next.optionalRunner = normalizeOptionalRunner({
       ...current.optionalRunner,
@@ -655,6 +671,8 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
 }
 
 module.exports = {
+  VALID_WINDOW_MATERIALS,
+  normalizeWindowMaterial,
   readSettings,
   saveSettings,
   listBottles,

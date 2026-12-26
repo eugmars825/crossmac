@@ -10,6 +10,7 @@ if (launchArg) {
 
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, shell } = require("electron");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 const bottles = require("./engine/bottles");
@@ -22,6 +23,52 @@ const wsmDaemon = require("./engine/wsm-daemon");
 const ICON_ICO = path.join(__dirname, "build", "icon.ico");
 const ICON_PNG = path.join(__dirname, "build", "icon.png");
 const SMOKE = process.env.CROSSMAC_SMOKE === "1";
+
+const SUPPORTS_NATIVE_GLASS = (() => {
+  if (process.platform !== "win32") return false;
+  const [maj, , bld] = String(os.release() || "").split(".");
+  return Number(maj) >= 10 && Number(bld) >= 22621;
+})();
+
+const MATERIAL_TO_DWM = {
+  mica: "mica",
+  "mica-alt": "tabbed",
+  acrylic: "acrylic",
+  solid: "none",
+};
+
+function resolveAppearance(settings) {
+  const theme = settings?.theme === "light" ? "light" : "dark";
+  const windowMaterial = MATERIAL_TO_DWM[settings?.windowMaterial] ? settings.windowMaterial : "mica";
+  const useNativeGlass = SUPPORTS_NATIVE_GLASS && windowMaterial !== "solid";
+  const dwmMaterial = useNativeGlass ? MATERIAL_TO_DWM[windowMaterial] : "none";
+  const backgroundColor = useNativeGlass ? "#00000000" : (theme === "light" ? "#f6f8fb" : "#11151d");
+  const symbolColor = theme === "light" ? "#334155" : "#cbd5e1";
+  return { theme, windowMaterial, useNativeGlass, dwmMaterial, backgroundColor, symbolColor };
+}
+
+function applyWindowAppearance(targetWin, saved) {
+  if (!targetWin || targetWin.isDestroyed()) return;
+  const appearance = resolveAppearance(saved);
+  // Sync DWM light/dark tint before updating the backdrop material.
+  nativeTheme.themeSource = appearance.theme;
+  if (SUPPORTS_NATIVE_GLASS && typeof targetWin.setBackgroundMaterial === "function") {
+    if (appearance.useNativeGlass) {
+      targetWin.setBackgroundColor("#00000000");
+      try { targetWin.setBackgroundMaterial(appearance.dwmMaterial); } catch { /* ignore unsupported OS */ }
+    } else {
+      try { targetWin.setBackgroundMaterial("none"); } catch { /* ignore */ }
+      targetWin.setBackgroundColor(appearance.backgroundColor);
+    }
+  } else {
+    targetWin.setBackgroundColor(appearance.backgroundColor);
+  }
+  targetWin.setTitleBarOverlay?.({
+    color: "#00000000",
+    symbolColor: appearance.symbolColor,
+    height: 56,
+  });
+}
 
 app.setName("CrossMac");
 app.setAppUserModelId("com.crossmac.app");
@@ -55,7 +102,9 @@ function sendToWindow(channel, ...args) {
 
 function createWindow() {
   const settings = bottles.readSettings();
-  const isLight = settings.theme === "light";
+  const appearance = resolveAppearance(settings);
+  // Set themeSource before BrowserWindow creation so initial DWM glass matches saved theme.
+  nativeTheme.themeSource = appearance.theme;
   Menu.setApplicationMenu(null);
 
   win = new BrowserWindow({
@@ -65,13 +114,15 @@ function createWindow() {
     minHeight: 560,
     show: false,
     paintWhenInitiallyHidden: true,
+    transparent: false,
     title: "CrossMac",
     icon: fs.existsSync(ICON_ICO) ? ICON_ICO : ICON_PNG,
-    backgroundColor: isLight ? "#f6f8fb" : "#11151d",
+    backgroundColor: appearance.backgroundColor,
+    ...(SUPPORTS_NATIVE_GLASS ? { backgroundMaterial: appearance.dwmMaterial } : {}),
     titleBarStyle: "hidden",
     titleBarOverlay: {
-      color: isLight ? "#f6f8fb" : "#11151d",
-      symbolColor: isLight ? "#334155" : "#cbd5e1",
+      color: "#00000000",
+      symbolColor: appearance.symbolColor,
       height: 56,
     },
     webPreferences: {
@@ -79,6 +130,11 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: [
+        `--crossmac-theme=${appearance.theme}`,
+        `--crossmac-material=${appearance.windowMaterial}`,
+        `--crossmac-native-glass=${SUPPORTS_NATIVE_GLASS ? "1" : "0"}`,
+      ],
     },
   });
 
@@ -159,7 +215,6 @@ if (SMOKE) {
 
 app.on("window-all-closed", () => app.quit());
 
-// ---- IPC Handlers -----------------------------------------------------------------------------------------------
 ipcMain.handle("list-bottles", () => bottles.listBottles());
 
 ipcMain.handle("pick-dmg", async () => {
@@ -248,6 +303,7 @@ ipcMain.handle("get-system-status", async () => {
     dmgAssociation: assoc,
     bottlesCount: list.length,
     totalBytes,
+    supportsNativeGlass: SUPPORTS_NATIVE_GLASS,
   };
 });
 
@@ -259,14 +315,8 @@ ipcMain.handle("get-settings", () => bottles.readSettings());
 
 ipcMain.handle("save-settings", (_event, changes) => {
   const saved = bottles.saveSettings(changes);
-  if (win && !win.isDestroyed() && changes?.theme) {
-    const isLight = saved.theme === "light";
-    win.setTitleBarOverlay?.({
-      color: isLight ? "#f6f8fb" : "#11151d",
-      symbolColor: isLight ? "#334155" : "#cbd5e1",
-      height: 56,
-    });
-    win.setBackgroundColor(isLight ? "#f6f8fb" : "#11151d");
+  if (win && !win.isDestroyed() && (changes?.theme !== undefined || changes?.windowMaterial !== undefined)) {
+    applyWindowAppearance(win, saved);
   }
   return saved;
 });

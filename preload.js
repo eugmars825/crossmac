@@ -2,7 +2,23 @@
 
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
+const VALID_MATERIALS = new Set(["mica", "mica-alt", "acrylic", "solid"]);
+
+function readAdditionalArg(prefix, fallback) {
+  const argv = Array.isArray(process?.argv) ? process.argv : [];
+  const match = argv.find((arg) => typeof arg === "string" && arg.startsWith(prefix));
+  return match ? match.slice(prefix.length) : fallback;
+}
+
+const rawMaterial = readAdditionalArg("--crossmac-material=", "mica");
+const initialAppearance = Object.freeze({
+  theme: readAdditionalArg("--crossmac-theme=", "dark") === "light" ? "light" : "dark",
+  windowMaterial: VALID_MATERIALS.has(rawMaterial) ? rawMaterial : "mica",
+  supportsNativeGlass: readAdditionalArg("--crossmac-native-glass=", "0") === "1",
+});
+
 contextBridge.exposeInMainWorld("crossmac", {
+  initialAppearance,
   listBottles: () => ipcRenderer.invoke("list-bottles"),
   pickDmg: () => ipcRenderer.invoke("pick-dmg"),
   inspectDmg: (filePath) => ipcRenderer.invoke("inspect-dmg", String(filePath)),
