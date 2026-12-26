@@ -123,10 +123,10 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 
 ## Install (End Users)
 
-Download from **GitHub Releases**:
-- `CrossMac-1.0.0-win-x64-Setup.exe` (or `v1.1.0` once published): one-click per-user Windows installer with optional `.dmg` double-click association.
-- `CrossMac-1.0.0-win-x64-Portable.zip` (or `v1.1.0` once published): standalone portable build.
-- `SHA256SUMS.txt`: SHA-256 verification checksums for both release packages.
+Download `v1.1.0` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.1.0)** (previous `v1.0.0` builds remain available in [Releases](https://github.com/eugmars825/crossmac/releases)):
+- `CrossMac-1.1.0-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` double-click association and seamless in-place upgrade from earlier versions.
+- `CrossMac-1.1.0-win-x64-Portable.zip`: standalone portable build.
+- `SHA256SUMS-1.1.0.txt`: SHA-256 verification checksums for both release packages.
 
 ## Build From Source (Developers)
 

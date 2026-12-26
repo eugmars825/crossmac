@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-material="acrylic">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,9 +13,19 @@
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("crossmac-site-theme");
-        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        var savedTheme = localStorage.getItem("crossmac-site-theme");
+        var theme = savedTheme === "light" || savedTheme === "dark" ? savedTheme : "dark";
         document.documentElement.setAttribute("data-theme", theme);
+
+        var savedMaterial = localStorage.getItem("crossmac-site-material");
+        var material =
+          savedMaterial === "acrylic" ||
+          savedMaterial === "mica" ||
+          savedMaterial === "mica-alt" ||
+          savedMaterial === "solid"
+            ? savedMaterial
+            : "acrylic";
+        document.documentElement.setAttribute("data-material", material);
       } catch (e) {}
     })();
   </script>
