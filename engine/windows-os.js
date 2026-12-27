@@ -1,6 +1,6 @@
 "use strict";
 
-const { execFile } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -109,6 +109,158 @@ async function setDmgAssociation(mode) {
   throw new Error(`Unknown association mode: ${mode}`);
 }
 
+async function enableWindowsWhpx({ execFn } = {}) {
+  if (paths.isIsolatedTestMode() && !execFn) {
+    return {
+      ok: true,
+      simulated: true,
+      rebootRequired: true,
+      canceled: false,
+      exitCode: 3010,
+      message: "Windows Hypervisor Platform enabled. Restart Windows once, then reopen CrossMac.",
+    };
+  }
+  if (process.platform !== "win32" && !execFn) {
+    return {
+      ok: false,
+      canceled: false,
+      rebootRequired: false,
+      exitCode: -1,
+      message: "Enabling Windows Hypervisor Platform is only supported on Windows.",
+    };
+  }
+
+  const runExec = execFn || execFileAsync;
+  const ps = [
+    "$ProgressPreference = 'SilentlyContinue'",
+    "try {",
+    "  $p = Start-Process -FilePath 'dism.exe' -ArgumentList '/Online','/Enable-Feature','/FeatureName:HypervisorPlatform','/All','/NoRestart' -Verb RunAs -Wait -PassThru -ErrorAction Stop",
+    "  [PSCustomObject]@{ exitCode = [int]$p.ExitCode; canceled = $false; error = '' } | ConvertTo-Json -Compress",
+    "} catch {",
+    "  $ex = $_.Exception",
+    "  $canceled = $false",
+    "  $code = 1",
+    "  if ($ex -is [System.ComponentModel.Win32Exception]) {",
+    "    $code = [int]$ex.NativeErrorCode",
+    "    if ($code -eq 1223) { $canceled = $true }",
+    "  } elseif ($ex.InnerException -is [System.ComponentModel.Win32Exception]) {",
+    "    $code = [int]$ex.InnerException.NativeErrorCode",
+    "    if ($code -eq 1223) { $canceled = $true }",
+    "  } elseif ($ex.Message -match 'canceled by the user|1223') {",
+    "    $code = 1223",
+    "    $canceled = $true",
+    "  }",
+    "  [PSCustomObject]@{ exitCode = $code; canceled = $canceled; error = [string]$ex.Message } | ConvertTo-Json -Compress",
+    "}",
+  ].join("\n");
+  const encoded = Buffer.from(ps, "utf16le").toString("base64");
+
+  let stdout = "";
+  try {
+    const res = await runExec(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+      { windowsHide: true, timeout: 180000 }
+    );
+    stdout = typeof res === "string" ? res : String(res?.stdout || "");
+  } catch (err) {
+    stdout = String(err?.stdout || "");
+    if (!stdout.trim()) {
+      const code = Number(err?.code);
+      if (code === 1223) {
+        return {
+          ok: false,
+          canceled: true,
+          rebootRequired: false,
+          exitCode: 1223,
+          message: "Administrator permission was canceled. Click Enable WHPX again and select Yes, or use Open Windows Features.",
+        };
+      }
+      const fallbackCode = Number.isFinite(code) && code !== 0 ? code : 1;
+      return {
+        ok: false,
+        canceled: false,
+        rebootRequired: false,
+        exitCode: fallbackCode,
+        message: `Could not enable WHPX automatically (code ${fallbackCode}). Click Open Windows Features and check Windows Hypervisor Platform manually.`,
+      };
+    }
+  }
+
+  let parsed = null;
+  const trimmed = stdout.trim();
+  if (trimmed) {
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      const line = trimmed.split(/\r?\n/).reverse().find((l) => l.trim().startsWith("{"));
+      if (line) {
+        try { parsed = JSON.parse(line); } catch { parsed = null; }
+      }
+    }
+  }
+
+  const exitCode = parsed && Number.isFinite(Number(parsed.exitCode)) ? Number(parsed.exitCode) : 1;
+  const canceled = Boolean(parsed?.canceled) || exitCode === 1223;
+
+  if (canceled) {
+    return {
+      ok: false,
+      canceled: true,
+      rebootRequired: false,
+      exitCode: 1223,
+      message: "Administrator permission was canceled. Click Enable WHPX again and select Yes, or use Open Windows Features.",
+    };
+  }
+  if (exitCode === 0) {
+    return {
+      ok: true,
+      canceled: false,
+      rebootRequired: false,
+      exitCode: 0,
+      message: "Windows Hypervisor Platform is now enabled.",
+    };
+  }
+  if (exitCode === 3010) {
+    return {
+      ok: true,
+      canceled: false,
+      rebootRequired: true,
+      exitCode: 3010,
+      message: "Windows Hypervisor Platform is enabled. Restart Windows once, then reopen CrossMac and click Check PC.",
+    };
+  }
+  return {
+    ok: false,
+    canceled: false,
+    rebootRequired: false,
+    exitCode,
+    message: `Could not enable WHPX automatically (code ${exitCode}). Click Open Windows Features and check Windows Hypervisor Platform manually.`,
+  };
+}
+
+function openWindowsFeatures({ spawnFn } = {}) {
+  if (paths.isIsolatedTestMode() && !spawnFn) {
+    return { ok: true, simulated: true };
+  }
+  if (process.platform !== "win32" && !spawnFn) {
+    return { ok: false, error: "Windows Features is only available on Windows." };
+  }
+  const runSpawn = spawnFn || spawn;
+  const proc = runSpawn("optionalfeatures.exe", [], {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: false,
+  });
+  if (proc && typeof proc.on === "function") {
+    proc.on("error", () => {});
+  }
+  if (proc && typeof proc.unref === "function") {
+    proc.unref();
+  }
+  return { ok: true };
+}
+
 module.exports = {
   desktopShortcutPath,
   startMenuShortcutPath,
@@ -116,4 +268,6 @@ module.exports = {
   removeShortcut,
   getDmgAssociation,
   setDmgAssociation,
+  enableWindowsWhpx,
+  openWindowsFeatures,
 };

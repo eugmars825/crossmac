@@ -355,41 +355,55 @@ async function probeWsmDoctor(wsmPath, wsmInfo = null) {
   return parseWsmDoctorOutput(output, ok);
 }
 
-async function probeWsmHostReadiness(homeDir = os.homedir()) {
-  const arch = process.arch;
+async function probeWsmHostReadiness(homeDir = os.homedir(), opts = {}) {
+  const arch = opts.arch || process.arch;
   const isArm64 = arch === "arm64";
-  const ramGb = Math.round((os.totalmem() / 1073741824) * 10) / 10;
+  const ramGb = opts.ramGb !== undefined ? opts.ramGb : Math.round((os.totalmem() / 1073741824) * 10) / 10;
+  const runExec = opts.execFn || execFileAsync;
 
   let freeDiskGb = 0;
-  try {
-    const targetDir = homeDir && fs.existsSync(homeDir) ? homeDir : os.homedir();
-    const st = fs.statfsSync(targetDir);
-    freeDiskGb = Math.round(((st.bavail * st.bsize) / 1073741824) * 10) / 10;
-  } catch { /* keep 0 */ }
+  if (opts.freeDiskGb !== undefined) {
+    freeDiskGb = opts.freeDiskGb;
+  } else {
+    try {
+      const targetDir = homeDir && fs.existsSync(homeDir) ? homeDir : os.homedir();
+      const st = fs.statfsSync(targetDir);
+      freeDiskGb = Math.round(((st.bavail * st.bsize) / 1073741824) * 10) / 10;
+    } catch { /* keep 0 */ }
+  }
 
   const sysRoot = process.env.SystemRoot || "C:\\Windows";
-  const whpxDllPresent = fs.existsSync(path.join(sysRoot, "System32", "WinHvPlatform.dll"));
-  const vulkanDllPresent = fs.existsSync(path.join(sysRoot, "System32", "vulkan-1.dll"));
+  const whpxDllPresent = opts.whpxDllPresent !== undefined
+    ? Boolean(opts.whpxDllPresent)
+    : fs.existsSync(path.join(sysRoot, "System32", "WinHvPlatform.dll"));
+  const vulkanDllPresent = opts.vulkanDllPresent !== undefined
+    ? Boolean(opts.vulkanDllPresent)
+    : fs.existsSync(path.join(sysRoot, "System32", "vulkan-1.dll"));
 
   let hypervisorPresent = false;
+  let virtualizationFirmware = null;
   let gpus = [];
   let vmcompute = "unknown";
   try {
     const ps = [
       "$ProgressPreference = 'SilentlyContinue'",
       "$cs = Get-CimInstance Win32_ComputerSystem",
+      "$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1",
       "$gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name })",
       "$hv = Get-Service vmcompute -ErrorAction SilentlyContinue",
-      "[PSCustomObject]@{ hypervisorPresent = [bool]$cs.HypervisorPresent; gpus = $gpus; vmcompute = if ($hv) { $hv.Status.ToString() } else { 'missing' } } | ConvertTo-Json -Compress",
+      "[PSCustomObject]@{ hypervisorPresent = [bool]$cs.HypervisorPresent; virtualizationFirmware = if ($null -ne $cpu -and $null -ne $cpu.VirtualizationFirmwareEnabled) { [bool]$cpu.VirtualizationFirmwareEnabled } else { $null }; gpus = $gpus; vmcompute = if ($hv) { $hv.Status.ToString() } else { 'missing' } } | ConvertTo-Json -Compress",
     ].join("; ");
     const enc = Buffer.from(ps, "utf16le").toString("base64");
-    const { stdout } = await execFileAsync(
+    const { stdout } = await runExec(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
       { windowsHide: true, timeout: 5000 }
     );
     const parsed = JSON.parse(String(stdout || "{}").trim());
     hypervisorPresent = Boolean(parsed.hypervisorPresent);
+    if (typeof parsed.virtualizationFirmware === "boolean") {
+      virtualizationFirmware = parsed.virtualizationFirmware;
+    }
     if (Array.isArray(parsed.gpus)) {
       gpus = parsed.gpus.map((g) => String(g || "").trim()).filter(Boolean);
     } else if (typeof parsed.gpus === "string" && parsed.gpus.trim()) {
@@ -398,9 +412,13 @@ async function probeWsmHostReadiness(homeDir = os.homedir()) {
     vmcompute = String(parsed.vmcompute || "unknown");
   } catch { /* keep fallback values */ }
 
-  const wsmInfo = findOptionalWsm();
-  const doctor = wsmInfo && wsmInfo.wsmPath ? await probeWsmDoctor(wsmInfo.wsmPath, wsmInfo) : null;
-  const wsmApps = wsmInfo && wsmInfo.wsmPath ? await listWsmApps(wsmInfo.wsmPath, wsmInfo) : [];
+  const wsmInfo = opts.wsmInfo !== undefined ? opts.wsmInfo : findOptionalWsm();
+  const doctor = opts.doctor !== undefined
+    ? opts.doctor
+    : (wsmInfo && wsmInfo.wsmPath ? await probeWsmDoctor(wsmInfo.wsmPath, wsmInfo) : null);
+  const wsmApps = opts.wsmApps !== undefined
+    ? opts.wsmApps
+    : (wsmInfo && wsmInfo.wsmPath ? await listWsmApps(wsmInfo.wsmPath, wsmInfo) : []);
 
   let whpxStatus = "fail";
   let whpxDetail = "Windows Hypervisor Platform unavailable";
@@ -421,6 +439,26 @@ async function probeWsmHostReadiness(homeDir = os.homedir()) {
     whpxStatus = "warn";
     whpxDetail = "Enable Windows Hypervisor Platform";
   }
+
+  let whpxRawDetail = "";
+  let whpxReason = "ready";
+  if (whpxStatus !== "ready") {
+    if (isArm64) {
+      whpxReason = "arm64";
+    } else {
+      whpxRawDetail = (doctor && typeof doctor.whpx === "boolean" && doctor.whpxError)
+        ? doctor.whpxError
+        : whpxDetail;
+      if (virtualizationFirmware === false && !hypervisorPresent) {
+        whpxReason = "bios-disabled";
+        whpxDetail = "Virtualization (VT-x / AMD-V) is off in BIOS/UEFI";
+      } else {
+        whpxReason = "feature-disabled";
+        whpxDetail = "Windows Hypervisor Platform is turned off (1-click fix below)";
+      }
+    }
+  }
+  const whpxActionNeeded = Boolean(!isArm64 && whpxStatus !== "ready");
 
   let ramStatus = "fail";
   let ramDetail = `${ramGb} GB (6 GB minimum)`;
@@ -477,6 +515,9 @@ async function probeWsmHostReadiness(homeDir = os.homedir()) {
     diskDetail,
     whpxStatus,
     whpxDetail,
+    whpxRawDetail,
+    whpxReason,
+    whpxActionNeeded,
     vulkanStatus,
     vulkanDetail,
     gpus,
@@ -568,7 +609,7 @@ async function readResponseText(rawUrl, opts) {
 async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTestOrigin = false } = {}) {
   const text = await readResponseText(apiUrl, {
     headers: {
-      "User-Agent": "CrossMac/1.1.0",
+      "User-Agent": "CrossMac/1.1.1",
       "Accept": "application/vnd.github+json",
     },
     timeoutMs: 15000,
@@ -621,6 +662,36 @@ async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTes
   };
 }
 
+const RETRYABLE_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+
+async function renameDirWithRetry(src, dst, { attempts = 8, baseDelayMs = 250, renameFn = fs.renameSync, sleepFn = null } = {}) {
+  const maxAttempts = Math.max(1, Number(attempts) || 1);
+  const wait = sleepFn || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  let lastErr = null;
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      renameFn(src, dst);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const code = err?.code || "";
+      if (!RETRYABLE_RENAME_CODES.has(code)) {
+        throw err;
+      }
+      if (i < maxAttempts - 1) {
+        const delay = Math.max(0, baseDelayMs * (i + 1));
+        if (delay > 0) await wait(delay);
+      }
+    }
+  }
+  const wrapped = new Error(
+    "Could not update the built-in engine because a file inside macos-runtime is still in use. Close any running macOS apps or folders inside macos-runtime and try again."
+  );
+  wrapped.code = lastErr?.code || "EPERM";
+  wrapped.cause = lastErr;
+  throw wrapped;
+}
+
 function copyUserStateEntry(src, dst) {
   if (!fs.existsSync(src)) return;
   const stat = fs.lstatSync(src);
@@ -671,7 +742,7 @@ async function installBuiltInMacOsEngine({
         throw new Error("Refusing portable engine checksum URL outside official GitHub Releases.");
       }
       const shaText = await readResponseText(meta.portableSha256Url, {
-        headers: { "User-Agent": "CrossMac/1.1.0" },
+        headers: { "User-Agent": "CrossMac/1.1.1" },
         timeoutMs: 15000,
         allowTestOrigin,
       });
@@ -680,7 +751,7 @@ async function installBuiltInMacOsEngine({
     }
 
     const res = await httpRequestWithRedirects(meta.portableZipUrl, {
-      headers: { "User-Agent": "CrossMac/1.1.0" },
+      headers: { "User-Agent": "CrossMac/1.1.1" },
       timeoutMs: 120000,
       allowTestOrigin,
     });
@@ -752,6 +823,15 @@ async function installBuiltInMacOsEngine({
 
     // Preserve user VM state and registered apps when updating in place.
     if (fs.existsSync(destRoot)) {
+      onProgress({
+        phase: "stopping",
+        percent: 84,
+        receivedBytes,
+        totalBytes: totalBytes || receivedBytes,
+        version: meta.version,
+      });
+      await wsmDaemon.stopRuntimeProcessesInDir(destRoot);
+
       const preserveRel = [
         path.join("runtime", "config"),
         path.join("runtime", "apps"),
@@ -761,12 +841,12 @@ async function installBuiltInMacOsEngine({
       for (const rel of preserveRel) {
         copyUserStateEntry(path.join(destRoot, rel), path.join(extractedRoot, rel));
       }
-      fs.renameSync(destRoot, prevDir);
+      await renameDirWithRetry(destRoot, prevDir);
       movedOld = true;
     }
 
     fs.mkdirSync(path.dirname(destRoot), { recursive: true });
-    fs.renameSync(extractedRoot, destRoot);
+    await renameDirWithRetry(extractedRoot, destRoot);
     if (movedOld) {
       try { fs.rmSync(prevDir, { recursive: true, force: true }); } catch { /* ignore */ }
     }
@@ -818,7 +898,7 @@ async function downloadOfficialWsmInstaller({
       throw new Error("Refusing macOS engine checksum URL outside official GitHub Releases.");
     }
     const shaText = await readResponseText(meta.sha256Url, {
-      headers: { "User-Agent": "CrossMac/1.1.0" },
+      headers: { "User-Agent": "CrossMac/1.1.1" },
       timeoutMs: 15000,
       allowTestOrigin,
     });
@@ -829,7 +909,7 @@ async function downloadOfficialWsmInstaller({
   let res;
   try {
     res = await httpRequestWithRedirects(meta.installerUrl, {
-      headers: { "User-Agent": "CrossMac/1.1.0" },
+      headers: { "User-Agent": "CrossMac/1.1.1" },
       timeoutMs: 60000,
       allowTestOrigin,
     });
@@ -1324,6 +1404,7 @@ module.exports = {
   probeWsmDoctor,
   probeWsmHostReadiness,
   fetchLatestWsmRelease,
+  renameDirWithRetry,
   installBuiltInMacOsEngine,
   downloadOfficialWsmInstaller,
   buildWsmInvocation,

@@ -34,7 +34,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 
 ## Screenshots
 
-### Native Windows 11 DWM Glass & Unified Controls (v1.1.0)
+### Native Windows 11 DWM Glass & Unified Controls (v1.1.1)
 - **Unified Sheer Windows 11 DWM Glass**: Switch live between **Mica**, **Mica Alt**, **Acrylic**, and **Solid** from the Sidebar or Settings. Transparent root surfaces respond dynamically to your live Windows 11 desktop backdrop and OS accent changes, paired with sheer achromatic glass surfaces, translucent blue-glass primary buttons, toggles, and checkboxes, a full `56px` continuous drag titlebar, translucent scrollbars, and graceful fallback on Windows 10.
 - **Zero Native `<select>` Popups & Zero-Flash Motion**: All 7 dropdown controls share one custom animated glass menu (with full keyboard navigation and 200% zoom reflow), alongside pre-paint hydration that eliminates startup theme/material flicker, smooth modal and toast exit transitions, sliding segmented control thumbs, and full `prefers-reduced-motion` support.
 
@@ -76,7 +76,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
   </tr>
 </table>
 
-### Built-in macOS System Apps Shelf & 3-Step Setup (v1.1.0)
+### Built-in macOS System Apps Shelf & 3-Step Setup (v1.1.1)
 
 <table>
   <tr>
@@ -91,7 +91,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
   </tr>
 </table>
 
-### Opt-In Mode 2: Two-Mode Switching & Built-in macOS Engine (v1.1.0)
+### Opt-In Mode 2: Two-Mode Switching & Built-in macOS Engine (v1.1.1)
 
 <table>
   <tr>
@@ -118,15 +118,15 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 ### Detected immediately as macOS-only
 - **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
 - There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
-- **Optional Built-in macOS Engine (Mode 2, v1.1.0, off by default, no separate WSM install required)**: Mode 1 (Zero-VM Native) is always the default. If an app requires compiled Apple frameworks (Swift, AppKit, or Metal), activate Mode 2 in **Settings** and click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads and SHA-256 verifies the open-source portable engine archive (`WSM-*-win64.zip`, powered by `mxhm11cr/WSM`) directly into CrossMac's own isolated `macos-runtime\` folder (`WSM_ROOT`), guides first-time macOS provisioning directly from Apple (~20 GB, ~40 to 60 min, Apple SLA acceptance required), and provides full `wsmd.exe` VM controls (**Start / Pause / Stop**, **Mac Mode**, **vCPUs / RAM / Graphics**, **Sync Apps**). Custom commands and [Darling](https://github.com/darlinghq/darling) in WSL2 remain available as alternatives, and existing standalone WSM runtimes are reused automatically if already installed. See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map.
-- **Built-in macOS System Apps shelf & click-to-guide setup (v1.1.0)**: The Bottles view includes a compact shelf for built-in macOS apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) rendered with original vector icons and zero VM overhead until clicked. Clicking any tile before provisioning opens a 3-step guided setup modal (PC compatibility check, ~122 MB engine install, and ~20 GB Apple-direct provisioning with explicit Apple SLA opt-in), then syncs and launches automatically once ready.
+- **Optional Built-in macOS Engine (Mode 2, v1.1.1, off by default, no separate WSM install required)**: Mode 1 (Zero-VM Native) is always the default. If an app requires compiled Apple frameworks (Swift, AppKit, or Metal), activate Mode 2 in **Settings** and click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads and SHA-256 verifies the open-source portable engine archive (`WSM-*-win64.zip`, powered by `mxhm11cr/WSM`) directly into CrossMac's own isolated `macos-runtime\` folder (`WSM_ROOT`), guides first-time macOS provisioning directly from Apple (~20 GB, ~40 to 60 min, Apple SLA acceptance required), and provides full `wsmd.exe` VM controls (**Start / Pause / Stop**, **Mac Mode**, **vCPUs / RAM / Graphics**, **Sync Apps**). Custom commands and [Darling](https://github.com/darlinghq/darling) in WSL2 remain available as alternatives, and existing standalone WSM runtimes are reused automatically if already installed. See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map.
+- **Built-in macOS System Apps shelf & click-to-guide setup (v1.1.1)**: The Bottles view includes a compact shelf for built-in macOS apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) rendered with original vector icons and zero VM overhead until clicked. Clicking any tile before provisioning opens a 3-step guided setup modal (PC compatibility check, ~122 MB engine install, and ~20 GB Apple-direct provisioning with explicit Apple SLA opt-in), then syncs and launches automatically once ready.
 
 ## Install (End Users)
 
-Download `v1.1.0` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.1.0)** (previous `v1.0.0` builds remain available in [Releases](https://github.com/eugmars825/crossmac/releases)):
-- `CrossMac-1.1.0-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` double-click association and seamless in-place upgrade from earlier versions.
-- `CrossMac-1.1.0-win-x64-Portable.zip`: standalone portable build.
-- `SHA256SUMS-1.1.0.txt`: SHA-256 verification checksums for both release packages.
+Download `v1.1.1` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.1.1)** (previous `v1.0.0` builds remain available in [Releases](https://github.com/eugmars825/crossmac/releases)):
+- `CrossMac-1.1.1-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` double-click association and seamless in-place upgrade from earlier versions.
+- `CrossMac-1.1.1-win-x64-Portable.zip`: standalone portable build.
+- `SHA256SUMS-1.1.1.txt`: SHA-256 verification checksums for both release packages.
 
 ## Build From Source (Developers)
 

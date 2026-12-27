@@ -2,10 +2,14 @@
 
 // Local loopback HTTP client for the macOS runtime daemon (127.0.0.1:17421).
 
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const { promisify } = require("node:util");
+const paths = require("./paths");
+
+const execFileAsync = promisify(execFile);
 
 const DEFAULT_WSMD_BASE = "http://127.0.0.1:17421";
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost"]);
@@ -403,12 +407,73 @@ async function getSetupProgress({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   return res.data || { state: "idle" };
 }
 
+function psQuote(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+async function queryProcessesInDir(prefix, doStop) {
+  const ps = [
+    "$ProgressPreference = 'SilentlyContinue'",
+    `$prefix = ${psQuote(prefix)}`,
+    "$procs = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and $_.ProcessId -ne $PID })",
+    "$count = $procs.Count",
+    doStop
+      ? "foreach ($p in $procs) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }"
+      : "",
+    "$count",
+  ].filter(Boolean).join("\n");
+  const encoded = Buffer.from(ps, "utf16le").toString("base64");
+  const { stdout } = await execFileAsync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+    { windowsHide: true, timeout: 10000 }
+  );
+  const num = Number.parseInt(String(stdout || "0").trim(), 10);
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+async function stopRuntimeProcessesInDir(targetDir, { baseUrl = DEFAULT_WSMD_BASE, maxWaitMs = 3500 } = {}) {
+  if (!targetDir || !fs.existsSync(targetDir)) {
+    return { stopped: 0 };
+  }
+
+  const skipLiveHostDaemon = baseUrl === DEFAULT_WSMD_BASE && paths.isIsolatedTestMode();
+  if (!skipLiveHostDaemon && (await isWsmdHealthy({ baseUrl }))) {
+    await requestWsmd("POST", "/api/vm/stop", "", { baseUrl, timeoutMs: 6000 }).catch(() => null);
+  }
+
+  if (process.platform !== "win32") {
+    return { stopped: 0 };
+  }
+
+  const resolved = path.resolve(targetDir);
+  const prefix = resolved.endsWith(path.sep) ? resolved : `${resolved}${path.sep}`;
+  let stopped = 0;
+
+  try {
+    stopped = await queryProcessesInDir(prefix, true);
+    if (stopped > 0) {
+      const deadline = Date.now() + Math.max(0, maxWaitMs);
+      let remaining = stopped;
+      while (remaining > 0 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 200));
+        remaining = await queryProcessesInDir(prefix, false);
+      }
+    }
+  } catch {
+    return { stopped };
+  }
+
+  return { stopped };
+}
+
 module.exports = {
   DEFAULT_WSMD_BASE,
   requestWsmd,
   findWsmdExecutable,
   isWsmdHealthy,
   ensureWsmdRunning,
+  stopRuntimeProcessesInDir,
   getWsmDaemonSnapshot,
   vmStart,
   vmSleep,

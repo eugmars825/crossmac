@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld("crossmac", {
   openBottlesRoot: () => ipcRenderer.invoke("open-bottles-root"),
   getSystemStatus: () => ipcRenderer.invoke("get-system-status"),
   setDmgAssociation: (mode) => ipcRenderer.invoke("set-dmg-association", String(mode)),
+  enableWindowsWhpx: () => ipcRenderer.invoke("enable-windows-whpx"),
+  openWindowsFeatures: () => ipcRenderer.invoke("open-windows-features"),
   detectOptionalRunners: () => ipcRenderer.invoke("detect-optional-runners"),
   runOptionalRunner: (filePath) => ipcRenderer.invoke("run-optional-runner", String(filePath)),
   getSystemApps: () => ipcRenderer.invoke("get-system-apps"),

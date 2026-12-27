@@ -58,10 +58,26 @@ let runningOptional = false;
 let wsmDownloadInProgress = false;
 let wsmHostProbing = false;
 let setupProbing = false;
+let wsmProvisioningActive = false;
 let setupProvisioningActive = false;
+let wsmProvStartedAt = null;
+let setupProvStartedAt = null;
+let wsmProvPollFailures = 0;
+let setupProvPollFailures = 0;
+let wsmProvLastBaseMeta = "";
+let setupProvLastBaseMeta = "";
+let wsmProvElapsedTimer = null;
+let setupProvElapsedTimer = null;
 let setupProvPollTimer = null;
 let setupCompletedAutoLaunch = false;
 let setupTarget = null;
+let lastWsmHostProbe = null;
+let whpxPendingReboot = false;
+let whpxEnabling = false;
+const WHPX_REBOOT_NOTICE = "WHPX enabled! Restart Windows once, then reopen CrossMac and click Check PC.";
+const PROV_DISCLOSURE_TEXT = "One-time setup: ~5 to 15 min Apple download + ~25 to 45 min auto-install (~20 GB disk). Apps launch in seconds afterward. CrossMac never redistributes macOS.";
+const PROV_TYPICAL_NOTE = "Typical fresh setup: 30 to 60 min";
+const MAX_PROV_POLL_FAILURES = 4;
 const sysAppLaunchingIds = new Set();
 const bottleLaunchingIds = new Set();
 let settings = {
@@ -1296,6 +1312,233 @@ function stopSetupProvPoll() {
     clearTimeout(setupProvPollTimer);
     setupProvPollTimer = null;
   }
+  if (setupProvElapsedTimer) {
+    clearInterval(setupProvElapsedTimer);
+    setupProvElapsedTimer = null;
+  }
+}
+
+function formatElapsed(startedAt) {
+  if (!startedAt) return "00:00";
+  const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+}
+
+function buildProvMetaText(baseText, startedAt) {
+  const base = String(baseText || "Provisioning macOS...").trim() || "Provisioning macOS...";
+  return `${base} · Elapsed ${formatElapsed(startedAt)} · ${PROV_TYPICAL_NOTE}`;
+}
+
+function startWsmProvElapsedTick() {
+  if (wsmProvElapsedTimer) clearInterval(wsmProvElapsedTimer);
+  wsmProvElapsedTimer = setInterval(() => {
+    if (!wsmProvisioningActive || !wsmProvStartedAt) {
+      clearInterval(wsmProvElapsedTimer);
+      wsmProvElapsedTimer = null;
+      return;
+    }
+    const meta = $("wsm-prov-meta");
+    if (meta) meta.textContent = buildProvMetaText(wsmProvLastBaseMeta, wsmProvStartedAt);
+  }, 1000);
+}
+
+function startSetupProvElapsedTick() {
+  if (setupProvElapsedTimer) clearInterval(setupProvElapsedTimer);
+  setupProvElapsedTimer = setInterval(() => {
+    if (!setupProvisioningActive || !setupProvStartedAt) {
+      clearInterval(setupProvElapsedTimer);
+      setupProvElapsedTimer = null;
+      return;
+    }
+    const meta = $("setup-prov-meta");
+    if (meta) meta.textContent = buildProvMetaText(setupProvLastBaseMeta, setupProvStartedAt);
+  }, 1000);
+}
+
+function getProvisionBlocker(probe) {
+  if (!probe || typeof probe !== "object") return null;
+  if (probe.whpxStatus === "fail") {
+    return "Turn on Windows Hypervisor Platform (WHPX) above and restart Windows first. Provisioning unlocks automatically once Check PC shows WHPX Ready.";
+  }
+  if (probe.diskStatus === "fail") {
+    return "At least 20 GB of free disk space is required. Free up space or click Choose Storage Folder to pick another drive.";
+  }
+  if (probe.ramStatus === "fail") {
+    return "At least 6 GB of RAM is required to run macOS.";
+  }
+  return null;
+}
+
+function getWhpxGuidance(probe) {
+  if (whpxPendingReboot) {
+    return {
+      title: "Restart Windows to finish WHPX setup",
+      desc: WHPX_REBOOT_NOTICE,
+      isSuccess: true,
+    };
+  }
+  const reason = probe?.whpxReason || "";
+  if (reason === "bios-disabled") {
+    return {
+      title: "Turn on Windows Hypervisor Platform (required for macOS)",
+      desc: "Hardware virtualization (Intel VT-x or AMD-V) is turned off in your BIOS/UEFI. Enable it in BIOS, then turn on Windows Hypervisor Platform below.",
+      isSuccess: false,
+    };
+  }
+  if (reason === "arm64") {
+    return {
+      title: "Turn on Windows Hypervisor Platform (required for macOS)",
+      desc: "Turn on Windows Hypervisor Platform below (ARM64 Windows support depends on your build), then restart Windows once.",
+      isSuccess: false,
+    };
+  }
+  return {
+    title: "Turn on Windows Hypervisor Platform (required for macOS)",
+    desc: "macOS apps need Windows Hypervisor Platform turned on. Click the button below, approve the Windows prompt, and restart Windows once.",
+    isSuccess: false,
+  };
+}
+
+function syncWhpxHelpCard(prefix, probe, { statusText = null, statusKind = "" } = {}) {
+  const card = $(`${prefix}-whpx-help`);
+  const titleEl = $(`${prefix}-whpx-help-title`);
+  const descEl = $(`${prefix}-whpx-help-desc`);
+  const iconWrap = card?.querySelector(".whpx-help-icon");
+  const enableBtn = $(`btn-${prefix}-enable-whpx`);
+  const featuresBtn = $(`btn-${prefix}-open-features`);
+  const statusEl = $(`${prefix}-whpx-help-status`);
+  if (!card || !titleEl || !descEl) return;
+
+  const isReady = probe && (probe.whpxStatus === "ready" || probe.whpxReason === "ready");
+  if (isReady && whpxPendingReboot) {
+    whpxPendingReboot = false;
+  }
+
+  const shouldShow = Boolean(whpxPendingReboot || probe?.whpxActionNeeded);
+  card.hidden = !shouldShow;
+  if (!shouldShow) return;
+
+  const guidance = getWhpxGuidance(probe);
+  card.classList.toggle("is-success", guidance.isSuccess);
+  titleEl.textContent = guidance.title;
+  descEl.textContent = guidance.desc;
+  if (iconWrap) {
+    iconWrap.innerHTML = guidance.isSuccess ? ICONS.check : ICONS.warn;
+  }
+  if (enableBtn) {
+    enableBtn.disabled = whpxEnabling;
+    enableBtn.textContent = whpxEnabling ? "Enabling WHPX..." : "Enable WHPX (1 click)";
+  }
+  if (featuresBtn) {
+    featuresBtn.disabled = whpxEnabling;
+  }
+  if (statusEl && statusText !== null) {
+    statusEl.hidden = !statusText;
+    statusEl.className = "whpx-help-status";
+    if (statusKind === "success") statusEl.classList.add("is-success");
+    else if (statusKind === "calm") statusEl.classList.add("is-calm");
+    statusEl.textContent = statusText;
+  }
+}
+
+function syncAllWhpxHelpCards(probe = lastWsmHostProbe, statusOpts = undefined) {
+  syncWhpxHelpCard("wsm", probe, statusOpts);
+  syncWhpxHelpCard("setup", probe, statusOpts);
+}
+
+function syncWsmProvisionBlockerUI() {
+  const blocker = getProvisionBlocker(lastWsmHostProbe);
+  const blockerEl = $("wsm-provision-blocker");
+  const blockerText = $("wsm-provision-blocker-text");
+  const provBtn = $("btn-wsm-provision");
+  const slaChecked = Boolean($("wsm-accept-sla")?.checked);
+  if (blockerEl && blockerText) {
+    blockerEl.hidden = !blocker;
+    blockerText.textContent = blocker || "";
+  }
+  if (provBtn) {
+    provBtn.disabled = wsmProvisioningActive || !slaChecked || Boolean(blocker);
+  }
+  const storageBtn = $("btn-wsm-storage");
+  const attachBtn = $("btn-wsm-open-existing");
+  if (storageBtn) storageBtn.disabled = wsmProvisioningActive;
+  if (attachBtn) attachBtn.disabled = wsmProvisioningActive;
+}
+
+async function handleEnableWhpxClick(sourcePrefix) {
+  if (whpxEnabling) return;
+  if (!api || typeof api.enableWindowsWhpx !== "function") {
+    toast("1-click WHPX setup is unavailable in this build. Use Open Windows Features instead.", { isError: true });
+    return;
+  }
+  whpxEnabling = true;
+  syncAllWhpxHelpCards(lastWsmHostProbe, { statusText: "Waiting for Windows prompt and enabling WHPX...", statusKind: "calm" });
+  try {
+    const res = await api.enableWindowsWhpx();
+    if (res && res.canceled) {
+      whpxEnabling = false;
+      syncAllWhpxHelpCards(lastWsmHostProbe, {
+        statusText: "Windows permission prompt was canceled. Click Enable WHPX (1 click) whenever you are ready to try again.",
+        statusKind: "calm",
+      });
+      toast("WHPX setup canceled. You can retry anytime.");
+      return;
+    }
+    if (res && res.ok && res.rebootRequired) {
+      whpxEnabling = false;
+      whpxPendingReboot = true;
+      syncAllWhpxHelpCards(lastWsmHostProbe, {
+        statusText: WHPX_REBOOT_NOTICE,
+        statusKind: "success",
+      });
+      toast(WHPX_REBOOT_NOTICE);
+      return;
+    }
+    if (res && res.ok && !res.rebootRequired) {
+      whpxEnabling = false;
+      whpxPendingReboot = false;
+      toast("WHPX is enabled. Re-checking PC...");
+      if (sourcePrefix === "setup" || isModalOpen($("sysapp-setup-overlay"))) {
+        await runSetupHostProbe();
+      }
+      await probeWsmHostUI().catch(() => null);
+      return;
+    }
+    whpxEnabling = false;
+    const msg = cleanErr(res?.message || "Could not enable Windows Hypervisor Platform automatically.");
+    syncAllWhpxHelpCards(lastWsmHostProbe, {
+      statusText: `${msg} You can also click Open Windows Features to enable it manually.`,
+      statusKind: "calm",
+    });
+    toast(msg, { isError: true });
+  } catch (err) {
+    whpxEnabling = false;
+    const msg = cleanErr(err);
+    syncAllWhpxHelpCards(lastWsmHostProbe, {
+      statusText: `${msg} You can also click Open Windows Features to enable it manually.`,
+      statusKind: "calm",
+    });
+    toast(`Could not enable WHPX: ${msg}`, { isError: true });
+  }
+}
+
+async function handleOpenWindowsFeaturesClick() {
+  if (!api || typeof api.openWindowsFeatures !== "function") {
+    toast("Could not open Windows Features in this build.", { isError: true });
+    return;
+  }
+  try {
+    await api.openWindowsFeatures();
+    syncAllWhpxHelpCards(lastWsmHostProbe, {
+      statusText: "Check 'Windows Hypervisor Platform', click OK, and restart Windows.",
+      statusKind: "calm",
+    });
+    toast("Opened Windows Features");
+  } catch (err) {
+    toast(`Could not open Windows Features: ${cleanErr(err)}`, { isError: true });
+  }
 }
 
 function renderSetupTargetIcon(target) {
@@ -1357,6 +1600,9 @@ function renderSysAppSetupState() {
   const storageBtn = $("btn-setup-storage");
   const attachBtn = $("btn-setup-attach");
   const launchNowBtn = $("btn-setup-launch-now");
+  const blocker = getProvisionBlocker(lastWsmHostProbe);
+  const blockerEl = $("setup-step3-blocker");
+  const blockerText = $("setup-step3-blocker-text");
 
   if (engineInstalled && provisioned) {
     step3.dataset.stepState = "done";
@@ -1365,6 +1611,7 @@ function renderSysAppSetupState() {
     step3Badge.innerHTML = `${ICONS.check}Ready`;
     step3Desc.textContent = `macOS Runtime is ready. You can launch ${targetName} now.`;
     step3Controls.hidden = true;
+    if (blockerEl) blockerEl.hidden = true;
     launchNowBtn.hidden = false;
     launchNowBtn.disabled = false;
     launchNowBtn.textContent = `Launch ${targetName}`;
@@ -1373,12 +1620,16 @@ function renderSysAppSetupState() {
     step3Num.textContent = "3";
     step3Badge.className = "badge badge-warning";
     step3Badge.innerHTML = setupProvisioningActive ? `${ICONS.warn}Provisioning...` : `${ICONS.warn}Setup required`;
-    step3Desc.textContent = "Downloads macOS directly from Apple on first setup. CrossMac never redistributes macOS.";
+    step3Desc.textContent = PROV_DISCLOSURE_TEXT;
     step3Controls.hidden = false;
+    if (blockerEl && blockerText) {
+      blockerEl.hidden = !blocker;
+      blockerText.textContent = blocker || "";
+    }
     slaInput.disabled = setupProvisioningActive;
     storageBtn.disabled = setupProvisioningActive;
     attachBtn.disabled = setupProvisioningActive;
-    provBtn.disabled = setupProvisioningActive || !slaInput.checked;
+    provBtn.disabled = setupProvisioningActive || !slaInput.checked || Boolean(blocker);
     provBtn.textContent = setupProvisioningActive ? "Provisioning macOS..." : `Provision macOS & Launch ${targetName}`;
     launchNowBtn.hidden = true;
   } else {
@@ -1386,14 +1637,19 @@ function renderSysAppSetupState() {
     step3Num.textContent = "3";
     step3Badge.className = "badge badge-neutral";
     step3Badge.textContent = "Complete Step 2 first";
-    step3Desc.textContent = "Downloads macOS directly from Apple on first setup. CrossMac never redistributes macOS.";
+    step3Desc.textContent = PROV_DISCLOSURE_TEXT;
     step3Controls.hidden = false;
+    if (blockerEl && blockerText) {
+      blockerEl.hidden = !blocker;
+      blockerText.textContent = blocker || "";
+    }
     slaInput.disabled = true;
     storageBtn.disabled = true;
     attachBtn.disabled = true;
     provBtn.disabled = true;
     provBtn.textContent = `Provision macOS & Launch ${targetName}`;
     $("setup-prov-progress").hidden = true;
+    $("setup-prov-fill").classList.remove("is-active");
     launchNowBtn.hidden = true;
   }
 }
@@ -1430,12 +1686,16 @@ async function runSetupHostProbe() {
 
   try {
     const res = await api.probeWsmHost();
+    lastWsmHostProbe = res;
     grid.innerHTML = [
-      renderWsmCheckCard("WHPX", res.whpxStatus, res.whpxDetail),
+      renderWsmCheckCard("WHPX", res.whpxStatus, res.whpxDetail, res.whpxRawDetail || ""),
       renderWsmCheckCard("RAM", res.ramStatus, res.ramDetail),
       renderWsmCheckCard("Disk", res.diskStatus, res.diskDetail),
       renderWsmCheckCard("Vulkan / GPU", res.vulkanStatus, res.vulkanDetail),
     ].join("");
+
+    syncAllWhpxHelpCards(res);
+    syncWsmProvisionBlockerUI();
 
     if (res.overallReady) {
       step1.dataset.stepState = "done";
@@ -1445,7 +1705,9 @@ async function runSetupHostProbe() {
       step1.dataset.stepState = "active";
       step1Num.textContent = "1";
       noteEl.hidden = false;
-      noteEl.textContent = "One or more PC requirements above need attention before provisioning macOS.";
+      noteEl.textContent = res.whpxActionNeeded
+        ? "Turn on Windows Hypervisor Platform above and restart Windows once before provisioning macOS."
+        : "One or more PC requirements above need attention before provisioning macOS.";
     }
 
     if (api && typeof api.getSystemApps === "function") {
@@ -1518,25 +1780,39 @@ async function finishSetupAndLaunchTarget() {
 }
 
 async function pollSetupProvisioningUI() {
-  stopSetupProvPoll();
-  if (!isModalOpen($("sysapp-setup-overlay"))) return;
+  if (setupProvPollTimer) {
+    clearTimeout(setupProvPollTimer);
+    setupProvPollTimer = null;
+  }
+  if (!isModalOpen($("sysapp-setup-overlay"))) {
+    stopSetupProvPoll();
+    return;
+  }
   const wrap = $("setup-prov-progress");
   const fill = $("setup-prov-fill");
   const meta = $("setup-prov-meta");
   const statusEl = $("setup-step3-status");
   try {
     const s = await api.getWsmSetupProgress();
+    setupProvPollFailures = 0;
     if (!s || !s.state || s.state === "idle") {
       setupProvisioningActive = false;
+      setupProvStartedAt = null;
+      stopSetupProvPoll();
+      fill.classList.remove("is-active");
       renderSysAppSetupState();
       return;
     }
     wrap.hidden = false;
     const pct = Math.min(100, Math.max(0, Math.round(Number(s.percent || 0))));
     fill.style.width = `${Math.max(4, pct)}%`;
-    meta.textContent = [s.title || s.state, s.detail || s.error || ""].filter(Boolean).join(": ");
+    const baseText = [s.title || s.state, s.detail || s.error || ""].filter(Boolean).join(": ");
     if (s.state === "ready") {
       setupProvisioningActive = false;
+      setupProvStartedAt = null;
+      stopSetupProvPoll();
+      fill.classList.remove("is-active");
+      meta.textContent = baseText || "macOS runtime is ready.";
       await refreshSystemApps();
       if (sysAppsState.provisioned) {
         toast("macOS runtime is ready");
@@ -1550,7 +1826,11 @@ async function pollSetupProvisioningUI() {
     }
     if (s.state === "failed") {
       setupProvisioningActive = false;
+      setupProvStartedAt = null;
+      stopSetupProvPoll();
+      fill.classList.remove("is-active");
       const msg = s.error || "check runtime logs";
+      meta.textContent = `Provisioning failed: ${msg}`;
       statusEl.hidden = false;
       statusEl.classList.add("is-error");
       statusEl.textContent = `Provisioning failed: ${msg}`;
@@ -1558,10 +1838,30 @@ async function pollSetupProvisioningUI() {
       renderSysAppSetupState();
       return;
     }
+    if (!setupProvStartedAt) setupProvStartedAt = Date.now();
     setupProvisioningActive = true;
+    setupProvLastBaseMeta = baseText || "Provisioning macOS...";
+    fill.classList.add("is-active");
+    meta.textContent = buildProvMetaText(setupProvLastBaseMeta, setupProvStartedAt);
+    startSetupProvElapsedTick();
     renderSysAppSetupState();
     setupProvPollTimer = setTimeout(pollSetupProvisioningUI, 2000);
-  } catch {
+  } catch (err) {
+    setupProvPollFailures += 1;
+    if (setupProvPollFailures >= MAX_PROV_POLL_FAILURES) {
+      setupProvisioningActive = false;
+      setupProvStartedAt = null;
+      stopSetupProvPoll();
+      fill.classList.remove("is-active");
+      const msg = `Lost connection to macOS setup progress after ${MAX_PROV_POLL_FAILURES} attempts (${cleanErr(err)}). Check runtime status and retry.`;
+      meta.textContent = msg;
+      statusEl.hidden = false;
+      statusEl.classList.add("is-error");
+      statusEl.textContent = msg;
+      toast("Could not read macOS setup progress. Check status and retry.", { isError: true });
+      renderSysAppSetupState();
+      return;
+    }
     if (isModalOpen($("sysapp-setup-overlay"))) {
       setupProvPollTimer = setTimeout(pollSetupProvisioningUI, 2500);
     }
@@ -1579,6 +1879,9 @@ function openSysAppSetupModal(target, triggerEl = null) {
   setupTarget = target;
   setupCompletedAutoLaunch = false;
   setupProvisioningActive = false;
+  setupProvStartedAt = null;
+  setupProvPollFailures = 0;
+  setupProvLastBaseMeta = "";
 
   $("sysapp-setup-title").textContent = `Set up macOS Engine for ${target.name}`;
   $("sysapp-setup-sub").textContent = `One-time setup to run ${target.name} and other compiled macOS apps in CrossMac.`;
@@ -1592,7 +1895,9 @@ function openSysAppSetupModal(target, triggerEl = null) {
   $("setup-step3-status").classList.remove("is-error");
   $("setup-prov-progress").hidden = true;
   $("setup-prov-fill").style.width = "0%";
+  $("setup-prov-fill").classList.remove("is-active");
   $("setup-prov-meta").textContent = "Starting provisioning...";
+  syncAllWhpxHelpCards(lastWsmHostProbe);
 
   renderSysAppSetupState();
   openModal($("sysapp-setup-overlay"), triggerEl);
@@ -1645,11 +1950,12 @@ function renderOptionalRunnerSettings() {
   }
 }
 
-function renderWsmCheckCard(label, state, detail) {
+function renderWsmCheckCard(label, state, detail, rawTitle = "") {
   const pillLabel = state === "ready" ? "Ready" : state === "warn" ? "Note" : state === "fail" ? "Needs setup" : "Checking...";
   const icon = state === "ready" ? ICONS.check : state === "warn" || state === "fail" ? ICONS.warn : "";
+  const titleAttr = rawTitle ? ` title="${escapeHtml(rawTitle)}"` : "";
   return `
-    <div class="wsm-check-item" data-state="${escapeHtml(state)}">
+    <div class="wsm-check-item" data-state="${escapeHtml(state)}"${titleAttr}>
       <div class="wsm-check-top"><span>${escapeHtml(label)}</span><span class="wsm-pill">${icon}${escapeHtml(pillLabel)}</span></div>
       <div class="wsm-check-detail">${escapeHtml(detail)}</div>
     </div>
@@ -1668,12 +1974,18 @@ async function probeWsmHostUI() {
   checkBtn.disabled = true;
   try {
     const res = await api.probeWsmHost();
+    lastWsmHostProbe = res;
     grid.innerHTML = [
-      renderWsmCheckCard("WHPX", res.whpxStatus, res.whpxDetail),
+      renderWsmCheckCard("WHPX", res.whpxStatus, res.whpxDetail, res.whpxRawDetail || ""),
       renderWsmCheckCard("RAM", res.ramStatus, res.ramDetail),
       renderWsmCheckCard("Disk", res.diskStatus, res.diskDetail),
       renderWsmCheckCard("Vulkan / GPU", res.vulkanStatus, res.vulkanDetail),
     ].join("");
+
+    syncAllWhpxHelpCards(res);
+    if (isModalOpen($("sysapp-setup-overlay"))) {
+      renderSysAppSetupState();
+    }
 
     if (res.wsm && res.wsm.available) {
       const appCount = Number(res.wsm.registeredAppCount || 0);
@@ -1684,7 +1996,7 @@ async function probeWsmHostUI() {
       if (!wsmDownloadInProgress) {
         dlBtn.classList.remove("btn-primary");
         dlBtn.classList.add("btn-secondary");
-        dlLabel.textContent = "Update Built-in Engine";
+        dlLabel.textContent = "Reinstall / Update Engine";
       }
 
       if (res.wsm.provisioned) {
@@ -1695,16 +2007,17 @@ async function probeWsmHostUI() {
         syncBtn.textContent = appCount > 0 ? `Sync macOS Apps (${appCount})` : "Sync macOS Apps to Bottles";
         refreshWsmDaemonUI();
       } else {
-        statusEl.textContent = "Built-in macOS Engine installed. Provision macOS below to run compiled macOS apps.";
+        statusEl.textContent = "Step 1 complete: Built-in macOS Engine is installed. Finish the readiness check and macOS setup below (one-time, ~30 to 60 min).";
         $("wsm-provision-panel").hidden = false;
         $("wsm-control-panel").hidden = true;
         syncBtn.disabled = true;
         syncBtn.textContent = "Sync macOS Apps to Bottles";
+        syncWsmProvisionBlockerUI();
         checkExistingProvisioningUI();
       }
     } else {
       statusEl.textContent = res.overallReady
-        ? "Install CrossMac's built-in portable macOS engine (~122 MB), then provision macOS directly from Apple (~20 GB, ~40 to 60 min)."
+        ? "Install CrossMac's built-in portable macOS engine (~122 MB), then provision macOS directly from Apple (~20 GB, ~30 to 60 min)."
         : "One or more requirements need attention above. Install CrossMac's built-in portable macOS engine (~122 MB) after resolving them.";
       if (!wsmDownloadInProgress) {
         dlBtn.classList.remove("btn-secondary");
@@ -1715,6 +2028,7 @@ async function probeWsmHostUI() {
       $("wsm-control-panel").hidden = true;
       syncBtn.disabled = true;
       syncBtn.textContent = "Sync macOS Apps to Bottles";
+      syncWsmProvisionBlockerUI();
     }
     return res;
   } catch (err) {
@@ -2298,6 +2612,8 @@ $("opt-runner-cmd").addEventListener("change", async (e) => {
 $("btn-detect-runners").addEventListener("click", () => detectRunnersUI());
 
 $("btn-wsm-check").addEventListener("click", () => probeWsmHostUI());
+$("btn-wsm-enable-whpx").addEventListener("click", () => handleEnableWhpxClick("wsm"));
+$("btn-wsm-open-features").addEventListener("click", () => handleOpenWindowsFeaturesClick());
 
 let wsmProvPollTimer = null;
 
@@ -2306,21 +2622,41 @@ function stopWsmProvPoll() {
     clearTimeout(wsmProvPollTimer);
     wsmProvPollTimer = null;
   }
+  if (wsmProvElapsedTimer) {
+    clearInterval(wsmProvElapsedTimer);
+    wsmProvElapsedTimer = null;
+  }
 }
 
 async function pollWsmProvisioningUI() {
-  stopWsmProvPoll();
+  if (wsmProvPollTimer) {
+    clearTimeout(wsmProvPollTimer);
+    wsmProvPollTimer = null;
+  }
   const wrap = $("wsm-prov-progress");
   const fill = $("wsm-prov-fill");
   const meta = $("wsm-prov-meta");
   try {
     const s = await api.getWsmSetupProgress();
-    if (!s || !s.state || s.state === "idle") return;
+    wsmProvPollFailures = 0;
+    if (!s || !s.state || s.state === "idle") {
+      wsmProvisioningActive = false;
+      wsmProvStartedAt = null;
+      stopWsmProvPoll();
+      fill.classList.remove("is-active");
+      syncWsmProvisionBlockerUI();
+      return;
+    }
     wrap.hidden = false;
     const pct = Math.min(100, Math.max(0, Math.round(Number(s.percent || 0))));
     fill.style.width = `${Math.max(4, pct)}%`;
-    meta.textContent = [s.title || s.state, s.detail || s.error || ""].filter(Boolean).join(": ");
+    const baseText = [s.title || s.state, s.detail || s.error || ""].filter(Boolean).join(": ");
     if (s.state === "ready") {
+      wsmProvisioningActive = false;
+      wsmProvStartedAt = null;
+      stopWsmProvPoll();
+      fill.classList.remove("is-active");
+      meta.textContent = baseText || "macOS runtime is ready.";
       const hostRes = await probeWsmHostUI();
       await refreshSystemApps();
       if (hostRes?.wsm?.provisioned || sysAppsState.provisioned) {
@@ -2328,17 +2664,42 @@ async function pollWsmProvisioningUI() {
       } else {
         wrap.hidden = true;
         fill.style.width = "0%";
-        $("btn-wsm-provision").disabled = !$("wsm-accept-sla").checked;
+        syncWsmProvisionBlockerUI();
       }
       return;
     }
     if (s.state === "failed") {
+      wsmProvisioningActive = false;
+      wsmProvStartedAt = null;
+      stopWsmProvPoll();
+      fill.classList.remove("is-active");
+      meta.textContent = `Provisioning failed: ${s.error || "check runtime logs"}`;
       toast(`macOS provisioning failed: ${s.error || "check runtime logs"}`, { isError: true });
-      $("btn-wsm-provision").disabled = !$("wsm-accept-sla").checked;
+      syncWsmProvisionBlockerUI();
       return;
     }
+    if (!wsmProvStartedAt) wsmProvStartedAt = Date.now();
+    wsmProvisioningActive = true;
+    wsmProvLastBaseMeta = baseText || "Provisioning macOS...";
+    fill.classList.add("is-active");
+    meta.textContent = buildProvMetaText(wsmProvLastBaseMeta, wsmProvStartedAt);
+    startWsmProvElapsedTick();
+    syncWsmProvisionBlockerUI();
     wsmProvPollTimer = setTimeout(pollWsmProvisioningUI, 2000);
-  } catch { /* ignore transient poll failure while service idle */ }
+  } catch (err) {
+    wsmProvPollFailures += 1;
+    if (wsmProvPollFailures >= MAX_PROV_POLL_FAILURES) {
+      wsmProvisioningActive = false;
+      wsmProvStartedAt = null;
+      stopWsmProvPoll();
+      fill.classList.remove("is-active");
+      meta.textContent = `Lost connection to macOS setup progress after ${MAX_PROV_POLL_FAILURES} attempts (${cleanErr(err)}). Check runtime status and retry.`;
+      toast("Could not read macOS setup progress. Check status and retry.", { isError: true });
+      syncWsmProvisionBlockerUI();
+      return;
+    }
+    wsmProvPollTimer = setTimeout(pollWsmProvisioningUI, 2500);
+  }
 }
 
 async function checkExistingProvisioningUI() {
@@ -2346,6 +2707,8 @@ async function checkExistingProvisioningUI() {
     const snap = await api.getWsmDaemonStatus();
     const st = snap?.setupProgress?.state;
     if (snap && snap.serviceRunning && st && st !== "idle" && st !== "ready" && st !== "failed") {
+      wsmProvisioningActive = true;
+      if (!wsmProvStartedAt) wsmProvStartedAt = Date.now();
       pollWsmProvisioningUI();
     }
   } catch { /* read-only check */ }
@@ -2356,23 +2719,36 @@ window.addEventListener("beforeunload", () => {
   stopSetupProvPoll();
 });
 
-$("wsm-accept-sla").addEventListener("change", (e) => {
-  $("btn-wsm-provision").disabled = !e.currentTarget.checked;
+$("wsm-accept-sla").addEventListener("change", () => {
+  syncWsmProvisionBlockerUI();
 });
 
 $("btn-wsm-provision").addEventListener("click", async () => {
-  const btn = $("btn-wsm-provision");
-  if (!$("wsm-accept-sla").checked) return;
-  btn.disabled = true;
+  const blocker = getProvisionBlocker(lastWsmHostProbe);
+  if (!$("wsm-accept-sla").checked || blocker || wsmProvisioningActive) {
+    syncWsmProvisionBlockerUI();
+    return;
+  }
+  wsmProvisioningActive = true;
+  wsmProvPollFailures = 0;
+  wsmProvStartedAt = Date.now();
+  wsmProvLastBaseMeta = "Starting macOS provisioning...";
+  syncWsmProvisionBlockerUI();
   $("wsm-prov-progress").hidden = false;
   $("wsm-prov-fill").style.width = "4%";
-  $("wsm-prov-meta").textContent = "Starting macOS provisioning inside CrossMac...";
+  $("wsm-prov-fill").classList.add("is-active");
+  $("wsm-prov-meta").textContent = buildProvMetaText(wsmProvLastBaseMeta, wsmProvStartedAt);
+  startWsmProvElapsedTick();
   try {
     await api.beginWsmProvisioning({ licenseAccepted: true });
     toast("macOS provisioning started");
     pollWsmProvisioningUI();
   } catch (err) {
-    btn.disabled = !$("wsm-accept-sla").checked;
+    wsmProvisioningActive = false;
+    wsmProvStartedAt = null;
+    stopWsmProvPoll();
+    $("wsm-prov-fill").classList.remove("is-active");
+    syncWsmProvisionBlockerUI();
     $("wsm-prov-meta").textContent = `Could not start provisioning: ${cleanErr(err)}`;
     toast(`Provisioning failed: ${cleanErr(err)}`, { isError: true });
   }
@@ -2633,7 +3009,9 @@ api.onWsmDownloadProgress((p) => {
   if (!wsmDownloadInProgress || !p) return;
   const pct = Math.min(100, Math.max(0, Number(p.percent || 0)));
   let label = `Downloading Engine v${p.version || ""} (${pct}%)...`;
-  if (p.phase === "verifying") {
+  if (p.phase === "stopping") {
+    label = "Stopping background engine...";
+  } else if (p.phase === "verifying") {
     label = "Verifying SHA-256...";
   } else if (p.phase === "extracting") {
     label = "Extracting engine...";
@@ -2657,6 +3035,8 @@ $("sysapp-setup-overlay").addEventListener("click", (e) => {
   if (e.target === $("sysapp-setup-overlay")) closeSysAppSetupModal();
 });
 $("btn-setup-recheck").addEventListener("click", () => runSetupHostProbe());
+$("btn-setup-enable-whpx").addEventListener("click", () => handleEnableWhpxClick("setup"));
+$("btn-setup-open-features").addEventListener("click", () => handleOpenWindowsFeaturesClick());
 
 $("btn-setup-install-engine").addEventListener("click", async () => {
   if (wsmDownloadInProgress) return;
@@ -2696,9 +3076,9 @@ $("btn-setup-install-engine").addEventListener("click", async () => {
   }
 });
 
-$("setup-accept-sla").addEventListener("change", (e) => {
+$("setup-accept-sla").addEventListener("change", () => {
   if (!sysAppsState.engineInstalled || setupProvisioningActive) return;
-  $("btn-setup-provision").disabled = !e.currentTarget.checked;
+  renderSysAppSetupState();
 });
 
 $("btn-setup-storage").addEventListener("click", async () => {
@@ -2756,14 +3136,23 @@ $("btn-setup-attach").addEventListener("click", async () => {
 });
 
 $("btn-setup-provision").addEventListener("click", async () => {
-  if (!sysAppsState.engineInstalled || !$("setup-accept-sla").checked || setupProvisioningActive) return;
+  const blocker = getProvisionBlocker(lastWsmHostProbe);
+  if (!sysAppsState.engineInstalled || !$("setup-accept-sla").checked || setupProvisioningActive || blocker) {
+    renderSysAppSetupState();
+    return;
+  }
   setupProvisioningActive = true;
+  setupProvPollFailures = 0;
+  setupProvStartedAt = Date.now();
+  setupProvLastBaseMeta = "Starting macOS provisioning...";
   const statusEl = $("setup-step3-status");
   statusEl.hidden = true;
   statusEl.classList.remove("is-error");
   $("setup-prov-progress").hidden = false;
   $("setup-prov-fill").style.width = "4%";
-  $("setup-prov-meta").textContent = "Starting macOS provisioning inside CrossMac...";
+  $("setup-prov-fill").classList.add("is-active");
+  $("setup-prov-meta").textContent = buildProvMetaText(setupProvLastBaseMeta, setupProvStartedAt);
+  startSetupProvElapsedTick();
   renderSysAppSetupState();
   try {
     await api.beginWsmProvisioning({ licenseAccepted: true });
@@ -2771,6 +3160,9 @@ $("btn-setup-provision").addEventListener("click", async () => {
     pollSetupProvisioningUI();
   } catch (err) {
     setupProvisioningActive = false;
+    setupProvStartedAt = null;
+    stopSetupProvPoll();
+    $("setup-prov-fill").classList.remove("is-active");
     const msg = cleanErr(err);
     $("setup-prov-meta").textContent = `Could not start provisioning: ${msg}`;
     statusEl.hidden = false;

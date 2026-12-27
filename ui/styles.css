@@ -2683,17 +2683,173 @@ html[data-motion-ready="true"] .seg-thumb {
 }
 
 .wsm-prov-fill {
+  position: relative;
   height: 100%;
   width: 0%;
+  overflow: hidden;
   background-color: var(--action-glass-bg);
   box-shadow: inset 0 1px 0 var(--action-glass-highlight), inset 0 -1px 0 var(--action-glass-shade);
   transition: width 240ms var(--ease-out-expo);
+}
+
+.wsm-prov-fill.is-active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--action-glass-progress-edge) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: wsm-prov-sheen 1.6s linear infinite;
+}
+
+@keyframes wsm-prov-sheen {
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .wsm-prov-meta {
   font-size: 11.5px;
   color: var(--text-secondary);
   word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Foolproof 1-click WHPX Fix Card & Provisioning Blocker Guard */
+.whpx-help-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--status-warning-bg), var(--status-warning-bg)), var(--surface-popover);
+  border: 1px solid var(--status-warning);
+  box-shadow: inset 0 1px 0 var(--status-warning-border), var(--shadow-card);
+  color: var(--text-primary);
+}
+
+.whpx-help-card.is-success {
+  background: linear-gradient(var(--status-success-bg), var(--status-success-bg)), var(--surface-popover);
+  border-color: var(--status-success);
+  box-shadow: inset 0 1px 0 var(--status-success-border), var(--shadow-card);
+}
+
+.whpx-help-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.whpx-help-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  color: var(--status-warning);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.whpx-help-card.is-success .whpx-help-icon {
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+
+.whpx-help-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.whpx-help-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.whpx-help-copy strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.whpx-help-copy p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.whpx-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.whpx-help-actions .btn-primary {
+  border-color: var(--action-glass-control-border);
+}
+
+.whpx-help-status {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--text-primary);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.whpx-help-status.is-success {
+  color: var(--status-success);
+}
+
+.whpx-help-status.is-calm {
+  color: var(--text-primary);
+}
+
+.provision-blocker {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(var(--status-warning-bg), var(--status-warning-bg)), var(--surface-popover);
+  border: 1px solid var(--status-warning);
+  box-shadow: inset 0 1px 0 var(--status-warning-border);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.provision-blocker svg {
+  width: 15px;
+  height: 15px;
+  color: var(--status-warning);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.sysapp-setup-sheet .whpx-help-card {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.sysapp-setup-sheet .whpx-help-actions .btn {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 11.5px;
 }
 
 .wsm-control-panel {
@@ -3020,7 +3176,7 @@ html[data-motion-ready="true"] .seg-thumb {
   align-items: flex-end;
   gap: 8px;
   z-index: 60;
-  max-width: calc(100vw - 32px);
+  max-width: min(460px, calc(100vw - 32px));
   pointer-events: none;
 }
 
@@ -3028,6 +3184,9 @@ html[data-motion-ready="true"] .seg-thumb {
   display: flex;
   align-items: center;
   gap: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
   padding: 10px 14px;
   border-radius: var(--radius-md);
   background: var(--surface-popover);
@@ -3038,6 +3197,11 @@ html[data-motion-ready="true"] .seg-thumb {
   font-size: 12.5px;
   pointer-events: auto;
   animation: blur-fade-in 180ms var(--ease-out-expo);
+}
+
+.toast span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 :root[data-material="solid"] .glass-menu,
@@ -3105,6 +3269,8 @@ html[data-motion-ready="true"] .theme-group,
 html[data-motion-ready="true"] .segmented,
 html[data-motion-ready="true"] .wsm-guided-panel,
 html[data-motion-ready="true"] .wsm-check-item,
+html[data-motion-ready="true"] .whpx-help-card,
+html[data-motion-ready="true"] .provision-blocker,
 html[data-motion-ready="true"] .det-item,
 html[data-motion-ready="true"] .mode-switch-row,
 html[data-motion-ready="true"] .insp-options,
@@ -3356,5 +3522,9 @@ html[data-motion-ready="true"] .consent-box {
   }
   .state-spinner {
     animation: none !important;
+  }
+  .wsm-prov-fill.is-active::after {
+    animation: none !important;
+    display: none;
   }
 }

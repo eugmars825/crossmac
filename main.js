@@ -327,6 +327,10 @@ ipcMain.handle("set-dmg-association", async (_event, mode) => {
   return winOs.setDmgAssociation(String(mode));
 });
 
+ipcMain.handle("enable-windows-whpx", async () => winOs.enableWindowsWhpx());
+
+ipcMain.handle("open-windows-features", async () => winOs.openWindowsFeatures());
+
 ipcMain.handle("get-settings", () => bottles.readSettings());
 
 ipcMain.handle("save-settings", (_event, changes) => {

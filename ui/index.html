@@ -395,6 +395,23 @@
                   </div>
                 </div>
 
+                <div class="whpx-help-card" id="wsm-whpx-help" role="region" aria-labelledby="wsm-whpx-help-title" hidden>
+                  <div class="whpx-help-head">
+                    <span class="whpx-help-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                    </span>
+                    <div class="whpx-help-copy">
+                      <strong id="wsm-whpx-help-title">Turn on Windows Hypervisor Platform (required for macOS)</strong>
+                      <p id="wsm-whpx-help-desc">macOS apps need Windows Hypervisor Platform turned on. Click the button below, approve the Windows prompt, and restart Windows once.</p>
+                    </div>
+                  </div>
+                  <div class="whpx-help-actions">
+                    <button class="btn btn-primary btn-compact" id="btn-wsm-enable-whpx" type="button">Enable WHPX (1 click)</button>
+                    <button class="btn btn-secondary btn-compact" id="btn-wsm-open-features" type="button">Open Windows Features</button>
+                  </div>
+                  <p class="whpx-help-status" id="wsm-whpx-help-status" role="status" aria-live="polite" hidden></p>
+                </div>
+
                 <div class="wsm-guided-actions">
                   <p class="wsm-disclosure" id="wsm-runtime-status">CrossMac downloads and SHA-256 verifies its built-in portable macOS engine (~122 MB), then provisions macOS directly from Apple (~20 GB, ~40 to 60 min).</p>
                   <div class="wsm-action-btns">
@@ -408,7 +425,11 @@
                 </div>
 
                 <div class="wsm-provision-panel" id="wsm-provision-panel" hidden>
-                  <p class="wsm-ctrl-note">Engine ready. First-time macOS provisioning downloads macOS directly from Apple (~20 GB disk, ~40 to 60 minutes). CrossMac never redistributes macOS.</p>
+                  <p class="wsm-ctrl-note">One-time setup: ~5 to 15 min Apple download + ~25 to 45 min auto-install (~20 GB disk). Apps launch in seconds afterward. CrossMac never redistributes macOS.</p>
+                  <div class="provision-blocker" id="wsm-provision-blocker" role="alert" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                    <span id="wsm-provision-blocker-text"></span>
+                  </div>
                   <label class="consent-check" for="wsm-accept-sla">
                     <span class="consent-control">
                       <input type="checkbox" id="wsm-accept-sla">
@@ -695,6 +716,22 @@
               <div class="wsm-check-detail">Virtual Metal acceleration</div>
             </div>
           </div>
+          <div class="whpx-help-card" id="setup-whpx-help" role="region" aria-labelledby="setup-whpx-help-title" hidden>
+            <div class="whpx-help-head">
+              <span class="whpx-help-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+              </span>
+              <div class="whpx-help-copy">
+                <strong id="setup-whpx-help-title">Turn on Windows Hypervisor Platform (required for macOS)</strong>
+                <p id="setup-whpx-help-desc">macOS apps need Windows Hypervisor Platform turned on. Click the button below, approve the Windows prompt, and restart Windows once.</p>
+              </div>
+            </div>
+            <div class="whpx-help-actions">
+              <button class="btn btn-primary btn-compact" id="btn-setup-enable-whpx" type="button">Enable WHPX (1 click)</button>
+              <button class="btn btn-secondary btn-compact" id="btn-setup-open-features" type="button">Open Windows Features</button>
+            </div>
+            <p class="whpx-help-status" id="setup-whpx-help-status" role="status" aria-live="polite" hidden></p>
+          </div>
           <p class="setup-step-note" id="setup-step1-note" hidden></p>
         </section>
 
@@ -720,8 +757,12 @@
             <h3 id="setup-step3-title">Provision macOS Runtime (~20 GB, ~40 to 60 min)</h3>
             <span class="badge badge-neutral" id="setup-step3-badge">Complete Step 2 first</span>
           </div>
-          <p class="setup-step-desc" id="setup-step3-desc">Downloads macOS directly from Apple on first setup. CrossMac never redistributes macOS.</p>
+          <p class="setup-step-desc" id="setup-step3-desc">One-time setup: ~5 to 15 min Apple download + ~25 to 45 min auto-install (~20 GB disk). Apps launch in seconds afterward. CrossMac never redistributes macOS.</p>
           <div class="setup-step3-controls" id="setup-step3-controls">
+            <div class="provision-blocker" id="setup-step3-blocker" role="alert" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+              <span id="setup-step3-blocker-text"></span>
+            </div>
             <label class="consent-check" for="setup-accept-sla">
               <span class="consent-control">
                 <input type="checkbox" id="setup-accept-sla" disabled>
