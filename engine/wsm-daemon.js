@@ -82,6 +82,9 @@ function requestWsmd(method, apiPath, body = null, { baseUrl = DEFAULT_WSMD_BASE
 
 function findWsmdExecutable(wsmInfo) {
   if (!wsmInfo || typeof wsmInfo !== "object") return null;
+  if (wsmInfo.wsmdPath && fs.existsSync(wsmInfo.wsmdPath)) {
+    return wsmInfo.wsmdPath;
+  }
   const ref = wsmInfo.wsmPath || wsmInfo.launcherPath || "";
   if (!ref) return null;
   const cand = path.join(path.dirname(ref), "wsmd.exe");
@@ -288,11 +291,18 @@ async function installAppViaWsmd(filePath, {
   onLog = () => {},
   pollIntervalMs = 500,
   timeoutMs = 180000,
+  isCanceled = () => false,
 } = {}) {
   const target = String(filePath || "").trim();
   if (!target) throw new Error("Package path is required for macOS app install.");
+  if (isCanceled()) {
+    return { ok: false, canceled: true, status: null, error: "Canceled by user." };
+  }
   if (baseUrl === DEFAULT_WSMD_BASE) {
     await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  if (isCanceled()) {
+    return { ok: false, canceled: true, status: null, error: "Canceled by user." };
   }
   const startRes = await requestWsmd("POST", "/api/apps/install", target, {
     baseUrl,
@@ -305,7 +315,13 @@ async function installAppViaWsmd(filePath, {
   let lastSig = "";
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (isCanceled()) {
+      return { ok: false, canceled: true, status: null, error: "Canceled by user." };
+    }
     await new Promise((r) => setTimeout(r, pollIntervalMs));
+    if (isCanceled()) {
+      return { ok: false, canceled: true, status: null, error: "Canceled by user." };
+    }
     let poll;
     try {
       poll = await requestWsmd("GET", "/api/apps/install/status", null, { baseUrl, timeoutMs: 5000 });

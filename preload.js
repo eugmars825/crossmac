@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld("crossmac", {
   openWindowsFeatures: () => ipcRenderer.invoke("open-windows-features"),
   detectOptionalRunners: () => ipcRenderer.invoke("detect-optional-runners"),
   runOptionalRunner: (filePath) => ipcRenderer.invoke("run-optional-runner", String(filePath)),
+  cancelOptionalRunner: () => ipcRenderer.invoke("cancel-optional-runner"),
   getSystemApps: () => ipcRenderer.invoke("get-system-apps"),
   launchSystemApp: (bundleId) => ipcRenderer.invoke("launch-system-app", bundleId == null ? "" : String(bundleId)),
   probeWsmHost: () => ipcRenderer.invoke("probe-wsm-host"),

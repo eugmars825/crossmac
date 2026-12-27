@@ -90,9 +90,12 @@ function main() {
       assert.equal(reloaded.windowMaterial, "acrylic");
     });
 
-    test("package.json version is 1.1.2 and main.js / preload.js pass node --check", () => {
+    test("package.json version is >= 1.1.2 and main.js / preload.js pass node --check", () => {
       const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-      assert.equal(pkg.version, "1.1.2");
+      assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+      const [maj, min, pat] = pkg.version.split(".").map(Number);
+      const atLeast112 = maj > 1 || (maj === 1 && (min > 1 || (min === 1 && pat >= 2)));
+      assert.equal(atLeast112, true, `Expected version >= 1.1.2, got ${pkg.version}`);
 
       execFileSync(nodeExe, ["--check", path.join(root, "main.js")], { windowsHide: true });
       execFileSync(nodeExe, ["--check", path.join(root, "preload.js")], { windowsHide: true });
@@ -105,7 +108,7 @@ function main() {
 
       const optSrc = fs.readFileSync(path.join(root, "engine", "optional-runner.js"), "utf8");
       assert.equal(optSrc.includes("CrossMac/1.1.1"), false, "Found stale CrossMac/1.1.1 User-Agent");
-      assert.ok(optSrc.includes("CrossMac/1.1.2"), "Expected CrossMac/1.1.2 User-Agent");
+      assert.ok(optSrc.includes(`CrossMac/${pkg.version}`), `Expected CrossMac/${pkg.version} User-Agent`);
     });
 
     test("owned files contain zero em dashes", () => {

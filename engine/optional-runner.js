@@ -165,16 +165,294 @@ function buildWsmEnv(wsmInfo) {
   return process.env;
 }
 
+function readTrimmedFile(filePath) {
+  try {
+    return fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function unquoteTomlValue(quote, raw) {
+  if (quote === "'") return raw;
+  return String(raw || "")
+    .replace(/\\\\/g, "\\")
+    .replace(/\\"/g, '"')
+    .replace(/\\t/g, "\t")
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\r");
+}
+
+function escapeTomlValue(quote, value) {
+  if (quote === "'") return String(value);
+  return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function parseVmsTomlDirs(content) {
+  const dirs = [];
+  const re = /^\s*dir\s*=\s*(?:'([^']*)'|"((?:[^"\\]|\\.)*)")\s*(?:#.*)?$/gm;
+  let m;
+  while ((m = re.exec(String(content || ""))) !== null) {
+    const val = m[1] !== undefined ? unquoteTomlValue("'", m[1]) : unquoteTomlValue('"', m[2]);
+    if (val) dirs.push(val);
+  }
+  return dirs;
+}
+
+function readReadyMarker(markerPath) {
+  if (!fs.existsSync(markerPath)) {
+    return { exists: false, vmName: "wsm-default", data: null };
+  }
+  try {
+    const parsed = JSON.parse(readTrimmedFile(markerPath) || "{}");
+    const vmName = typeof parsed?.vm === "string" && parsed.vm.trim() ? parsed.vm.trim() : "wsm-default";
+    return { exists: true, vmName, data: parsed };
+  } catch {
+    return { exists: true, vmName: "wsm-default", data: null };
+  }
+}
+
+function isPathInsideDir(targetPath, parentDir) {
+  const norm = (p) => {
+    const resolved = path.resolve(String(p || ""));
+    return process.platform === "win32"
+      ? resolved.toLowerCase().replace(/[\\/]+$/, "")
+      : resolved.replace(/\/+$/, "");
+  };
+  const t = norm(targetPath);
+  const p = norm(parentDir);
+  if (!t || !p) return false;
+  return t === p || t.startsWith(`${p}${path.sep}`);
+}
+
+function unlinkLinkSafe(linkPath) {
+  try {
+    fs.unlinkSync(linkPath);
+  } catch (err) {
+    if (err && (err.code === "EISDIR" || err.code === "EPERM")) {
+      fs.rmdirSync(linkPath);
+    } else if (!err || err.code !== "ENOENT") {
+      throw err;
+    }
+  }
+}
+
+function safeRemoveDirPreservingJunctionTargets(dirPath) {
+  if (!dirPath) return;
+  let rootStat;
+  try {
+    rootStat = fs.lstatSync(dirPath);
+  } catch (err) {
+    if (err && err.code === "ENOENT") return;
+    throw err;
+  }
+  if (rootStat.isSymbolicLink()) {
+    unlinkLinkSafe(dirPath);
+    return;
+  }
+  if (!rootStat.isDirectory()) {
+    try { fs.unlinkSync(dirPath); } catch (err) { if (!err || err.code !== "ENOENT") throw err; }
+    return;
+  }
+
+  const stripLinksRecursive = (currentDir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(currentDir);
+    } catch (err) {
+      if (err && err.code === "ENOENT") return;
+      throw err;
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(currentDir, entry);
+      let st;
+      try {
+        st = fs.lstatSync(fullPath);
+      } catch (err) {
+        if (err && err.code === "ENOENT") continue;
+        throw err;
+      }
+      if (st.isSymbolicLink()) {
+        unlinkLinkSafe(fullPath);
+      } else if (st.isDirectory()) {
+        stripLinksRecursive(fullPath);
+      }
+    }
+  };
+
+  stripLinksRecursive(dirPath);
+  fs.rmSync(dirPath, { recursive: true, force: true });
+}
+
+function reconcileWsmRuntimeStorage(wsmRoot, { targetRoot = wsmRoot } = {}) {
+  const result = {
+    storagePath: null,
+    repairedJunctions: [],
+    rewroteVmsToml: false,
+  };
+  if (!wsmRoot || !fs.existsSync(wsmRoot)) return result;
+  const canonicalRoot = targetRoot || wsmRoot;
+
+  const storageTxtPath = path.join(wsmRoot, "runtime", "config", "storage-path.txt");
+  const configuredStorage = readTrimmedFile(storageTxtPath);
+  if (configuredStorage && fs.existsSync(configuredStorage)) {
+    result.storagePath = configuredStorage;
+    const links = [
+      {
+        linkPath: path.join(wsmRoot, "runtime", "reims-ctl", "vms"),
+        targetPath: path.join(configuredStorage, "vms"),
+      },
+      {
+        linkPath: path.join(wsmRoot, "runtime", "reims-ctl", "installers"),
+        targetPath: path.join(configuredStorage, "installers"),
+      },
+      {
+        linkPath: path.join(wsmRoot, "cache", "tmp"),
+        targetPath: path.join(configuredStorage, "tmp"),
+      },
+    ];
+    for (const { linkPath, targetPath } of links) {
+      if (!fs.existsSync(targetPath)) continue;
+      let stat = null;
+      try {
+        stat = fs.lstatSync(linkPath);
+      } catch (err) {
+        if (!err || err.code !== "ENOENT") continue;
+      }
+      if (!stat) {
+        fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+        fs.symlinkSync(targetPath, linkPath, "junction");
+        result.repairedJunctions.push(linkPath);
+        continue;
+      }
+      if (stat.isSymbolicLink()) {
+        let currentTarget = "";
+        try { currentTarget = fs.readlinkSync(linkPath); } catch { currentTarget = ""; }
+        const targetReachable = fs.existsSync(linkPath);
+        const normPath = (p) => process.platform === "win32"
+          ? path.resolve(p).toLowerCase().replace(/[\\/]+$/, "")
+          : path.resolve(p).replace(/\/+$/, "");
+        const matches = currentTarget && normPath(currentTarget) === normPath(targetPath);
+        if (!targetReachable || !matches) {
+          unlinkLinkSafe(linkPath);
+          fs.symlinkSync(targetPath, linkPath, "junction");
+          result.repairedJunctions.push(linkPath);
+        }
+        continue;
+      }
+      if (stat.isDirectory()) {
+        let entries = [];
+        try { entries = fs.readdirSync(linkPath); } catch { entries = ["__err__"]; }
+        if (entries.length === 0) {
+          fs.rmdirSync(linkPath);
+          fs.symlinkSync(targetPath, linkPath, "junction");
+          result.repairedJunctions.push(linkPath);
+        }
+      }
+    }
+  }
+
+  const vmsTomlPath = path.join(wsmRoot, "runtime", "config", "reims-ctl", "vms.toml");
+  if (fs.existsSync(vmsTomlPath)) {
+    const readyInfo = readReadyMarker(path.join(wsmRoot, "runtime", "config", "runtime-ready.json"));
+    const original = fs.readFileSync(vmsTomlPath, "utf8");
+    const eol = original.includes("\r\n") ? "\r\n" : "\n";
+    const lines = original.split(/\r?\n/);
+    let sectionVmName = "";
+    let changed = false;
+
+    const updated = lines.map((line) => {
+      const sectionMatch = line.match(/^\s*\[vms\.([^\]]+)\]\s*(?:#.*)?$/);
+      if (sectionMatch) {
+        sectionVmName = sectionMatch[1].trim().replace(/^['"]|['"]$/g, "");
+        return line;
+      }
+      if (/^\s*\[\[/.test(line)) {
+        sectionVmName = "";
+        return line;
+      }
+      const nameMatch = line.match(/^\s*name\s*=\s*(?:'([^']*)'|"((?:[^"\\]|\\.)*)")\s*(?:#.*)?$/);
+      if (nameMatch) {
+        sectionVmName = nameMatch[1] !== undefined
+          ? unquoteTomlValue("'", nameMatch[1]).trim()
+          : unquoteTomlValue('"', nameMatch[2]).trim();
+        return line;
+      }
+      const dirMatch = line.match(/^(\s*dir\s*=\s*)(?:'([^']*)'|"((?:[^"\\]|\\.)*)")(\s*(?:#.*)?)$/);
+      if (!dirMatch) return line;
+      const prefix = dirMatch[1];
+      const quote = dirMatch[2] !== undefined ? "'" : '"';
+      const rawVal = dirMatch[2] !== undefined ? dirMatch[2] : dirMatch[3];
+      const suffix = dirMatch[4] || "";
+      const parsedDir = unquoteTomlValue(quote, rawVal);
+      if (!parsedDir || isPathInsideDir(parsedDir, canonicalRoot)) return line;
+
+      const candidateNames = [
+        path.basename(parsedDir.replace(/[\\/]+$/, "")),
+        sectionVmName,
+        readyInfo.vmName,
+      ].filter(Boolean);
+
+      for (const vmName of candidateNames) {
+        const localDir = path.join(wsmRoot, "runtime", "reims-ctl", "vms", vmName);
+        if (fs.existsSync(path.join(localDir, "vm.toml"))) {
+          const scopedDir = path.join(canonicalRoot, "runtime", "reims-ctl", "vms", vmName);
+          changed = true;
+          return `${prefix}${quote}${escapeTomlValue(quote, scopedDir)}${quote}${suffix}`;
+        }
+      }
+      return line;
+    });
+
+    if (changed) {
+      fs.writeFileSync(vmsTomlPath, updated.join(eol), "utf8");
+      result.rewroteVmsToml = true;
+    }
+  }
+
+  return result;
+}
+
 function makeWsmInfo({ wsmPath = null, launcherPath = null, wsmRoot = null, source = "external" }) {
   if (!wsmPath && !launcherPath) return null;
   const resolvedRoot = wsmRoot || path.resolve(path.dirname(wsmPath || launcherPath), "..");
+  const wsmdPath = path.join(resolvedRoot, "bin", "wsmd.exe");
+  const wsmdExists = fs.existsSync(wsmdPath);
+  const configuredStoragePath = readTrimmedFile(path.join(resolvedRoot, "runtime", "config", "storage-path.txt"));
   const readyMarker = path.join(resolvedRoot, "runtime", "config", "runtime-ready.json");
+  const readyInfo = readReadyMarker(readyMarker);
+  const readyMarkerExists = readyInfo.exists;
+  const vmName = readyInfo.vmName || "wsm-default";
+
+  let vmExists = fs.existsSync(path.join(resolvedRoot, "runtime", "reims-ctl", "vms", vmName, "vm.toml"));
+  if (!vmExists && configuredStoragePath) {
+    vmExists = fs.existsSync(path.join(configuredStoragePath, "vms", vmName, "vm.toml"));
+  }
+  if (!vmExists) {
+    const vmsTomlPath = path.join(resolvedRoot, "runtime", "config", "reims-ctl", "vms.toml");
+    if (fs.existsSync(vmsTomlPath)) {
+      const dirs = parseVmsTomlDirs(readTrimmedFile(vmsTomlPath));
+      vmExists = dirs.some((dir) => fs.existsSync(path.join(dir, "vm.toml")));
+    }
+  }
+
+  const engineIncomplete = Boolean(!wsmdExists || !wsmPath || !launcherPath);
+  const runtimeMissingVm = Boolean(readyMarkerExists && !vmExists);
+  const storagePath = configuredStoragePath || path.join(resolvedRoot, "runtime", "reims-ctl");
+
   return {
     wsmPath,
     launcherPath,
+    wsmdPath,
+    wsmdExists,
     wsmRoot: resolvedRoot,
     source,
-    provisioned: fs.existsSync(readyMarker),
+    engineIncomplete,
+    readyMarkerExists,
+    vmExists,
+    runtimeMissingVm,
+    storagePath,
+    provisioned: Boolean(wsmdExists && readyMarkerExists && vmExists),
   };
 }
 
@@ -525,6 +803,11 @@ async function probeWsmHostReadiness(homeDir = os.homedir(), opts = {}) {
       available: Boolean(wsmInfo),
       source: wsmInfo?.source || null,
       provisioned: Boolean(wsmInfo?.provisioned),
+      wsmdExists: Boolean(wsmInfo?.wsmdExists),
+      engineIncomplete: Boolean(wsmInfo?.engineIncomplete),
+      runtimeMissingVm: Boolean(wsmInfo?.runtimeMissingVm),
+      vmExists: Boolean(wsmInfo?.vmExists),
+      storagePath: wsmInfo?.storagePath || null,
       wsmPath: wsmInfo?.wsmPath || null,
       launcherPath: wsmInfo?.launcherPath || null,
       wsmRoot,
@@ -609,7 +892,7 @@ async function readResponseText(rawUrl, opts) {
 async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTestOrigin = false } = {}) {
   const text = await readResponseText(apiUrl, {
     headers: {
-      "User-Agent": "CrossMac/1.1.2",
+      "User-Agent": "CrossMac/1.1.3",
       "Accept": "application/vnd.github+json",
     },
     timeoutMs: 15000,
@@ -693,17 +976,41 @@ async function renameDirWithRetry(src, dst, { attempts = 8, baseDelayMs = 250, r
 }
 
 function copyUserStateEntry(src, dst) {
-  if (!fs.existsSync(src)) return;
-  const stat = fs.lstatSync(src);
+  let stat;
+  try {
+    stat = fs.lstatSync(src);
+  } catch {
+    return;
+  }
   if (stat.isSymbolicLink()) {
     const target = fs.readlinkSync(src);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
-    if (fs.existsSync(dst)) fs.rmSync(dst, { recursive: true, force: true });
+    safeRemoveDirPreservingJunctionTargets(dst);
     fs.symlinkSync(target, dst, "junction");
   } else if (stat.isDirectory()) {
     fs.mkdirSync(dst, { recursive: true });
-    fs.cpSync(src, dst, { recursive: true, force: true });
+    for (const name of fs.readdirSync(src)) {
+      copyUserStateEntry(path.join(src, name), path.join(dst, name));
+    }
+  } else {
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
   }
+}
+
+function cleanupStaleEngineSiblings(destRoot, skipPaths = new Set()) {
+  try {
+    const parent = path.dirname(destRoot);
+    const base = path.basename(destRoot);
+    if (!fs.existsSync(parent)) return;
+    for (const entry of fs.readdirSync(parent)) {
+      if (entry.startsWith(`${base}.staging-`) || entry.startsWith(`${base}.prev-`)) {
+        const full = path.join(parent, entry);
+        if (skipPaths.has(path.resolve(full))) continue;
+        try { safeRemoveDirPreservingJunctionTargets(full); } catch { /* ignore */ }
+      }
+    }
+  } catch { /* ignore */ }
 }
 
 async function installBuiltInMacOsEngine({
@@ -734,6 +1041,7 @@ async function installBuiltInMacOsEngine({
   const stagingDir = `${destRoot}.staging-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const prevDir = `${destRoot}.prev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   let movedOld = false;
+  let swapSucceeded = false;
 
   try {
     let expectedSha256 = null;
@@ -742,7 +1050,7 @@ async function installBuiltInMacOsEngine({
         throw new Error("Refusing portable engine checksum URL outside official GitHub Releases.");
       }
       const shaText = await readResponseText(meta.portableSha256Url, {
-        headers: { "User-Agent": "CrossMac/1.1.2" },
+        headers: { "User-Agent": "CrossMac/1.1.3" },
         timeoutMs: 15000,
         allowTestOrigin,
       });
@@ -751,7 +1059,7 @@ async function installBuiltInMacOsEngine({
     }
 
     const res = await httpRequestWithRedirects(meta.portableZipUrl, {
-      headers: { "User-Agent": "CrossMac/1.1.2" },
+      headers: { "User-Agent": "CrossMac/1.1.3" },
       timeoutMs: 120000,
       allowTestOrigin,
     });
@@ -837,20 +1145,31 @@ async function installBuiltInMacOsEngine({
         path.join("runtime", "apps"),
         path.join("runtime", "reims-ctl", "vms"),
         path.join("runtime", "reims-ctl", "installers"),
+        path.join("cache", "tmp"),
+        path.join("cache", "reims-util"),
       ];
       for (const rel of preserveRel) {
         copyUserStateEntry(path.join(destRoot, rel), path.join(extractedRoot, rel));
       }
+      reconcileWsmRuntimeStorage(extractedRoot, { targetRoot: destRoot });
       await renameDirWithRetry(destRoot, prevDir);
       movedOld = true;
     }
 
     fs.mkdirSync(path.dirname(destRoot), { recursive: true });
     await renameDirWithRetry(extractedRoot, destRoot);
-    if (movedOld) {
-      try { fs.rmSync(prevDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    swapSucceeded = true;
+
+    for (const reqExe of ["wsmd.exe", "wsm.exe", "wsmlaunch.exe"]) {
+      if (!fs.existsSync(path.join(destRoot, "bin", reqExe))) {
+        throw new Error(`Installed macOS engine is missing bin/${reqExe} after swap.`);
+      }
     }
-    try { if (fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true }); } catch { /* ignore */ }
+
+    if (movedOld) {
+      try { safeRemoveDirPreservingJunctionTargets(prevDir); } catch { /* ignore */ }
+    }
+    try { safeRemoveDirPreservingJunctionTargets(stagingDir); } catch { /* ignore */ }
     try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch { /* ignore */ }
 
     onProgress({ phase: "ready", percent: 100, receivedBytes, totalBytes: totalBytes || receivedBytes, version: meta.version });
@@ -864,12 +1183,22 @@ async function installBuiltInMacOsEngine({
       source: "embedded",
     };
   } catch (err) {
-    if (movedOld && !fs.existsSync(destRoot) && fs.existsSync(prevDir)) {
-      try { fs.renameSync(prevDir, destRoot); } catch { /* ignore restore */ }
+    if (movedOld && fs.existsSync(prevDir)) {
+      if (swapSucceeded && fs.existsSync(destRoot)) {
+        try { safeRemoveDirPreservingJunctionTargets(destRoot); } catch { /* ignore */ }
+      }
+      if (!fs.existsSync(destRoot)) {
+        try { fs.renameSync(prevDir, destRoot); } catch { /* ignore restore */ }
+      }
     }
     try { if (fs.existsSync(zipPartPath)) fs.unlinkSync(zipPartPath); } catch { /* ignore */ }
-    try { if (fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true }); } catch { /* ignore */ }
     throw err;
+  } finally {
+    const skip = new Set();
+    if (movedOld && !fs.existsSync(destRoot) && fs.existsSync(prevDir)) {
+      skip.add(path.resolve(prevDir));
+    }
+    cleanupStaleEngineSiblings(destRoot, skip);
   }
 }
 
@@ -898,7 +1227,7 @@ async function downloadOfficialWsmInstaller({
       throw new Error("Refusing macOS engine checksum URL outside official GitHub Releases.");
     }
     const shaText = await readResponseText(meta.sha256Url, {
-      headers: { "User-Agent": "CrossMac/1.1.2" },
+      headers: { "User-Agent": "CrossMac/1.1.3" },
       timeoutMs: 15000,
       allowTestOrigin,
     });
@@ -909,7 +1238,7 @@ async function downloadOfficialWsmInstaller({
   let res;
   try {
     res = await httpRequestWithRedirects(meta.installerUrl, {
-      headers: { "User-Agent": "CrossMac/1.1.2" },
+      headers: { "User-Agent": "CrossMac/1.1.3" },
       timeoutMs: 60000,
       allowTestOrigin,
     });
@@ -1062,6 +1391,11 @@ async function detectOptionalRunners(rawConfig) {
     available: Boolean(wsmInfo),
     source: wsmInfo?.source || null,
     provisioned: Boolean(wsmInfo?.provisioned),
+    wsmdExists: Boolean(wsmInfo?.wsmdExists),
+    engineIncomplete: Boolean(wsmInfo?.engineIncomplete),
+    runtimeMissingVm: Boolean(wsmInfo?.runtimeMissingVm),
+    vmExists: Boolean(wsmInfo?.vmExists),
+    storagePath: wsmInfo?.storagePath || null,
     label: "Built-in macOS Engine",
     path: wsmInfo ? (wsmInfo.launcherPath || wsmInfo.wsmPath) : null,
     wsmPath: wsmInfo ? wsmInfo.wsmPath : null,
@@ -1100,6 +1434,44 @@ async function detectOptionalRunners(rawConfig) {
   };
 }
 
+let activeOptionalRunner = null;
+
+function terminateProcessTree(proc) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  const pid = proc.pid;
+  if (process.platform === "win32" && Number.isInteger(pid) && pid > 0) {
+    try {
+      const killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
+        windowsHide: true,
+        stdio: "ignore",
+      });
+      killer.on("error", () => {
+        try { proc.kill("SIGKILL"); } catch { /* ignore */ }
+      });
+      killer.unref();
+    } catch {
+      try { proc.kill("SIGKILL"); } catch { /* ignore */ }
+    }
+  } else {
+    try { proc.kill("SIGKILL"); } catch { /* ignore */ }
+  }
+}
+
+function cancelOptionalRunner() {
+  if (!activeOptionalRunner) {
+    return { ok: true, canceled: false };
+  }
+  const active = activeOptionalRunner;
+  if (active.canceled) {
+    return { ok: true, canceled: true };
+  }
+  active.canceled = true;
+  try {
+    active.cancelFn();
+  } catch { /* ignore */ }
+  return { ok: true, canceled: true };
+}
+
 async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, extraOpts = {}) {
   const cfg = normalizeOptionalRunner(rawConfig);
   if (!cfg.enabled) {
@@ -1110,95 +1482,239 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
   const targetExists = Boolean(absTarget && fs.existsSync(absTarget));
   const bundleId = String(extraOpts?.bundleId || "").trim();
 
-  const detected = await detectOptionalRunners(cfg);
-  if (!detected.resolved) {
-    throw new Error("No configured optional runner is available on this computer.");
-  }
+  const active = {
+    proc: null,
+    runner: "",
+    canceled: false,
+    cancelFn: () => {
+      active.canceled = true;
+    },
+  };
+  activeOptionalRunner = active;
 
-  let exe;
-  let args;
-  const runnerId = detected.resolved.id;
-  const runnerLabel = detected.resolved.label;
+  try {
+    const detected = await detectOptionalRunners(cfg);
+    if (active.canceled) {
+      return { ok: false, canceled: true, error: "Canceled by user.", runner: active.runner || "Optional runner" };
+    }
+    if (!detected.resolved) {
+      throw new Error("No configured optional runner is available on this computer.");
+    }
 
-  if (runnerId === "custom") {
-    if (!targetExists) {
-      throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
-    }
-    const inv = buildCustomInvocation(cfg.customCommand, absTarget);
-    exe = inv.exe;
-    args = inv.args;
-  } else if (runnerId === "wsm") {
-    const registeredInWsm = bundleId && detected.wsm.wsmPath
-      ? await isBundleRegisteredInWsm(detected.wsm.wsmPath, bundleId, detected.wsm)
-      : false;
-    if (!targetExists && !registeredInWsm) {
-      throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
-    }
-    if (registeredInWsm && bundleId) {
-      const daemonUp = await wsmDaemon.isWsmdHealthy();
-      if (daemonUp) {
-        try {
-          const dres = await wsmDaemon.launchAppViaWsmd(bundleId, { wsmInfo: detected.wsm });
-          if (dres.ok) {
-            onLog(`[macOS engine] Launched ${bundleId}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
-            if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
-            return { ok: true, code: 0, runner: runnerLabel, daemon: true, hint: dres.hint || "" };
-          }
-        } catch { /* fall back to wsmlaunch.exe */ }
+    let exe;
+    let args;
+    const runnerId = detected.resolved.id;
+    const runnerLabel = detected.resolved.label;
+    active.runner = runnerLabel;
+
+    if (runnerId === "custom") {
+      if (!targetExists) {
+        throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
       }
-    }
-    const inv = buildWsmInvocation(
-      detected.wsm,
-      targetExists ? absTarget : "",
-      { bundleId, registeredInWsm }
-    );
-    exe = inv.exe;
-    args = inv.args;
-    if (inv.action === "launch-bundle") {
-      onLog(`[macOS engine] Launching registered app ${bundleId}\n`);
-    } else if (inv.action === "install") {
-      onLog(`[macOS engine] Installing ${path.basename(absTarget)}\n`);
+      const inv = buildCustomInvocation(cfg.customCommand, absTarget);
+      exe = inv.exe;
+      args = inv.args;
+    } else if (runnerId === "wsm") {
+      if (!detected.wsm.wsmdExists || detected.wsm.engineIncomplete) {
+        return {
+          ok: false,
+          code: 1,
+          runner: runnerLabel,
+          needsEngineRepair: true,
+          error: "Built-in macOS Engine files are incomplete (runtime service missing). Open Settings and click Repair Built-in Engine.",
+        };
+      }
+      if (!detected.wsm.provisioned) {
+        return {
+          ok: false,
+          code: 1,
+          runner: runnerLabel,
+          needsProvisioning: true,
+          error: detected.wsm.runtimeMissingVm
+            ? `No macOS VM disk was found in ${detected.wsm.storagePath}. Open Settings to attach an existing runtime or provision macOS.`
+            : "macOS runtime is not provisioned yet. Open Settings or click a Built-in macOS System App to finish setup.",
+        };
+      }
+
+      const registeredInWsm = bundleId && detected.wsm.wsmPath
+        ? await isBundleRegisteredInWsm(detected.wsm.wsmPath, bundleId, detected.wsm)
+        : false;
+      if (active.canceled) {
+        return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+      }
+      if (!targetExists && !registeredInWsm) {
+        throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
+      }
+      if (registeredInWsm && bundleId) {
+        const daemonUp = await wsmDaemon.isWsmdHealthy();
+        if (active.canceled) {
+          return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+        }
+        if (daemonUp) {
+          try {
+            const dres = await wsmDaemon.launchAppViaWsmd(bundleId, { wsmInfo: detected.wsm });
+            if (active.canceled) {
+              return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+            }
+            if (dres.ok) {
+              onLog(`[macOS engine] Launched ${bundleId}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
+              if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
+              return { ok: true, code: 0, runner: runnerLabel, daemon: true, hint: dres.hint || "" };
+            }
+          } catch { /* fall back to wsmlaunch.exe */ }
+        }
+      }
+      if (!registeredInWsm && targetExists) {
+        try {
+          const daemonReady = (await wsmDaemon.isWsmdHealthy())
+            || (await wsmDaemon.ensureWsmdRunning(detected.wsm).then(() => true, () => false));
+          if (active.canceled) {
+            return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+          }
+          if (daemonReady) {
+            onLog(`[macOS engine] Installing ${path.basename(absTarget)} via runtime service\n`);
+            const ires = await wsmDaemon.installAppViaWsmd(absTarget, {
+              wsmInfo: detected.wsm,
+              onLog,
+              timeoutMs: 180000,
+              isCanceled: () => active.canceled,
+            });
+            if (active.canceled || ires.canceled) {
+              return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+            }
+            if (ires.ok) {
+              return { ok: true, code: 0, runner: runnerLabel, daemon: true };
+            }
+            return {
+              ok: false,
+              code: 1,
+              runner: runnerLabel,
+              daemon: true,
+              error: ires.error || "macOS app install failed.",
+            };
+          }
+        } catch {
+          if (active.canceled) {
+            return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+          }
+          /* fall back to wsmlaunch.exe when daemon route is unavailable */
+        }
+      }
+      const inv = buildWsmInvocation(
+        detected.wsm,
+        targetExists ? absTarget : "",
+        { bundleId, registeredInWsm }
+      );
+      exe = inv.exe;
+      args = inv.args;
+      if (inv.action === "launch-bundle") {
+        onLog(`[macOS engine] Launching registered app ${bundleId}\n`);
+      } else if (inv.action === "install") {
+        onLog(`[macOS engine] Installing ${path.basename(absTarget)}\n`);
+      } else {
+        onLog(`[macOS engine] Opening ${path.basename(absTarget)}\n`);
+      }
+    } else if (runnerId === "wsl-darling") {
+      if (!targetExists) {
+        throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
+      }
+      exe = detected.wslDarling.wslPath;
+      const { stdout } = await execFileAsync(exe, ["--", "wslpath", "-a", absTarget], {
+        windowsHide: true,
+        timeout: 5000,
+      });
+      if (active.canceled) {
+        return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+      }
+      const linuxPath = stdout.trim().split(/\r?\n/)[0];
+      if (!linuxPath) {
+        throw new Error("Could not convert Windows path for WSL2 / Darling.");
+      }
+      args = ["--", "darling", "shell", linuxPath];
     } else {
-      onLog(`[macOS engine] Opening ${path.basename(absTarget)}\n`);
+      throw new Error(`Unsupported optional runner: ${runnerId}`);
     }
-  } else if (runnerId === "wsl-darling") {
-    if (!targetExists) {
-      throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
+
+    if (active.canceled) {
+      return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
     }
-    exe = detected.wslDarling.wslPath;
-    const { stdout } = await execFileAsync(exe, ["--", "wslpath", "-a", absTarget], {
-      windowsHide: true,
-      timeout: 5000,
+
+    const configuredTimeout = Number(extraOpts?.launchTimeoutMs);
+    const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0
+      ? configuredTimeout
+      : (runnerId === "wsm" ? 45000 : 0);
+
+    return await new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+      let proc = null;
+
+      const cleanupStreams = () => {
+        if (!proc) return;
+        try { proc.stdout?.removeAllListeners("data"); proc.stdout?.destroy(); } catch { /* ignore */ }
+        try { proc.stderr?.removeAllListeners("data"); proc.stderr?.destroy(); } catch { /* ignore */ }
+      };
+
+      const done = (payload) => {
+        if (settled) return;
+        settled = true;
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        cleanupStreams();
+        resolve(payload);
+      };
+
+      active.cancelFn = () => {
+        terminateProcessTree(proc);
+        cleanupStreams();
+        done({ ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel });
+      };
+
+      try {
+        proc = spawn(exe, args, {
+          windowsHide: false,
+          stdio: ["ignore", "pipe", "pipe"],
+          shell: false,
+          env: runnerId === "wsm" ? buildWsmEnv(detected.wsm) : process.env,
+        });
+        active.proc = proc;
+      } catch (err) {
+        done({ ok: false, error: err.message, runner: runnerLabel });
+        return;
+      }
+
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          terminateProcessTree(proc);
+          done({
+            ok: false,
+            code: 1,
+            timedOut: true,
+            error: `Timed out waiting for ${runnerLabel} to finish.`,
+            runner: runnerLabel,
+          });
+        }, timeoutMs);
+        if (typeof timer.unref === "function") timer.unref();
+      }
+
+      if (proc.stdout) proc.stdout.on("data", (chunk) => onLog(chunk.toString("utf8")));
+      if (proc.stderr) proc.stderr.on("data", (chunk) => onLog(chunk.toString("utf8")));
+      proc.on("error", (err) => done({ ok: false, error: err.message, runner: runnerLabel }));
+      proc.on("exit", (code) => {
+        if (active.canceled) {
+          done({ ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel });
+        } else {
+          done({ ok: code === 0, code, runner: runnerLabel });
+        }
+      });
     });
-    const linuxPath = stdout.trim().split(/\r?\n/)[0];
-    if (!linuxPath) {
-      throw new Error("Could not convert Windows path for WSL2 / Darling.");
+  } finally {
+    if (activeOptionalRunner === active) {
+      activeOptionalRunner = null;
     }
-    args = ["--", "darling", "shell", linuxPath];
-  } else {
-    throw new Error(`Unsupported optional runner: ${runnerId}`);
   }
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (payload) => {
-      if (settled) return;
-      settled = true;
-      resolve(payload);
-    };
-
-    const proc = spawn(exe, args, {
-      windowsHide: false,
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: false,
-      env: runnerId === "wsm" ? buildWsmEnv(detected.wsm) : process.env,
-    });
-
-    if (proc.stdout) proc.stdout.on("data", (chunk) => onLog(chunk.toString("utf8")));
-    if (proc.stderr) proc.stderr.on("data", (chunk) => onLog(chunk.toString("utf8")));
-    proc.on("error", (err) => done({ ok: false, error: err.message, runner: runnerLabel }));
-    proc.on("exit", (code) => done({ ok: code === 0, code, runner: runnerLabel }));
-  });
 }
 
 function getSystemAppsCatalog() {
@@ -1237,6 +1753,11 @@ function getSystemAppsCatalog() {
     engineInstalled,
     engineSource,
     provisioned,
+    wsmdExists: Boolean(wsmInfo?.wsmdExists),
+    engineIncomplete: Boolean(wsmInfo?.engineIncomplete),
+    runtimeMissingVm: Boolean(wsmInfo?.runtimeMissingVm),
+    vmExists: Boolean(wsmInfo?.vmExists),
+    storagePath: wsmInfo?.storagePath || null,
     apps,
   };
 }
@@ -1396,6 +1917,9 @@ module.exports = {
   buildCustomInvocation,
   getEmbeddedRuntimeRoot,
   buildWsmEnv,
+  makeWsmInfo,
+  safeRemoveDirPreservingJunctionTargets,
+  reconcileWsmRuntimeStorage,
   findOptionalWsm,
   parseWsmAppsOutput,
   listWsmApps,
@@ -1411,6 +1935,7 @@ module.exports = {
   detectWslDarling,
   detectOptionalRunners,
   launchOptionalRunner,
+  cancelOptionalRunner,
   getSystemAppsCatalog,
   launchSystemApp,
 };

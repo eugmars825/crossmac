@@ -57,6 +57,8 @@ let inspectorRunnerDet = null;
 let currentDetailsBottle = null;
 let installing = false;
 let runningOptional = false;
+let cancelingOptional = false;
+let optionalRunToken = 0;
 let wsmDownloadInProgress = false;
 let wsmHostProbing = false;
 let setupProbing = false;
@@ -103,8 +105,11 @@ const DEFAULT_SYSTEM_APPS = [
 
 let sysAppsState = {
   engineInstalled: false,
+  engineIncomplete: false,
   engineSource: null,
   provisioned: false,
+  runtimeMissingVm: false,
+  storagePath: null,
   apps: DEFAULT_SYSTEM_APPS.slice(),
 };
 
@@ -1172,11 +1177,24 @@ function renderSystemApps() {
   const grid = $("sysapps-grid");
   if (!badge || !sub || !grid) return;
 
-  const isReady = Boolean(sysAppsState.engineInstalled && sysAppsState.provisioned);
-  if (isReady) {
+  const isReady = Boolean(
+    sysAppsState.engineInstalled &&
+    sysAppsState.provisioned &&
+    !sysAppsState.engineIncomplete &&
+    !sysAppsState.runtimeMissingVm
+  );
+  if (sysAppsState.engineIncomplete) {
+    badge.className = "badge badge-warning";
+    badge.innerHTML = `${ICONS.warn}Engine repair needed`;
+    sub.textContent = "Click any app to repair the built-in macOS engine.";
+  } else if (isReady) {
     badge.className = "badge badge-success";
     badge.innerHTML = `${ICONS.check}macOS Engine Ready`;
     sub.textContent = "Click any app to launch directly in CrossMac.";
+  } else if (sysAppsState.runtimeMissingVm) {
+    badge.className = "badge badge-warning";
+    badge.innerHTML = `${ICONS.warn}macOS VM not found`;
+    sub.textContent = "Saved config found, but no VM disk exists in storage. Click any app to attach or set up.";
   } else if (sysAppsState.engineInstalled) {
     badge.className = "badge badge-warning";
     badge.innerHTML = `${ICONS.warn}Engine installed · Setup required`;
@@ -1246,8 +1264,11 @@ async function refreshSystemApps() {
     if (res && typeof res === "object") {
       sysAppsState = {
         engineInstalled: Boolean(res.engineInstalled),
+        engineIncomplete: Boolean(res.engineIncomplete),
         engineSource: res.engineSource || null,
         provisioned: Boolean(res.provisioned),
+        runtimeMissingVm: Boolean(res.runtimeMissingVm),
+        storagePath: res.storagePath || null,
         apps: Array.isArray(res.apps) && res.apps.length > 0 ? res.apps : DEFAULT_SYSTEM_APPS.slice(),
       };
     }
@@ -1299,7 +1320,12 @@ async function launchSystemAppWithFeedback(app, tileEl = null) {
 }
 
 async function handleSysAppTileClick(app, tileEl) {
-  if (sysAppsState.engineInstalled && sysAppsState.provisioned) {
+  if (
+    sysAppsState.engineInstalled &&
+    sysAppsState.provisioned &&
+    !sysAppsState.engineIncomplete &&
+    !sysAppsState.runtimeMissingVm
+  ) {
     await launchSystemAppWithFeedback(app, tileEl);
     return;
   }
@@ -1563,8 +1589,10 @@ function renderSetupTargetIcon(target) {
 }
 
 function renderSysAppSetupState() {
-  const engineInstalled = Boolean(sysAppsState.engineInstalled);
-  const provisioned = Boolean(sysAppsState.provisioned);
+  const engineIncomplete = Boolean(sysAppsState.engineIncomplete);
+  const engineInstalled = Boolean(sysAppsState.engineInstalled) && !engineIncomplete;
+  const runtimeMissingVm = Boolean(sysAppsState.runtimeMissingVm);
+  const provisioned = Boolean(sysAppsState.provisioned) && !runtimeMissingVm;
   const targetName = setupTarget?.name || "macOS Apps";
 
   const step2 = $("setup-step-2");
@@ -1581,6 +1609,23 @@ function renderSysAppSetupState() {
     step2Badge.innerHTML = `${ICONS.check}Ready`;
     step2Desc.textContent = "Built-in macOS Engine installed.";
     step2Actions.hidden = true;
+  } else if (engineIncomplete) {
+    step2.dataset.stepState = "active";
+    step2Num.textContent = "2";
+    if (wsmDownloadInProgress) {
+      step2Badge.className = "badge badge-neutral";
+      step2Badge.textContent = "Repairing...";
+    } else {
+      step2Badge.className = "badge badge-warning";
+      step2Badge.innerHTML = `${ICONS.warn}Repair needed`;
+    }
+    step2Desc.textContent = "Built-in macOS Engine binaries are incomplete. Repair restores them safely without touching your storage folder.";
+    step2Actions.hidden = false;
+    installBtn.disabled = wsmDownloadInProgress;
+    if (!wsmDownloadInProgress) {
+      $("setup-dl-fill").style.width = "0%";
+      $("setup-dl-label").textContent = "Repair Built-in Engine (~122 MB)";
+    }
   } else {
     step2.dataset.stepState = "active";
     step2Num.textContent = "2";
@@ -1624,8 +1669,16 @@ function renderSysAppSetupState() {
     step3.dataset.stepState = "active";
     step3Num.textContent = "3";
     step3Badge.className = "badge badge-warning";
-    step3Badge.innerHTML = setupProvisioningActive ? `${ICONS.warn}Provisioning...` : `${ICONS.warn}Setup required`;
-    step3Desc.textContent = PROV_DISCLOSURE_TEXT;
+    if (setupProvisioningActive) {
+      step3Badge.innerHTML = `${ICONS.warn}Provisioning...`;
+    } else if (runtimeMissingVm) {
+      step3Badge.innerHTML = `${ICONS.warn}VM not found in storage`;
+    } else {
+      step3Badge.innerHTML = `${ICONS.warn}Setup required`;
+    }
+    step3Desc.textContent = runtimeMissingVm
+      ? `Saved config found, but no macOS VM disk was found in ${sysAppsState.storagePath || "configured storage"}. Attach an existing runtime folder or provision macOS below.`
+      : PROV_DISCLOSURE_TEXT;
     step3Controls.hidden = false;
     if (blockerEl && blockerText) {
       blockerEl.hidden = !blocker;
@@ -1719,12 +1772,15 @@ async function runSetupHostProbe() {
       await refreshSystemApps();
     } else if (res.wsm) {
       sysAppsState.engineInstalled = Boolean(res.wsm.available);
+      sysAppsState.engineIncomplete = Boolean(res.wsm.engineIncomplete);
       sysAppsState.provisioned = Boolean(res.wsm.provisioned);
+      sysAppsState.runtimeMissingVm = Boolean(res.wsm.runtimeMissingVm);
+      sysAppsState.storagePath = res.wsm.storagePath || null;
       renderSystemApps();
       renderSysAppSetupState();
     }
 
-    if (sysAppsState.engineInstalled && !sysAppsState.provisioned) {
+    if (sysAppsState.engineInstalled && !sysAppsState.engineIncomplete && !sysAppsState.provisioned) {
       checkExistingSetupProvisioning();
     }
     return res;
@@ -1992,7 +2048,19 @@ async function probeWsmHostUI() {
       renderSysAppSetupState();
     }
 
-    if (res.wsm && res.wsm.available) {
+    if (res.wsm && res.wsm.engineIncomplete) {
+      statusEl.textContent = "Built-in macOS Engine binaries are incomplete. Click Repair Built-in Engine to restore them safely without touching your storage folder.";
+      if (!wsmDownloadInProgress) {
+        dlBtn.classList.remove("btn-secondary");
+        dlBtn.classList.add("btn-primary");
+        dlLabel.textContent = "Repair Built-in Engine (~122 MB)";
+      }
+      $("wsm-provision-panel").hidden = true;
+      $("wsm-control-panel").hidden = true;
+      syncBtn.disabled = true;
+      syncBtn.textContent = "Sync macOS Apps to Bottles";
+      syncWsmProvisionBlockerUI();
+    } else if (res.wsm && res.wsm.available) {
       const appCount = Number(res.wsm.registeredAppCount || 0);
       const doctorSummary = res.wsm.doctor
         ? `Hardware check: WHPX ${res.wsm.doctor.whpx ? "ok" : "needs setup"}, Vulkan ${res.wsm.doctor.vulkan ? "ok" : "SVGA fallback"}.`
@@ -2004,13 +2072,21 @@ async function probeWsmHostUI() {
         dlLabel.textContent = "Reinstall / Update Engine";
       }
 
-      if (res.wsm.provisioned) {
+      if (res.wsm.provisioned && !res.wsm.runtimeMissingVm) {
         statusEl.textContent = `Built-in macOS Engine ready. ${doctorSummary} Registered apps: ${appCount}.`;
         $("wsm-provision-panel").hidden = true;
         $("wsm-control-panel").hidden = false;
         syncBtn.disabled = false;
         syncBtn.textContent = appCount > 0 ? `Sync macOS Apps (${appCount})` : "Sync macOS Apps to Bottles";
         refreshWsmDaemonUI();
+      } else if (res.wsm.runtimeMissingVm) {
+        statusEl.textContent = `Engine installed, but no macOS VM disk was found in ${res.wsm.storagePath || "configured storage"}. Attach an existing runtime folder or provision macOS below.`;
+        $("wsm-provision-panel").hidden = false;
+        $("wsm-control-panel").hidden = true;
+        syncBtn.disabled = true;
+        syncBtn.textContent = "Sync macOS Apps to Bottles";
+        syncWsmProvisionBlockerUI();
+        checkExistingProvisioningUI();
       } else {
         statusEl.textContent = "Step 1 complete: Built-in macOS Engine is installed. Finish the readiness check and macOS setup below (one-time, ~30 to 60 min).";
         $("wsm-provision-panel").hidden = false;
@@ -2053,7 +2129,11 @@ async function detectRunnersUI() {
   try {
     const det = await api.detectOptionalRunners();
     let wsmStatus = "not downloaded";
-    if (det.wsm.available) {
+    if (det.wsm.engineIncomplete) {
+      wsmStatus = "repair needed";
+    } else if (det.wsm.runtimeMissingVm) {
+      wsmStatus = "VM not found in storage";
+    } else if (det.wsm.available) {
       wsmStatus = "ready";
       if (det.wsm.doctor) {
         const checks = [];
@@ -2095,6 +2175,7 @@ function applyInspectorMode(mode, { moveFocus = false } = {}) {
   syncSegmentedThumb($("insp-mode-native")?.closest(".segmented"));
 
   $("insp-config-runner").hidden = true;
+  $("insp-config-runner").dataset.openSetup = "";
   $("insp-config-runner").textContent = isMacOnly && !runnerCfg.enabled
     ? "Activate optional VM mode"
     : "Configure optional runner";
@@ -2166,8 +2247,11 @@ async function openInspectorForPath(filePath, triggerEl = null) {
   $("insp-error").hidden = true;
   $("insp-error").textContent = "";
   $("insp-options").hidden = true;
+  $("insp-cancel").disabled = false;
   $("insp-cancel").textContent = "Cancel";
+  $("insp-close").disabled = false;
   $("insp-config-runner").hidden = true;
+  $("insp-config-runner").dataset.openSetup = "";
   $("insp-choose-other").hidden = true;
   $("insp-run-optional").hidden = true;
   $("insp-run-optional").disabled = false;
@@ -2233,8 +2317,52 @@ async function openInspectorForPath(filePath, triggerEl = null) {
   }
 }
 
+async function cancelActiveOptionalRunner() {
+  if (!runningOptional || cancelingOptional) return;
+  cancelingOptional = true;
+  const tok = optionalRunToken;
+  const cancelBtn = $("insp-cancel");
+  if (cancelBtn) {
+    cancelBtn.disabled = true;
+    cancelBtn.textContent = "Canceling...";
+  }
+  const finishAsCanceled = () => {
+    if (optionalRunToken !== tok || !runningOptional) return;
+    optionalRunToken += 1;
+    runningOptional = false;
+    cancelingOptional = false;
+    $("insp-error").hidden = false;
+    $("insp-error").textContent = "Canceled.";
+    if (cancelBtn) {
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = "Cancel";
+    }
+    $("insp-close").disabled = false;
+    const runBtn = $("insp-run-optional");
+    if (runBtn) {
+      runBtn.disabled = false;
+      if (runBtn.dataset.idleLabel) runBtn.textContent = runBtn.dataset.idleLabel;
+    }
+  };
+  try {
+    const res = api && typeof api.cancelOptionalRunner === "function"
+      ? await api.cancelOptionalRunner()
+      : { ok: true, canceled: false };
+    if (optionalRunToken !== tok || !runningOptional) return;
+    if (!res || res.canceled === false) {
+      finishAsCanceled();
+    }
+  } catch {
+    finishAsCanceled();
+  }
+}
+
 function closeInspector() {
-  if (installing || runningOptional) return;
+  if (installing) return;
+  if (runningOptional) {
+    cancelActiveOptionalRunner();
+    return;
+  }
   closeModal($("inspector-overlay"));
   currentInspection = null;
 }
@@ -3223,6 +3351,34 @@ document.querySelectorAll("[data-external-url]").forEach((el) => {
 });
 
 $("insp-config-runner").addEventListener("click", () => {
+  const cfgBtn = $("insp-config-runner");
+  const openSetup = cfgBtn.dataset.openSetup === "true";
+  const insp = currentInspection;
+  cfgBtn.dataset.openSetup = "";
+  if (openSetup) {
+    const matchingBottle = insp?.bundleId
+      ? allBottles.find((b) => b.bundleId === insp.bundleId)
+      : null;
+    closeInspector();
+    if (matchingBottle) {
+      openSysAppSetupModal({
+        kind: "bottle",
+        bottle: matchingBottle,
+        id: matchingBottle.bundleId || matchingBottle.id,
+        name: matchingBottle.name,
+        iconKey: "console",
+        iconDataUrl: matchingBottle.iconDataUrl || null,
+      });
+      return;
+    }
+    switchView("settings");
+    const target = $("wsm-guided-panel") && !$("wsm-guided-panel").hidden
+      ? ($("btn-wsm-download") || $("wsm-guided-panel"))
+      : $("opt-runner-enabled");
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.focus();
+    return;
+  }
   closeInspector();
   switchView("settings");
   const target = $("opt-runner-enabled");
@@ -3233,12 +3389,18 @@ $("insp-config-runner").addEventListener("click", () => {
 $("insp-run-optional").addEventListener("click", async () => {
   if (!currentInspection || runningOptional) return;
   runningOptional = true;
+  cancelingOptional = false;
+  const tok = ++optionalRunToken;
   const runBtn = $("insp-run-optional");
   const origText = runBtn.textContent;
+  runBtn.dataset.idleLabel = origText;
   runBtn.disabled = true;
   runBtn.textContent = "Running...";
-  $("insp-cancel").disabled = true;
+  $("insp-cancel").disabled = false;
+  $("insp-cancel").textContent = "Cancel";
   $("insp-close").disabled = true;
+  $("insp-config-runner").hidden = true;
+  $("insp-config-runner").dataset.openSetup = "";
   $("insp-error").hidden = true;
   $("insp-runner-log").hidden = false;
   $("insp-runner-log").textContent = "Starting optional runner...\n";
@@ -3248,24 +3410,57 @@ $("insp-run-optional").addEventListener("click", async () => {
         desktopShortcut: $("insp-desktop").checked,
         startMenuShortcut: $("insp-startmenu").checked,
       });
+      if (optionalRunToken !== tok || cancelingOptional) {
+        if (optionalRunToken === tok) {
+          $("insp-error").hidden = false;
+          $("insp-error").textContent = "Canceled.";
+        }
+        return;
+      }
       await refreshBottles({ silent: true });
+      if (optionalRunToken !== tok || cancelingOptional) {
+        if (optionalRunToken === tok) {
+          $("insp-error").hidden = false;
+          $("insp-error").textContent = "Canceled.";
+        }
+        return;
+      }
     }
     const res = await api.runOptionalRunner(currentInspection.sourcePath);
-    if (!res.ok) {
+    if (optionalRunToken !== tok) return;
+    if (!res || !res.ok) {
       $("insp-error").hidden = false;
-      $("insp-error").textContent = res.error || `Optional runner exited with code ${res.code}.`;
+      if ((res && res.canceled) || cancelingOptional) {
+        $("insp-error").textContent = "Canceled.";
+      } else {
+        $("insp-error").textContent = (res && res.error) || `Optional runner exited with code ${res?.code}.`;
+      }
+      if (res && (res.needsEngineRepair || res.needsProvisioning)) {
+        const cfgBtn = $("insp-config-runner");
+        cfgBtn.hidden = false;
+        cfgBtn.dataset.openSetup = "true";
+        cfgBtn.textContent = "Open macOS Engine Setup";
+      }
+    } else if (cancelingOptional) {
+      $("insp-error").hidden = false;
+      $("insp-error").textContent = "Canceled.";
     } else {
       toast(`Completed via ${res.runner || "optional runner"}`);
     }
   } catch (err) {
+    if (optionalRunToken !== tok) return;
     $("insp-error").hidden = false;
-    $("insp-error").textContent = cleanErr(err);
+    $("insp-error").textContent = cancelingOptional ? "Canceled." : cleanErr(err);
   } finally {
-    runningOptional = false;
-    $("insp-cancel").disabled = false;
-    $("insp-close").disabled = false;
-    runBtn.disabled = false;
-    runBtn.textContent = origText;
+    if (optionalRunToken === tok) {
+      runningOptional = false;
+      cancelingOptional = false;
+      $("insp-cancel").disabled = false;
+      $("insp-cancel").textContent = "Cancel";
+      $("insp-close").disabled = false;
+      runBtn.disabled = false;
+      runBtn.textContent = origText;
+    }
   }
 });
 

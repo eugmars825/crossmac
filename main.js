@@ -358,6 +358,8 @@ ipcMain.handle("run-optional-runner", async (_event, filePath) => {
   );
 });
 
+ipcMain.handle("cancel-optional-runner", () => optionalRunner.cancelOptionalRunner());
+
 ipcMain.handle("open-external-url", async (_event, rawUrl) => {
   const allowed = new Set(Object.values(optionalRunner.UPSTREAM_LINKS));
   const url = String(rawUrl || "");

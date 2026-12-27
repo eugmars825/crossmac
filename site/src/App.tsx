@@ -90,14 +90,14 @@ const SCREENSHOTS: ShotItem[] = [
     label: "Light Acrylic",
     src: "./media/glass-acrylic-light.png",
     alt: "CrossMac Settings in Light Acrylic mode with live Windows 11 DWM Acrylic backdrop, translucent blue-glass toggles and buttons, and the custom animated Runner backend glass dropdown open",
-    caption: "Light Acrylic glass compositing (v1.1.2): transparent root surfaces adapt to your Windows 11 desktop backdrop with crystal sky-sapphire blue-glass buttons and switches.",
+    caption: "Light Acrylic glass compositing (v1.1.3): transparent root surfaces adapt to your Windows 11 desktop backdrop with crystal sky-sapphire blue-glass buttons and switches.",
   },
   {
     id: "glass-mica-dark",
     label: "Surface Menu",
     src: "./media/glass-mica-dark.png",
     alt: "CrossMac Bottles view with live Windows 11 DWM Acrylic backdrop and the Sidebar Surface glass menu open showing Acrylic selected among Mica, Mica Alt, Acrylic, and Solid",
-    caption: "Real Windows 11 DWM Glass (v1.1.2): switch live between Acrylic, Mica, Mica Alt, and Solid through one custom animated glass menu with zero native select popups.",
+    caption: "Real Windows 11 DWM Glass (v1.1.3): switch live between Acrylic, Mica, Mica Alt, and Solid through one custom animated glass menu with zero native select popups.",
   },
   {
     id: "bottles-dark",
@@ -111,7 +111,7 @@ const SCREENSHOTS: ShotItem[] = [
     label: "Settings",
     src: "./media/glass-settings-dark.png",
     alt: "CrossMac Settings desktop capture showing Built-in macOS Engine readiness checks, VM runtime controls, and the custom animated glass RAM dropdown open",
-    caption: "Settings desktop capture (v1.1.2): live host readiness cards, built-in VM lifecycle controls, and keyboard-navigable custom animated glass menus across every selector.",
+    caption: "Settings desktop capture (v1.1.3): live host readiness cards, built-in VM lifecycle controls, and keyboard-navigable custom animated glass menus across every selector.",
   },
   {
     id: "inspector-recipe",
@@ -132,28 +132,28 @@ const SCREENSHOTS: ShotItem[] = [
     label: "Two-Mode",
     src: "./media/two-mode-switch.png",
     alt: "CrossMac Bottle Details frosted glass modal showing the sliding Zero-VM Native and External Runner segmented switch for Freehand",
-    caption: "Two-mode per-app switching (v1.1.2): toggle compatible bottles between Zero-VM Native and External Runner with sliding controls while preserving userData.",
+    caption: "Two-mode per-app switching (v1.1.3): toggle compatible bottles between Zero-VM Native and External Runner with sliding controls while preserving userData.",
   },
   {
     id: "system-apps-shelf",
     label: "System Apps",
     src: "./media/system-apps-shelf.png",
     alt: "CrossMac empty Bottles view showing the sheer glass dropzone and Built-in macOS System Apps shelf with Safari, Finder, App Store, System Settings, Console, and Disk Utility",
-    caption: "Built-in macOS System Apps shelf (v1.1.2): compact shelf for Safari, Finder, App Store, System Settings, Console, and Disk Utility with 0 MB overhead until clicked.",
+    caption: "Built-in macOS System Apps shelf (v1.1.3): compact shelf for Safari, Finder, App Store, System Settings, Console, and Disk Utility with 0 MB overhead until clicked.",
   },
   {
     id: "system-apps-guide",
     label: "3-Step Guide",
     src: "./media/system-apps-guide.png",
     alt: "CrossMac 3-step Guided macOS Engine Setup modal opened by clicking Safari, showing PC readiness checks, 122 MB engine install button, and Apple SLA provisioning consent",
-    caption: "3-step Guided macOS Engine Setup (v1.1.2): clicking any built-in macOS system app walks through PC checks, SHA-256-verified ~122 MB engine install, and Apple-direct provisioning.",
+    caption: "3-step Guided macOS Engine Setup (v1.1.3): clicking any built-in macOS system app walks through PC checks, SHA-256-verified ~122 MB engine install, and Apple-direct provisioning.",
   },
   {
     id: "optional-runner",
     label: "Mode 2 VM",
     src: "./media/optional-runner.png",
     alt: "CrossMac Settings showing Built-in macOS Engine (Mode 2) with live WHPX, RAM, Disk, and Vulkan readiness checks, VM runtime controls, Mac Mode switch, and vCPUs, RAM, and Graphics selectors",
-    caption: "Built-in macOS Engine (Mode 2, v1.1.2, off by default): runs directly inside CrossMac with live WHPX, RAM, Disk, and Vulkan checks and no separate companion app required.",
+    caption: "Built-in macOS Engine (Mode 2, v1.1.3, off by default): runs directly inside CrossMac with live WHPX, RAM, Disk, and Vulkan checks and no separate companion app required.",
   },
 ];
 
@@ -337,7 +337,7 @@ const ROUTES: RouteSpec[] = [
     name: "Swift / AppKit / Metal Mach-O",
     badge: "macOS-Only Binary",
     kind: "flagged",
-    summary: "Apple's closed-source AppKit and Metal frameworks have no native Windows translation layer. CrossMac inspects the binary header in under 1 second, stops before extraction, and offers the opt-in v1.1.2 Built-in macOS Engine (~122 MB SHA-256-verified portable engine + Apple-direct provisioning).",
+    summary: "Apple's closed-source AppKit and Metal frameworks have no native Windows translation layer. CrossMac inspects the binary header in under 1 second, stops before extraction, and offers the opt-in v1.1.3 Built-in macOS Engine (~122 MB SHA-256-verified portable engine + Apple-direct provisioning).",
     runtime: "Blocked in Zero-VM mode (opt-in Built-in macOS Engine available)",
     overhead: "Zero wasted disk space; ~122 MB portable engine only if opted in",
     dataPath: "Isolated macos-runtime folder inside CrossMac (no separate WSM app install required)",
@@ -370,12 +370,12 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: "wsm-separate",
     q: "Do I need to install WSM separately for Mode 2?",
-    a: "No. Release v1.1.2 guides you through downloading and SHA-256 verifying the ~122 MB portable macOS engine directly into an isolated macos-runtime folder inside CrossMac, with live WHPX, RAM, Disk, and Vulkan readiness checks.",
+    a: "No. Release v1.1.3 guides you through downloading and SHA-256 verifying the ~122 MB portable macOS engine directly into an isolated macos-runtime folder inside CrossMac, with live WHPX, RAM, Disk, and Vulkan readiness checks.",
   },
   {
     id: "upgrade-preserve",
     q: "Does upgrading keep my installed bottles and macOS runtime?",
-    a: "Yes. Running the v1.1.2 Setup installer detects an existing CrossMac installation and shows a clean OK/Cancel upgrade prompt that updates app binaries while keeping all bottles, userData profiles, and any optional macOS runtime.",
+    a: "Yes. Running the v1.1.3 Setup installer detects an existing CrossMac installation and shows a clean OK/Cancel upgrade prompt that updates app binaries while keeping all bottles, userData profiles, and any optional macOS runtime.",
   },
   {
     id: "windows-glass",
@@ -1012,7 +1012,7 @@ export function App() {
                 scrollToChapter("downloads");
               }}
             >
-              <span>Download v1.1.2</span>
+              <span>Download v1.1.3</span>
             </a>
 
             <button
@@ -1056,11 +1056,11 @@ export function App() {
               ))}
               <a
                 className="btn-primary"
-                href="https://github.com/eugmars825/crossmac/releases/tag/v1.1.2"
+                href="https://github.com/eugmars825/crossmac/releases/tag/v1.1.3"
                 onClick={() => setMobileOpen(false)}
               >
                 <DownloadTrayIcon size={16} />
-                <span>Download CrossMac v1.1.2</span>
+                <span>Download CrossMac v1.1.3</span>
               </a>
             </motion.nav>
           )}
@@ -1126,10 +1126,10 @@ export function App() {
                 <div className="hero-cta-row">
                   <a
                     className="btn-primary"
-                    href="https://github.com/eugmars825/crossmac/releases/tag/v1.1.2"
+                    href="https://github.com/eugmars825/crossmac/releases/tag/v1.1.3"
                   >
                     <DownloadTrayIcon size={18} />
-                    <span>Download CrossMac v1.1.2</span>
+                    <span>Download CrossMac v1.1.3</span>
                   </a>
                   <a
                     className="btn-secondary"
@@ -1542,7 +1542,7 @@ export function App() {
                     Compatible Electron, Web, Java, Python, and recipe bottles launch natively in seconds without booting a guest OS.
                   </p>
                   <p className="footprint-note tabular-nums">
-                    Measured on Windows 11 x64 with CrossMac v1.1.2.
+                    Measured on Windows 11 x64 with CrossMac v1.1.3.
                   </p>
                 </div>
 
@@ -1785,31 +1785,31 @@ export function App() {
                     height="48"
                     className="cta-icon"
                   />
-                  <h2 className="cta-title">Get CrossMac v1.1.2 for Windows</h2>
+                  <h2 className="cta-title">Get CrossMac v1.1.3 for Windows</h2>
                   <p className="cta-sub">Free and open source. Verify every build with SHA-256.</p>
                   <div className="cta-actions tabular-nums">
                     <a
                       className="btn-primary"
-                      href="https://github.com/eugmars825/crossmac/releases/download/v1.1.2/CrossMac-1.1.2-win-x64-Setup.exe"
+                      href="https://github.com/eugmars825/crossmac/releases/download/v1.1.3/CrossMac-1.1.3-win-x64-Setup.exe"
                     >
                       <DownloadTrayIcon size={17} />
                       <span>Download Setup (141.8 MB)</span>
                     </a>
                     <a
                       className="btn-secondary"
-                      href="https://github.com/eugmars825/crossmac/releases/download/v1.1.2/CrossMac-1.1.2-win-x64-Portable.zip"
+                      href="https://github.com/eugmars825/crossmac/releases/download/v1.1.3/CrossMac-1.1.3-win-x64-Portable.zip"
                     >
                       <span>Portable ZIP (177.7 MB)</span>
                     </a>
                     <a
                       className="btn-secondary"
-                      href="https://github.com/eugmars825/crossmac/releases/download/v1.1.2/SHA256SUMS-1.1.2.txt"
+                      href="https://github.com/eugmars825/crossmac/releases/download/v1.1.3/SHA256SUMS-1.1.3.txt"
                     >
                       <span>SHA256SUMS</span>
                     </a>
                     <a
                       className="hero-quiet-link"
-                      href="https://github.com/eugmars825/crossmac/releases/tag/v1.1.2"
+                      href="https://github.com/eugmars825/crossmac/releases/tag/v1.1.3"
                     >
                       GitHub Release
                     </a>
