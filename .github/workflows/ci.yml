@@ -1,0 +1,40 @@
+name: CrossMac CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crossmac-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-tests:
+    name: Build native engine and run JS/C++ tests
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm ci
+      - name: Build native macOS runtime engine and run all 11 C++ tests
+        run: npm run test:native
+      - name: Run CrossMac JS unit tests
+        shell: pwsh
+        run: |
+          node tests/test-v111-setup.js
+          node tests/test-v112-welcome.js
+          node tests/test-v113-core-fixes.js

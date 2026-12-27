@@ -1,0 +1,13 @@
+CrossMac
+Copyright 2026 CrossMac Contributors
+https://github.com/eugmars825/crossmac
+
+This product includes software developed by the WSM (Windows Subsystem for macOS)
+project (https://github.com/mxhm11cr/WSM), licensed under the Apache License, Version 2.0.
+Original WSM copyright 2026 mxhm11cr and WSM contributors.
+
+See native/wsm-engine/NOTICE, native/wsm-engine/LICENSE,
+native/wsm-engine/UPSTREAM_SYNC.md, and THIRD_PARTY_NOTICES.md for full
+attribution, modification summaries, and third-party GPL/LGPL/MIT notices.
+
+CrossMac is independent of Apple and Microsoft. Attribution does not imply endorsement.

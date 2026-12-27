@@ -40,6 +40,40 @@ function find7z() {
   return null;
 }
 
+function findBundledMacOsEngineDir() {
+  if (process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE === "1") return null;
+  const candidates = [];
+  if (process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, "tools", "macos-engine"));
+  }
+  candidates.push(path.join(__dirname, "..", "resources", "tools", "macos-engine"));
+  for (const cand of candidates) {
+    if (cand && fs.existsSync(cand)) return cand;
+  }
+  return null;
+}
+
+function findBundledMacOsEngineBin(exeName) {
+  const dir = findBundledMacOsEngineDir();
+  if (!dir || !exeName) return null;
+  const full = path.join(dir, path.basename(String(exeName)));
+  return fs.existsSync(full) ? full : null;
+}
+
+function findBundledGuestScriptsDir() {
+  if (process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE === "1") return null;
+  const candidates = [];
+  if (process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, "tools", "macos-engine", "wsm-guest"));
+  }
+  candidates.push(path.join(__dirname, "..", "resources", "tools", "macos-engine", "wsm-guest"));
+  candidates.push(path.join(__dirname, "..", "native", "wsm-engine", "src", "wsm-guest"));
+  for (const cand of candidates) {
+    if (cand && fs.existsSync(cand)) return cand;
+  }
+  return null;
+}
+
 function findBundledRecipeResource(relPath) {
   const candidates = [];
   if (process.resourcesPath) {
@@ -102,6 +136,9 @@ module.exports = {
   cacheDir,
   configPath,
   find7z,
+  findBundledMacOsEngineDir,
+  findBundledMacOsEngineBin,
+  findBundledGuestScriptsDir,
   findBundledRecipeResource,
   getSelfExecutable,
   findJava,

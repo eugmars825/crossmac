@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-release/
 .neon-crew/
 anti-slop/
 
@@ -7,6 +8,8 @@ anti-slop/
 resources/recipes/*/*/
 resources/tools/*.exe
 resources/tools/*.dll
+resources/tools/macos-engine/
+native/wsm-engine/build/
 
 *.log
 .DS_Store

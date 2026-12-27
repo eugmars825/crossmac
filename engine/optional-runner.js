@@ -49,6 +49,7 @@ const BUILTIN_MACOS_SYSTEM_APPS = Object.freeze([
     category: "Browser",
     description: "Apple web browser",
     iconKey: "safari",
+    appPath: "/Applications/Safari.app",
   }),
   Object.freeze({
     id: "com.apple.finder",
@@ -56,6 +57,7 @@ const BUILTIN_MACOS_SYSTEM_APPS = Object.freeze([
     category: "Files",
     description: "macOS file manager",
     iconKey: "finder",
+    appPath: "/System/Library/CoreServices/Finder.app",
   }),
   Object.freeze({
     id: "com.apple.AppStore",
@@ -63,6 +65,7 @@ const BUILTIN_MACOS_SYSTEM_APPS = Object.freeze([
     category: "Store",
     description: "Browse macOS apps",
     iconKey: "appstore",
+    appPath: "/System/Applications/App Store.app",
   }),
   Object.freeze({
     id: "com.apple.systempreferences",
@@ -70,6 +73,7 @@ const BUILTIN_MACOS_SYSTEM_APPS = Object.freeze([
     category: "System",
     description: "Configure macOS",
     iconKey: "settings",
+    appPath: "/System/Applications/System Settings.app",
   }),
   Object.freeze({
     id: "com.apple.Console",
@@ -77,6 +81,7 @@ const BUILTIN_MACOS_SYSTEM_APPS = Object.freeze([
     category: "Utilities",
     description: "View system logs",
     iconKey: "console",
+    appPath: "/System/Applications/Utilities/Console.app",
   }),
   Object.freeze({
     id: "com.apple.DiskUtility",
@@ -84,6 +89,7 @@ const BUILTIN_MACOS_SYSTEM_APPS = Object.freeze([
     category: "Utilities",
     description: "Manage virtual disks",
     iconKey: "disk",
+    appPath: "/System/Applications/Utilities/Disk Utility.app",
   }),
 ]);
 
@@ -416,8 +422,15 @@ function reconcileWsmRuntimeStorage(wsmRoot, { targetRoot = wsmRoot } = {}) {
 function makeWsmInfo({ wsmPath = null, launcherPath = null, wsmRoot = null, source = "external" }) {
   if (!wsmPath && !launcherPath) return null;
   const resolvedRoot = wsmRoot || path.resolve(path.dirname(wsmPath || launcherPath), "..");
-  const wsmdPath = path.join(resolvedRoot, "bin", "wsmd.exe");
-  const wsmdExists = fs.existsSync(wsmdPath);
+  const localWsmdPath = path.join(resolvedRoot, "bin", "wsmd.exe");
+  const bundledWsmdPath = paths.findBundledMacOsEngineBin("wsmd.exe");
+  const bundledWsmPath = paths.findBundledMacOsEngineBin("wsm.exe");
+  const bundledLauncherPath = paths.findBundledMacOsEngineBin("wsmlaunch.exe");
+  const bundledEngineUsed = Boolean(bundledWsmdPath);
+  const wsmdPath = bundledWsmdPath || localWsmdPath;
+  const wsmdExists = Boolean(bundledWsmdPath || fs.existsSync(localWsmdPath));
+  const effectiveWsmPath = wsmPath || bundledWsmPath || null;
+  const effectiveLauncherPath = launcherPath || bundledLauncherPath || null;
   const configuredStoragePath = readTrimmedFile(path.join(resolvedRoot, "runtime", "config", "storage-path.txt"));
   const readyMarker = path.join(resolvedRoot, "runtime", "config", "runtime-ready.json");
   const readyInfo = readReadyMarker(readyMarker);
@@ -436,15 +449,17 @@ function makeWsmInfo({ wsmPath = null, launcherPath = null, wsmRoot = null, sour
     }
   }
 
-  const engineIncomplete = Boolean(!wsmdExists || !wsmPath || !launcherPath);
+  const engineIncomplete = Boolean(!wsmdExists || !effectiveWsmPath || !effectiveLauncherPath);
   const runtimeMissingVm = Boolean(readyMarkerExists && !vmExists);
   const storagePath = configuredStoragePath || path.join(resolvedRoot, "runtime", "reims-ctl");
 
   return {
-    wsmPath,
-    launcherPath,
+    wsmPath: effectiveWsmPath,
+    launcherPath: effectiveLauncherPath,
     wsmdPath,
     wsmdExists,
+    bundledEngineUsed,
+    bundledWsmdPath: bundledWsmdPath || null,
     wsmRoot: resolvedRoot,
     source,
     engineIncomplete,
@@ -486,9 +501,12 @@ function findOptionalWsm() {
   const embeddedBin = path.join(embeddedRoot, "bin");
   const embWsm = path.join(embeddedBin, "wsm.exe");
   const embLaunch = path.join(embeddedBin, "wsmlaunch.exe");
+  const embReims = path.join(embeddedRoot, "cache", "cargo", "bin", "reims-ctl.exe");
+  const bundledWsm = paths.findBundledMacOsEngineBin("wsm.exe");
+  const bundledLaunch = paths.findBundledMacOsEngineBin("wsmlaunch.exe");
   const embInfo = makeWsmInfo({
-    wsmPath: fs.existsSync(embWsm) ? embWsm : null,
-    launcherPath: fs.existsSync(embLaunch) ? embLaunch : null,
+    wsmPath: fs.existsSync(embWsm) ? embWsm : (fs.existsSync(embReims) ? bundledWsm : null),
+    launcherPath: fs.existsSync(embLaunch) ? embLaunch : (fs.existsSync(embReims) ? bundledLaunch : null),
     wsmRoot: embeddedRoot,
     source: "embedded",
   });
@@ -804,6 +822,7 @@ async function probeWsmHostReadiness(homeDir = os.homedir(), opts = {}) {
       source: wsmInfo?.source || null,
       provisioned: Boolean(wsmInfo?.provisioned),
       wsmdExists: Boolean(wsmInfo?.wsmdExists),
+      bundledEngineUsed: Boolean(wsmInfo?.bundledEngineUsed),
       engineIncomplete: Boolean(wsmInfo?.engineIncomplete),
       runtimeMissingVm: Boolean(wsmInfo?.runtimeMissingVm),
       vmExists: Boolean(wsmInfo?.vmExists),
@@ -892,7 +911,7 @@ async function readResponseText(rawUrl, opts) {
 async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTestOrigin = false } = {}) {
   const text = await readResponseText(apiUrl, {
     headers: {
-      "User-Agent": "CrossMac/1.1.3",
+      "User-Agent": "CrossMac/1.1.4",
       "Accept": "application/vnd.github+json",
     },
     timeoutMs: 15000,
@@ -1013,12 +1032,135 @@ function cleanupStaleEngineSiblings(destRoot, skipPaths = new Set()) {
   } catch { /* ignore */ }
 }
 
+function overlayBundledEngineAssets(targetRoot) {
+  const binDir = path.join(targetRoot, "bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  for (const exe of ["wsmd.exe", "wsm.exe", "wsmlaunch.exe"]) {
+    const src = paths.findBundledMacOsEngineBin(exe);
+    if (!src) continue;
+    try {
+      fs.copyFileSync(src, path.join(binDir, exe));
+    } catch { /* bundled engine can still run directly from resources/tools/macos-engine */ }
+  }
+  const guestSrc = paths.findBundledGuestScriptsDir();
+  if (guestSrc) {
+    try {
+      const guestDst = path.join(targetRoot, "src", "wsm-guest");
+      fs.mkdirSync(path.dirname(guestDst), { recursive: true });
+      fs.cpSync(guestSrc, guestDst, { recursive: true, force: true });
+    } catch { /* ignore read-only copy errors */ }
+  }
+}
+
+async function computeFileSha256(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash("sha256");
+    const stream = fs.createReadStream(filePath);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("error", reject);
+    stream.on("end", () => resolve(hash.digest("hex").toLowerCase()));
+  });
+}
+
+function normalizeRelPosix(relPath) {
+  return String(relPath || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "").toLowerCase();
+}
+
+function shouldSkipRelPath(relPosix, skipSet) {
+  if (!relPosix) return false;
+  for (const prefix of skipSet) {
+    if (relPosix === prefix || relPosix.startsWith(`${prefix}/`)) return true;
+  }
+  return false;
+}
+
+async function copyFileWithRetry(src, dst, { attempts = 4, baseDelayMs = 120 } = {}) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(src, dst);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const code = err?.code || "";
+      if (!RETRYABLE_RENAME_CODES.has(code) || i >= attempts - 1) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, baseDelayMs * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+async function syncExtractedEngineInPlace(extractedRoot, destRoot, {
+  skipRelPaths = [],
+  allowSkipWsmd = false,
+} = {}) {
+  const skipSet = new Set(skipRelPaths.map(normalizeRelPosix).filter(Boolean));
+  const copied = [];
+  const skipped = [];
+
+  const walk = async (srcDir, relBase) => {
+    const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+    for (const entry of entries) {
+      const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+      const relNorm = normalizeRelPosix(rel);
+      if (shouldSkipRelPath(relNorm, skipSet)) {
+        skipped.push(relNorm);
+        continue;
+      }
+      const srcPath = path.join(srcDir, entry.name);
+      const dstPath = path.join(destRoot, entry.name);
+      const dstWithRel = path.join(destRoot, ...rel.split("/"));
+
+      let dstStat = null;
+      try {
+        dstStat = fs.lstatSync(dstWithRel);
+      } catch (err) {
+        if (!err || err.code !== "ENOENT") throw err;
+      }
+      if (dstStat && dstStat.isSymbolicLink()) {
+        skipped.push(relNorm);
+        continue;
+      }
+
+      if (entry.isDirectory()) {
+        fs.mkdirSync(dstWithRel, { recursive: true });
+        await walk(srcPath, rel);
+      } else if (entry.isFile()) {
+        try {
+          await copyFileWithRetry(srcPath, dstWithRel);
+          copied.push(relNorm);
+        } catch (err) {
+          const code = err?.code || "";
+          if (allowSkipWsmd && relNorm === "bin/wsmd.exe" && (code === "EPERM" || code === "EACCES")) {
+            skipped.push(relNorm);
+            continue;
+          }
+          if (RETRYABLE_RENAME_CODES.has(code)) {
+            skipped.push(relNorm);
+            continue;
+          }
+          throw err;
+        }
+      }
+      void dstPath;
+    }
+  };
+
+  fs.mkdirSync(destRoot, { recursive: true });
+  await walk(extractedRoot, "");
+  return { copiedCount: copied.length, skipped };
+}
+
 async function installBuiltInMacOsEngine({
   destRoot = getEmbeddedRuntimeRoot(),
   sevenZipPath = null,
   onProgress = () => {},
   releaseMeta = null,
   allowTestOrigin = false,
+  renameFn = fs.renameSync,
 } = {}) {
   const meta = releaseMeta || await fetchLatestWsmRelease({ allowTestOrigin });
   if (!meta.portableZipUrl || !meta.portableZipName) {
@@ -1042,6 +1184,8 @@ async function installBuiltInMacOsEngine({
   const prevDir = `${destRoot}.prev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   let movedOld = false;
   let swapSucceeded = false;
+  let inPlaceFallback = false;
+  let reusedDownload = false;
 
   try {
     let expectedSha256 = null;
@@ -1050,7 +1194,7 @@ async function installBuiltInMacOsEngine({
         throw new Error("Refusing portable engine checksum URL outside official GitHub Releases.");
       }
       const shaText = await readResponseText(meta.portableSha256Url, {
-        headers: { "User-Agent": "CrossMac/1.1.3" },
+        headers: { "User-Agent": "CrossMac/1.1.4" },
         timeoutMs: 15000,
         allowTestOrigin,
       });
@@ -1058,54 +1202,79 @@ async function installBuiltInMacOsEngine({
       if (m) expectedSha256 = m[0].toLowerCase();
     }
 
-    const res = await httpRequestWithRedirects(meta.portableZipUrl, {
-      headers: { "User-Agent": "CrossMac/1.1.3" },
-      timeoutMs: 120000,
-      allowTestOrigin,
-    });
-    const totalBytes = Number(res.headers["content-length"] || meta.portableZipSize || 0);
-    const hash = crypto.createHash("sha256");
+    let sha256 = null;
     let receivedBytes = 0;
-    let lastEmitAt = 0;
-    let lastPercent = -1;
+    let totalBytes = Number(meta.portableZipSize || 0);
 
-    await new Promise((resolve, reject) => {
-      const out = fs.createWriteStream(zipPartPath);
-      const fail = (err) => {
-        try { out.destroy(); } catch { /* ignore */ }
-        reject(err);
-      };
-      res.on("data", (chunk) => {
-        receivedBytes += chunk.length;
-        hash.update(chunk);
-        const now = Date.now();
-        const percent = totalBytes > 0 ? Math.min(75, Math.round((receivedBytes / totalBytes) * 75)) : 0;
-        if (now - lastEmitAt >= 120 || percent !== lastPercent) {
-          lastEmitAt = now;
-          lastPercent = percent;
+    if (expectedSha256 && fs.existsSync(zipPath)) {
+      try {
+        const cachedSha = await computeFileSha256(zipPath);
+        if (cachedSha === expectedSha256) {
+          sha256 = cachedSha;
+          receivedBytes = fs.statSync(zipPath).size;
+          totalBytes = totalBytes || receivedBytes;
+          reusedDownload = true;
           onProgress({
-            phase: "downloading",
-            percent,
+            phase: "verifying",
+            percent: 76,
             receivedBytes,
             totalBytes,
             version: meta.version,
           });
         }
-      });
-      res.on("error", fail);
-      out.on("error", fail);
-      out.on("finish", resolve);
-      res.pipe(out);
-    });
-
-    const sha256 = hash.digest("hex").toLowerCase();
-    onProgress({ phase: "verifying", percent: 76, receivedBytes, totalBytes: totalBytes || receivedBytes, version: meta.version });
-    if (expectedSha256 && sha256 !== expectedSha256) {
-      throw new Error("SHA-256 verification failed for portable macOS engine archive.");
+      } catch { /* fall through to fresh download */ }
     }
 
-    if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
-    fs.renameSync(zipPartPath, zipPath);
+    if (!reusedDownload) {
+      const res = await httpRequestWithRedirects(meta.portableZipUrl, {
+        headers: { "User-Agent": "CrossMac/1.1.4" },
+        timeoutMs: 120000,
+        allowTestOrigin,
+      });
+      totalBytes = Number(res.headers["content-length"] || meta.portableZipSize || 0);
+      const hash = crypto.createHash("sha256");
+      receivedBytes = 0;
+      let lastEmitAt = 0;
+      let lastPercent = -1;
+
+      await new Promise((resolve, reject) => {
+        const out = fs.createWriteStream(zipPartPath);
+        const fail = (err) => {
+          try { out.destroy(); } catch { /* ignore */ }
+          reject(err);
+        };
+        res.on("data", (chunk) => {
+          receivedBytes += chunk.length;
+          hash.update(chunk);
+          const now = Date.now();
+          const percent = totalBytes > 0 ? Math.min(75, Math.round((receivedBytes / totalBytes) * 75)) : 0;
+          if (now - lastEmitAt >= 120 || percent !== lastPercent) {
+            lastEmitAt = now;
+            lastPercent = percent;
+            onProgress({
+              phase: "downloading",
+              percent,
+              receivedBytes,
+              totalBytes,
+              version: meta.version,
+            });
+          }
+        });
+        res.on("error", fail);
+        out.on("error", fail);
+        out.on("finish", resolve);
+        res.pipe(out);
+      });
+
+      sha256 = hash.digest("hex").toLowerCase();
+      onProgress({ phase: "verifying", percent: 76, receivedBytes, totalBytes: totalBytes || receivedBytes, version: meta.version });
+      if (expectedSha256 && sha256 !== expectedSha256) {
+        throw new Error("SHA-256 verification failed for portable macOS engine archive.");
+      }
+
+      if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+      fs.renameSync(zipPartPath, zipPath);
+    }
 
     onProgress({ phase: "extracting", percent: 78, receivedBytes, totalBytes: totalBytes || receivedBytes, version: meta.version });
     fs.mkdirSync(stagingDir, { recursive: true });
@@ -1123,13 +1292,26 @@ async function installBuiltInMacOsEngine({
       }
     }
 
+    const bundledWsmd = paths.findBundledMacOsEngineBin("wsmd.exe");
     for (const reqExe of ["wsmd.exe", "wsm.exe", "wsmlaunch.exe"]) {
+      if (reqExe === "wsmd.exe" && bundledWsmd) continue;
       if (!fs.existsSync(path.join(extractedRoot, "bin", reqExe))) {
-        throw new Error(`Extracted macOS engine is missing bin/${reqExe}.`);
+        throw new Error(
+          `Extracted macOS engine is missing bin/${reqExe}. Your antivirus may have blocked or quarantined it. Add ${destRoot} to your antivirus exclusions and retry.`
+        );
       }
     }
+    overlayBundledEngineAssets(extractedRoot);
 
     // Preserve user VM state and registered apps when updating in place.
+    const preserveRel = [
+      path.join("runtime", "config"),
+      path.join("runtime", "apps"),
+      path.join("runtime", "reims-ctl", "vms"),
+      path.join("runtime", "reims-ctl", "installers"),
+      path.join("cache", "tmp"),
+      path.join("cache", "reims-util"),
+    ];
     if (fs.existsSync(destRoot)) {
       onProgress({
         phase: "stopping",
@@ -1140,29 +1322,46 @@ async function installBuiltInMacOsEngine({
       });
       await wsmDaemon.stopRuntimeProcessesInDir(destRoot);
 
-      const preserveRel = [
-        path.join("runtime", "config"),
-        path.join("runtime", "apps"),
-        path.join("runtime", "reims-ctl", "vms"),
-        path.join("runtime", "reims-ctl", "installers"),
-        path.join("cache", "tmp"),
-        path.join("cache", "reims-util"),
-      ];
       for (const rel of preserveRel) {
         copyUserStateEntry(path.join(destRoot, rel), path.join(extractedRoot, rel));
       }
       reconcileWsmRuntimeStorage(extractedRoot, { targetRoot: destRoot });
-      await renameDirWithRetry(destRoot, prevDir);
-      movedOld = true;
+      try {
+        await renameDirWithRetry(destRoot, prevDir, { renameFn });
+        movedOld = true;
+      } catch (renameErr) {
+        if (!RETRYABLE_RENAME_CODES.has(renameErr?.code || "")) {
+          throw renameErr;
+        }
+        onProgress({
+          phase: "extracting",
+          percent: 90,
+          receivedBytes,
+          totalBytes: totalBytes || receivedBytes,
+          version: meta.version,
+        });
+        await syncExtractedEngineInPlace(extractedRoot, destRoot, {
+          skipRelPaths: [...preserveRel, "logs"],
+          allowSkipWsmd: Boolean(bundledWsmd),
+        });
+        reconcileWsmRuntimeStorage(destRoot, { targetRoot: destRoot });
+        inPlaceFallback = true;
+        swapSucceeded = true;
+      }
     }
 
-    fs.mkdirSync(path.dirname(destRoot), { recursive: true });
-    await renameDirWithRetry(extractedRoot, destRoot);
-    swapSucceeded = true;
+    if (!inPlaceFallback) {
+      fs.mkdirSync(path.dirname(destRoot), { recursive: true });
+      await renameDirWithRetry(extractedRoot, destRoot, { renameFn });
+      swapSucceeded = true;
+    }
 
     for (const reqExe of ["wsmd.exe", "wsm.exe", "wsmlaunch.exe"]) {
+      if (reqExe === "wsmd.exe" && bundledWsmd) continue;
       if (!fs.existsSync(path.join(destRoot, "bin", reqExe))) {
-        throw new Error(`Installed macOS engine is missing bin/${reqExe} after swap.`);
+        throw new Error(
+          `Installed macOS engine is missing bin/${reqExe} after swap. Your antivirus may have blocked or quarantined it. Add ${destRoot} to your antivirus exclusions and retry.`
+        );
       }
     }
 
@@ -1181,6 +1380,8 @@ async function installBuiltInMacOsEngine({
       verifiedSha256: Boolean(expectedSha256),
       sizeBytes: receivedBytes,
       source: "embedded",
+      inPlaceFallback,
+      reusedDownload,
     };
   } catch (err) {
     if (movedOld && fs.existsSync(prevDir)) {
@@ -1227,7 +1428,7 @@ async function downloadOfficialWsmInstaller({
       throw new Error("Refusing macOS engine checksum URL outside official GitHub Releases.");
     }
     const shaText = await readResponseText(meta.sha256Url, {
-      headers: { "User-Agent": "CrossMac/1.1.3" },
+      headers: { "User-Agent": "CrossMac/1.1.4" },
       timeoutMs: 15000,
       allowTestOrigin,
     });
@@ -1238,7 +1439,7 @@ async function downloadOfficialWsmInstaller({
   let res;
   try {
     res = await httpRequestWithRedirects(meta.installerUrl, {
-      headers: { "User-Agent": "CrossMac/1.1.3" },
+      headers: { "User-Agent": "CrossMac/1.1.4" },
       timeoutMs: 60000,
       allowTestOrigin,
     });
@@ -1392,6 +1593,7 @@ async function detectOptionalRunners(rawConfig) {
     source: wsmInfo?.source || null,
     provisioned: Boolean(wsmInfo?.provisioned),
     wsmdExists: Boolean(wsmInfo?.wsmdExists),
+    bundledEngineUsed: Boolean(wsmInfo?.bundledEngineUsed),
     engineIncomplete: Boolean(wsmInfo?.engineIncomplete),
     runtimeMissingVm: Boolean(wsmInfo?.runtimeMissingVm),
     vmExists: Boolean(wsmInfo?.vmExists),
@@ -1536,9 +1738,64 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
         };
       }
 
-      const registeredInWsm = bundleId && detected.wsm.wsmPath
-        ? await isBundleRegisteredInWsm(detected.wsm.wsmPath, bundleId, detected.wsm)
-        : false;
+      const daemonBaseUrl = extraOpts?.daemonBaseUrl || wsmDaemon.DEFAULT_WSMD_BASE;
+      try {
+        reconcileWsmRuntimeStorage(detected.wsm.wsmRoot);
+      } catch { /* best-effort storage reconciliation */ }
+
+      try {
+        await wsmDaemon.ensureWsmdRunning(detected.wsm, { baseUrl: daemonBaseUrl });
+      } catch (err) {
+        return {
+          ok: false,
+          code: 1,
+          runner: runnerLabel,
+          daemon: true,
+          error: err?.message || "macOS runtime service failed to start.",
+        };
+      }
+      if (active.canceled) {
+        return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+      }
+
+      const prov = await wsmDaemon.getProvisionStatus({ baseUrl: daemonBaseUrl }).catch(() => null);
+      if (active.canceled) {
+        return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+      }
+      if (prov && prov.vm_exists === false) {
+        return {
+          ok: false,
+          code: 1,
+          runner: runnerLabel,
+          daemon: true,
+          needsProvisioning: true,
+          error: `No macOS VM was found in ${detected.wsm.storagePath}. Open Settings to attach an existing runtime or provision macOS.`,
+        };
+      }
+
+      let daemonApps = null;
+      try {
+        const appsRes = await wsmDaemon.requestWsmd("GET", "/api/apps", null, {
+          baseUrl: daemonBaseUrl,
+          timeoutMs: 3000,
+        });
+        if (appsRes.ok && appsRes.data) {
+          daemonApps = parseWsmAppsOutput(JSON.stringify(appsRes.data));
+        }
+      } catch { /* fall back to CLI app check below */ }
+      if (active.canceled) {
+        return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+      }
+
+      let registeredInWsm = false;
+      if (bundleId) {
+        if (Array.isArray(daemonApps)) {
+          const targetLower = bundleId.toLowerCase();
+          registeredInWsm = daemonApps.some((entry) => String(entry.id || "").trim().toLowerCase() === targetLower);
+        } else if (detected.wsm.wsmPath) {
+          registeredInWsm = await isBundleRegisteredInWsm(detected.wsm.wsmPath, bundleId, detected.wsm);
+        }
+      }
       if (active.canceled) {
         return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
       }
@@ -1546,74 +1803,120 @@ async function launchOptionalRunner(targetPath, rawConfig, onLog = () => {}, ext
         throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
       }
       if (registeredInWsm && bundleId) {
-        const daemonUp = await wsmDaemon.isWsmdHealthy();
-        if (active.canceled) {
-          return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
-        }
-        if (daemonUp) {
-          try {
-            const dres = await wsmDaemon.launchAppViaWsmd(bundleId, { wsmInfo: detected.wsm });
+        try {
+          const dres = await wsmDaemon.launchAppViaWsmd(bundleId, {
+            baseUrl: daemonBaseUrl,
+            wsmInfo: detected.wsm,
+          });
+          if (active.canceled) {
+            return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+          }
+          const rtState = String(dres.runtimeState || "").toLowerCase();
+          const vmReadyNow = !rtState || rtState === "ready" || rtState === "running";
+          if ((!dres.ok || dres.dispatched === false) && vmReadyNow) {
+            const checkRes = await wsmDaemon.checkAppViaWsmd(bundleId, {
+              baseUrl: daemonBaseUrl,
+            }).catch(() => null);
             if (active.canceled) {
               return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
             }
+            if (checkRes && (checkRes.reason === "missing" || checkRes.reason === "damaged")) {
+              if (targetExists) {
+                onLog(`[macOS engine] ${bundleId} is not installed inside macOS yet; installing ${path.basename(absTarget)}...\n`);
+                registeredInWsm = false;
+              } else {
+                return {
+                  ok: false,
+                  code: 1,
+                  runner: runnerLabel,
+                  daemon: true,
+                  appMissingInGuest: true,
+                  reason: checkRes.reason,
+                  error: checkRes.message || "This app is not installed inside the current macOS VM yet. Drop its .dmg into CrossMac to reinstall it.",
+                };
+              }
+            } else if (checkRes && (checkRes.reason === "arm64" || checkRes.reason === "needs-macos" || checkRes.reason === "crashed")) {
+              return {
+                ok: false,
+                code: 1,
+                runner: runnerLabel,
+                daemon: true,
+                reason: checkRes.reason,
+                error: checkRes.message || dres.error || "Failed to launch macOS app.",
+              };
+            }
+          }
+          if (registeredInWsm) {
             if (dres.ok) {
               onLog(`[macOS engine] Launched ${bundleId}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
               if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
-              return { ok: true, code: 0, runner: runnerLabel, daemon: true, hint: dres.hint || "" };
             }
-          } catch { /* fall back to wsmlaunch.exe */ }
+            return {
+              ok: Boolean(dres.ok),
+              code: dres.ok ? 0 : 1,
+              runner: runnerLabel,
+              daemon: true,
+              dispatched: Boolean(dres.dispatched),
+              hint: dres.hint || "",
+              ...(dres.ok ? {} : { error: dres.error || "Failed to launch macOS app." }),
+            };
+          }
+        } catch (err) {
+          if (active.canceled) {
+            return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+          }
+          return {
+            ok: false,
+            code: 1,
+            runner: runnerLabel,
+            daemon: true,
+            error: err?.message || "Failed to launch macOS app.",
+          };
         }
       }
       if (!registeredInWsm && targetExists) {
         try {
-          const daemonReady = (await wsmDaemon.isWsmdHealthy())
-            || (await wsmDaemon.ensureWsmdRunning(detected.wsm).then(() => true, () => false));
+          onLog(`[macOS engine] Installing ${path.basename(absTarget)} via runtime service\n`);
+          const ires = await wsmDaemon.installAppViaWsmd(absTarget, {
+            baseUrl: daemonBaseUrl,
+            wsmInfo: detected.wsm,
+            onLog,
+            timeoutMs: extraOpts?.installTimeoutMs || 180000,
+            pollIntervalMs: extraOpts?.pollIntervalMs || 500,
+            isCanceled: () => active.canceled,
+          });
+          if (active.canceled || ires.canceled) {
+            return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
+          }
+          return {
+            ok: Boolean(ires.ok),
+            code: ires.ok ? 0 : 1,
+            runner: runnerLabel,
+            daemon: true,
+            ...(ires.canceled ? { canceled: true } : {}),
+            ...(ires.apps ? { apps: ires.apps } : {}),
+            ...(ires.ok ? {} : { error: ires.error || "macOS app install failed." }),
+          };
+        } catch (err) {
           if (active.canceled) {
             return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
           }
-          if (daemonReady) {
-            onLog(`[macOS engine] Installing ${path.basename(absTarget)} via runtime service\n`);
-            const ires = await wsmDaemon.installAppViaWsmd(absTarget, {
-              wsmInfo: detected.wsm,
-              onLog,
-              timeoutMs: 180000,
-              isCanceled: () => active.canceled,
-            });
-            if (active.canceled || ires.canceled) {
-              return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
-            }
-            if (ires.ok) {
-              return { ok: true, code: 0, runner: runnerLabel, daemon: true };
-            }
-            return {
-              ok: false,
-              code: 1,
-              runner: runnerLabel,
-              daemon: true,
-              error: ires.error || "macOS app install failed.",
-            };
-          }
-        } catch {
-          if (active.canceled) {
-            return { ok: false, canceled: true, error: "Canceled by user.", runner: runnerLabel };
-          }
-          /* fall back to wsmlaunch.exe when daemon route is unavailable */
+          return {
+            ok: false,
+            code: 1,
+            runner: runnerLabel,
+            daemon: true,
+            error: err?.message || "macOS app install failed.",
+          };
         }
       }
-      const inv = buildWsmInvocation(
-        detected.wsm,
-        targetExists ? absTarget : "",
-        { bundleId, registeredInWsm }
-      );
-      exe = inv.exe;
-      args = inv.args;
-      if (inv.action === "launch-bundle") {
-        onLog(`[macOS engine] Launching registered app ${bundleId}\n`);
-      } else if (inv.action === "install") {
-        onLog(`[macOS engine] Installing ${path.basename(absTarget)}\n`);
-      } else {
-        onLog(`[macOS engine] Opening ${path.basename(absTarget)}\n`);
-      }
+      return {
+        ok: false,
+        code: 1,
+        runner: runnerLabel,
+        daemon: true,
+        error: "No registered bundle ID or package file was available to launch.",
+      };
     } else if (runnerId === "wsl-darling") {
       if (!targetExists) {
         throw new Error(`Target file not found: ${absTarget || "(empty)"}`);
@@ -1754,6 +2057,7 @@ function getSystemAppsCatalog() {
     engineSource,
     provisioned,
     wsmdExists: Boolean(wsmInfo?.wsmdExists),
+    bundledEngineUsed: Boolean(wsmInfo?.bundledEngineUsed),
     engineIncomplete: Boolean(wsmInfo?.engineIncomplete),
     runtimeMissingVm: Boolean(wsmInfo?.runtimeMissingVm),
     vmExists: Boolean(wsmInfo?.vmExists),
@@ -1762,7 +2066,7 @@ function getSystemAppsCatalog() {
   };
 }
 
-async function launchSystemApp(bundleId, onLog = () => {}) {
+async function launchSystemApp(bundleId, onLog = () => {}, extraOpts = {}) {
   const id = typeof bundleId === "string" ? bundleId.trim() : "";
   if (!id || !/^[A-Za-z0-9._-]+$/.test(id)) {
     throw new Error("Invalid macOS application bundle identifier.");
@@ -1772,116 +2076,95 @@ async function launchSystemApp(bundleId, onLog = () => {}) {
   if (!wsmInfo) {
     throw new Error("Built-in macOS Engine is not installed yet.");
   }
+  if (wsmInfo.engineIncomplete || !wsmInfo.wsmdExists) {
+    throw new Error("Built-in macOS Engine files are incomplete (runtime service missing).");
+  }
   if (!wsmInfo.provisioned) {
     throw new Error("macOS runtime is not provisioned yet.");
   }
 
   const runnerLabel = "Built-in macOS Engine";
-  let daemonError = "";
-  const daemonUp = await wsmDaemon.isWsmdHealthy();
-  if (daemonUp) {
-    try {
-      const dres = await wsmDaemon.launchAppViaWsmd(id, { wsmInfo });
-      if (dres.ok) {
-        onLog(`[macOS engine] Launched ${id}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
-        if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
-        return {
-          ok: true,
-          code: 0,
-          bundleId: id,
-          runner: runnerLabel,
-          daemon: true,
-          ...(dres.hint ? { hint: dres.hint } : {}),
-        };
-      }
-      daemonError = dres.error || "";
-      if (!wsmInfo.launcherPath) {
+  const daemonBaseUrl = extraOpts?.daemonBaseUrl || wsmDaemon.DEFAULT_WSMD_BASE;
+
+  try {
+    reconcileWsmRuntimeStorage(wsmInfo.wsmRoot);
+  } catch { /* best-effort storage reconciliation */ }
+
+  try {
+    await wsmDaemon.ensureWsmdRunning(wsmInfo, { baseUrl: daemonBaseUrl });
+  } catch (err) {
+    return {
+      ok: false,
+      code: 1,
+      bundleId: id,
+      runner: runnerLabel,
+      daemon: true,
+      error: err?.message || "macOS runtime service failed to start.",
+    };
+  }
+
+  const prov = await wsmDaemon.getProvisionStatus({ baseUrl: daemonBaseUrl }).catch(() => null);
+  if (prov && prov.vm_exists === false) {
+    return {
+      ok: false,
+      code: 1,
+      bundleId: id,
+      runner: runnerLabel,
+      daemon: true,
+      needsProvisioning: true,
+      error: `No macOS VM was found in ${wsmInfo.storagePath}. Open Settings to attach an existing runtime or provision macOS.`,
+    };
+  }
+
+  let registered = false;
+  try {
+    const appsRes = await wsmDaemon.requestWsmd("GET", "/api/apps", null, {
+      baseUrl: daemonBaseUrl,
+      timeoutMs: 3000,
+    });
+    if (appsRes.ok && appsRes.data) {
+      const daemonApps = parseWsmAppsOutput(JSON.stringify(appsRes.data));
+      const targetLower = id.toLowerCase();
+      registered = daemonApps.some((entry) => String(entry.id || "").trim().toLowerCase() === targetLower);
+    }
+  } catch { /* proceed with builtin add check */ }
+
+  if (!registered) {
+    const builtin = BUILTIN_MACOS_SYSTEM_APPS.find((entry) => entry.id.toLowerCase() === id.toLowerCase());
+    if (builtin && builtin.appPath) {
+      try {
+        const addRes = await wsmDaemon.addBuiltinAppViaWsmd(builtin.appPath, {
+          baseUrl: daemonBaseUrl,
+          wsmInfo,
+          onLog,
+          pollIntervalMs: extraOpts?.pollIntervalMs || 500,
+          timeoutMs: extraOpts?.installTimeoutMs || 120000,
+        });
+        if (!addRes.ok) {
+          return {
+            ok: false,
+            code: 1,
+            bundleId: id,
+            runner: runnerLabel,
+            daemon: true,
+            error: addRes.error || `Failed to register built-in app ${builtin.name}.`,
+          };
+        }
+      } catch (err) {
         return {
           ok: false,
           code: 1,
           bundleId: id,
           runner: runnerLabel,
           daemon: true,
-          error: daemonError || "Failed to launch macOS app.",
-        };
-      }
-    } catch (err) {
-      daemonError = err?.message || "";
-      if (!wsmInfo.launcherPath) {
-        return {
-          ok: false,
-          code: 1,
-          bundleId: id,
-          runner: runnerLabel,
-          daemon: true,
-          error: daemonError || "Failed to launch macOS app.",
+          error: err?.message || `Failed to register built-in app ${builtin.name}.`,
         };
       }
     }
   }
 
-  if (wsmInfo.launcherPath) {
-    onLog(`[macOS engine] Launching system app ${id}\n`);
-    return new Promise((resolve) => {
-      let settled = false;
-      const stderrChunks = [];
-      const done = (payload) => {
-        if (settled) return;
-        settled = true;
-        resolve(payload);
-      };
-
-      const proc = spawn(wsmInfo.launcherPath, [id], {
-        windowsHide: false,
-        stdio: ["ignore", "pipe", "pipe"],
-        shell: false,
-        env: buildWsmEnv(wsmInfo),
-      });
-
-      if (proc.stdout) proc.stdout.on("data", (chunk) => onLog(chunk.toString("utf8")));
-      if (proc.stderr) {
-        proc.stderr.on("data", (chunk) => {
-          const text = chunk.toString("utf8");
-          stderrChunks.push(text);
-          onLog(text);
-        });
-      }
-      proc.on("error", (err) => {
-        done({
-          ok: false,
-          code: 1,
-          bundleId: id,
-          runner: runnerLabel,
-          daemon: false,
-          error: err.message,
-        });
-      });
-      proc.on("exit", (code) => {
-        if (code === 0) {
-          done({
-            ok: true,
-            code: 0,
-            bundleId: id,
-            runner: runnerLabel,
-            daemon: false,
-          });
-        } else {
-          const detail = stderrChunks.join("").trim();
-          done({
-            ok: false,
-            code: code ?? 1,
-            bundleId: id,
-            runner: runnerLabel,
-            daemon: false,
-            error: detail || daemonError || `macOS app launcher exited with code ${code ?? 1}.`,
-          });
-        }
-      });
-    });
-  }
-
-  if (wsmDaemon.findWsmdExecutable(wsmInfo)) {
-    const dres = await wsmDaemon.launchAppViaWsmd(id, { wsmInfo });
+  try {
+    const dres = await wsmDaemon.launchAppViaWsmd(id, { baseUrl: daemonBaseUrl, wsmInfo });
     if (dres.ok) {
       onLog(`[macOS engine] Launched ${id}${dres.runtimeState ? ` (${dres.runtimeState})` : ""}\n`);
       if (dres.hint) onLog(`[macOS engine] ${dres.hint}\n`);
@@ -1902,9 +2185,16 @@ async function launchSystemApp(bundleId, onLog = () => {}) {
       daemon: true,
       error: dres.error || "Failed to launch macOS app.",
     };
+  } catch (err) {
+    return {
+      ok: false,
+      code: 1,
+      bundleId: id,
+      runner: runnerLabel,
+      daemon: true,
+      error: err?.message || "Failed to launch macOS app.",
+    };
   }
-
-  throw new Error("Built-in macOS Engine launcher executable was not found.");
 }
 
 module.exports = {
@@ -1929,6 +2219,7 @@ module.exports = {
   probeWsmHostReadiness,
   fetchLatestWsmRelease,
   renameDirWithRetry,
+  syncExtractedEngineInPlace,
   installBuiltInMacOsEngine,
   downloadOfficialWsmInstaller,
   buildWsmInvocation,

@@ -10,6 +10,14 @@ const { DEFAULT_OPTIONAL_RUNNER, normalizeOptionalRunner } = optionalRunner;
 const paths = require("./paths");
 const { matchRecipe, writeBottleIcons } = require("./recipes");
 const winOs = require("./windows-os");
+const wsmDaemon = require("./wsm-daemon");
+
+function isLocalPackagePath(filePath) {
+  const s = String(filePath || "").trim();
+  if (!s || s.startsWith("/")) return false;
+  if (!/\.(dmg|zip|pkg|app)$/i.test(s)) return false;
+  return fs.existsSync(s);
+}
 
 function sanitizeId(raw) {
   return String(raw || "app")
@@ -560,20 +568,69 @@ async function toggleShortcuts(bottleId, flags) {
 }
 
 async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedApps = null) {
+  const daemonBaseUrl = options.daemonBaseUrl || wsmDaemon.DEFAULT_WSMD_BASE;
   let apps = [];
   let wsmRoot = options.wsmRoot || null;
+  let daemonHealthy = false;
+  let guestVerified = false;
+  const missingIds = [];
 
   if (Array.isArray(injectedApps)) {
     apps = injectedApps;
   } else {
+    daemonHealthy = await wsmDaemon.isWsmdHealthy({ baseUrl: daemonBaseUrl });
     const wsmInfo = optionalRunner.findOptionalWsm();
-    if (!wsmInfo || !wsmInfo.wsmPath) {
+    if (!daemonHealthy && (!wsmInfo || !wsmInfo.wsmPath)) {
       throw new Error("Built-in macOS Engine is not installed yet.");
     }
-    apps = await optionalRunner.listWsmApps(wsmInfo.wsmPath, wsmInfo);
-    if (!wsmRoot) {
-      wsmRoot = wsmInfo.wsmRoot || path.resolve(path.dirname(wsmInfo.wsmPath), "..");
+    if (!wsmRoot && wsmInfo) {
+      wsmRoot = wsmInfo.wsmRoot || (wsmInfo.wsmPath ? path.resolve(path.dirname(wsmInfo.wsmPath), "..") : null);
     }
+    if (daemonHealthy) {
+      try {
+        const res = await wsmDaemon.requestWsmd("GET", "/api/apps", null, {
+          baseUrl: daemonBaseUrl,
+          timeoutMs: 3000,
+        });
+        if (res.ok && res.data) {
+          apps = optionalRunner.parseWsmAppsOutput(JSON.stringify(res.data));
+        }
+      } catch { /* fall back to CLI below */ }
+    }
+    if (apps.length === 0 && wsmInfo?.wsmPath) {
+      apps = await optionalRunner.listWsmApps(wsmInfo.wsmPath, wsmInfo);
+    }
+  }
+
+  let verifiedApps = apps;
+  const shouldCheckGuest = options.reconcileMissing !== false && !Array.isArray(injectedApps) && daemonHealthy;
+  if (shouldCheckGuest) {
+    try {
+      const vmRes = await wsmDaemon.requestWsmd("GET", "/api/vm/status", null, {
+        baseUrl: daemonBaseUrl,
+        timeoutMs: 2500,
+      });
+      const vm = vmRes.ok ? vmRes.data : null;
+      const vmState = String(vm?.state || "").toLowerCase();
+      if (vm?.guest_connected === true && (vmState === "ready" || vmState === "running")) {
+        guestVerified = true;
+        const nextVerified = [];
+        for (const app of apps) {
+          if (!app || typeof app !== "object") continue;
+          const appId = String(app.id || "").trim();
+          if (appId && !appId.toLowerCase().startsWith("com.apple.")) {
+            const chk = await wsmDaemon.checkAppViaWsmd(appId, { baseUrl: daemonBaseUrl }).catch(() => null);
+            if (chk && chk.reason === "missing") {
+              missingIds.push(appId);
+              await wsmDaemon.removeAppViaWsmd(appId, { baseUrl: daemonBaseUrl }).catch(() => null);
+              continue;
+            }
+          }
+          nextVerified.push(app);
+        }
+        verifiedApps = nextVerified;
+      }
+    } catch { /* keep unverified apps list if guest check fails */ }
   }
 
   fs.mkdirSync(paths.bottlesDir(), { recursive: true });
@@ -581,7 +638,7 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
   let updated = 0;
   let skippedNative = 0;
 
-  for (const app of apps) {
+  for (const app of verifiedApps) {
     if (!app || typeof app !== "object") continue;
     const rawId = app.id || app.name;
     if (!rawId) continue;
@@ -640,11 +697,16 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
       userDataDir: "userData",
       iconPath,
       iconPngPath,
-      sourcePath: String(app.bundlePath || prevMeta?.sourcePath || ""),
+      sourcePath: isLocalPackagePath(prevMeta?.sourcePath)
+        ? prevMeta.sourcePath
+        : String(app.bundlePath || prevMeta?.sourcePath || ""),
+      guestBundlePath: String(app.bundlePath || prevMeta?.guestBundlePath || ""),
       skippedNative: [],
       options: {
+        ...(prevMeta?.options || {}),
         wsmSynced: true,
         arch: String(app.arch || ""),
+        missingInGuest: false,
       },
       diskBytes: dirSizeBytes(bottleDir),
       installedAt: prevMeta?.installedAt || Date.now(),
@@ -663,12 +725,40 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
     else synced++;
   }
 
+  if (guestVerified || missingIds.length > 0) {
+    const verifiedLower = new Set(
+      verifiedApps
+        .map((a) => String(a?.id || "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const missingLower = new Set(missingIds.map((id) => String(id).trim().toLowerCase()));
+    let entries = [];
+    try { entries = fs.readdirSync(paths.bottlesDir(), { withFileTypes: true }); } catch { entries = []; }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const manifestPath = path.join(paths.bottlesDir(), entry.name, "bottle.json");
+      if (!fs.existsSync(manifestPath)) continue;
+      let meta;
+      try { meta = JSON.parse(fs.readFileSync(manifestPath, "utf8")); } catch { continue; }
+      if (!meta || meta.launchMode !== "external-runner" || meta.supportsNative !== false) continue;
+      const bidLower = String(meta.bundleId || "").trim().toLowerCase();
+      if (!bidLower || bidLower.startsWith("com.apple.")) continue;
+      const isMissing = missingLower.has(bidLower) || (guestVerified && !verifiedLower.has(bidLower));
+      if (isMissing && meta.options?.missingInGuest !== true) {
+        meta.options = { ...(meta.options || {}), missingInGuest: true };
+        try { fs.writeFileSync(manifestPath, JSON.stringify(meta, null, 2) + "\n", "utf8"); } catch { /* ignore */ }
+      }
+    }
+  }
+
   return {
     ok: true,
-    total: apps.length,
+    total: verifiedApps.length,
     synced,
     updated,
     skippedNative,
+    prunedMissing: missingIds.length,
+    missingIds,
     bottles: listBottles(),
   };
 }

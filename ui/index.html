@@ -750,23 +750,23 @@
           <div class="setup-step-head">
             <span class="setup-step-num" id="setup-step2-num" aria-hidden="true">2</span>
             <h3 id="setup-step2-title">Install Built-in macOS Engine (~122 MB)</h3>
-            <span class="badge badge-neutral" id="setup-step2-badge">Required</span>
+            <span class="badge badge-neutral" id="setup-step2-badge">Auto-included</span>
           </div>
-          <p class="setup-step-desc" id="setup-step2-desc">Downloads and SHA-256 verifies CrossMac's portable macOS engine inside your CrossMac folder.</p>
+          <p class="setup-step-desc" id="setup-step2-desc">Automatically installed when you start macOS setup below (or install/repair it separately here).</p>
           <div class="setup-step-actions" id="setup-step2-actions">
-            <button class="btn btn-primary btn-progress" id="btn-setup-install-engine" type="button">
+            <button class="btn btn-secondary btn-progress" id="btn-setup-install-engine" type="button">
               <span class="btn-fill" id="setup-dl-fill" aria-hidden="true"></span>
-              <span class="btn-label" id="setup-dl-label">Install Built-in macOS Engine (~122 MB)</span>
+              <span class="btn-label" id="setup-dl-label">Install Engine Only (~122 MB)</span>
             </button>
           </div>
           <div class="setup-step-status" id="setup-step2-status" role="status" aria-live="polite" hidden></div>
         </section>
 
-        <section class="setup-step" id="setup-step-3" data-step-state="locked" aria-labelledby="setup-step3-title">
+        <section class="setup-step" id="setup-step-3" data-step-state="active" aria-labelledby="setup-step3-title">
           <div class="setup-step-head">
             <span class="setup-step-num" id="setup-step3-num" aria-hidden="true">3</span>
             <h3 id="setup-step3-title">Provision macOS Runtime (~20 GB, ~40 to 60 min)</h3>
-            <span class="badge badge-neutral" id="setup-step3-badge">Complete Step 2 first</span>
+            <span class="badge badge-neutral" id="setup-step3-badge">Ready to set up</span>
           </div>
           <p class="setup-step-desc" id="setup-step3-desc">One-time setup: ~5 to 15 min Apple download + ~25 to 45 min auto-install (~20 GB disk). Apps launch in seconds afterward. CrossMac never redistributes macOS.</p>
           <div class="setup-step3-controls" id="setup-step3-controls">
@@ -776,7 +776,7 @@
             </div>
             <label class="consent-check" for="setup-accept-sla">
               <span class="consent-control">
-                <input type="checkbox" id="setup-accept-sla" disabled>
+                <input type="checkbox" id="setup-accept-sla">
                 <span class="consent-box" aria-hidden="true">
                   <svg class="consent-check-icon" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
                 </span>
@@ -784,9 +784,9 @@
               <span class="consent-text">I accept <a href="https://www.apple.com/legal/sla/" class="ext-link" data-external-url="https://www.apple.com/legal/sla/">Apple's macOS Software License Agreement</a></span>
             </label>
             <div class="setup-step-actions">
-              <button class="btn btn-primary" id="btn-setup-provision" type="button" disabled>Provision macOS &amp; Launch</button>
-              <button class="btn btn-secondary" id="btn-setup-storage" type="button" disabled>Choose Storage Folder</button>
-              <button class="btn btn-secondary" id="btn-setup-attach" type="button" disabled>Attach Existing Runtime</button>
+              <button class="btn btn-primary" id="btn-setup-provision" type="button" disabled>Set Up macOS &amp; Launch</button>
+              <button class="btn btn-secondary" id="btn-setup-storage" type="button">Choose Storage Folder</button>
+              <button class="btn btn-secondary" id="btn-setup-attach" type="button">Attach Existing Runtime</button>
             </div>
             <div class="wsm-prov-progress" id="setup-prov-progress" hidden>
               <div class="wsm-prov-bar"><div class="wsm-prov-fill" id="setup-prov-fill"></div></div>

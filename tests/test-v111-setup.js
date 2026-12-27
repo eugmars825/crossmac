@@ -285,6 +285,8 @@ async function main() {
 
       const baseUrl = await listenOnLoopback(srv);
       const phases = [];
+      const prevDisable = process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE;
+      process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE = "1";
       try {
         const res = await optionalRunner.installBuiltInMacOsEngine({
           destRoot,
@@ -319,6 +321,8 @@ async function main() {
         assert.ok(userAgents.length >= 2);
         assert.ok(userAgents.every((ua) => ua === `CrossMac/${pkg.version}`));
       } finally {
+        if (prevDisable === undefined) delete process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE;
+        else process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE = prevDisable;
         await closeServer(srv);
       }
     });

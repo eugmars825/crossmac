@@ -34,7 +34,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 
 ## Screenshots
 
-### Native Windows 11 DWM Glass & Unified Controls (v1.1.3)
+### Native Windows 11 DWM Glass & Unified Controls (v1.1.4)
 - **Unified Sheer Windows 11 DWM Glass**: Switch live between **Mica**, **Mica Alt**, **Acrylic**, and **Solid** from the Sidebar or Settings. Transparent root surfaces respond dynamically to your live Windows 11 desktop backdrop and OS accent changes, paired with sheer achromatic glass surfaces, translucent blue-glass primary buttons, toggles, and checkboxes, a full `56px` continuous drag titlebar, translucent scrollbars, and graceful fallback on Windows 10.
 - **Zero Native `<select>` Popups & Zero-Flash Motion**: All 7 dropdown controls share one custom animated glass menu (with full keyboard navigation and 200% zoom reflow), alongside pre-paint hydration that eliminates startup theme/material flicker, smooth modal and toast exit transitions, sliding segmented control thumbs, and full `prefers-reduced-motion` support.
 
@@ -76,7 +76,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
   </tr>
 </table>
 
-### Built-in macOS System Apps Shelf & 3-Step Setup (v1.1.3)
+### Built-in macOS System Apps Shelf & 3-Step Setup (v1.1.4)
 
 <table>
   <tr>
@@ -91,7 +91,7 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
   </tr>
 </table>
 
-### Opt-In Mode 2: Two-Mode Switching & Built-in macOS Engine (v1.1.3)
+### Opt-In Mode 2: Two-Mode Switching & Built-in macOS Engine (v1.1.4)
 
 <table>
   <tr>
@@ -118,15 +118,15 @@ CrossMac reads `.dmg`, `.zip`, and `.app` packages directly on Windows, extracts
 ### Detected immediately as macOS-only
 - **Compiled native macOS binaries** (Swift, Objective-C, AppKit, Metal Mach-O apps).
 - There is no native Windows translation layer for Apple's closed-source AppKit and Metal frameworks. CrossMac inspects the binary header in under 1 second, labels it **`macOS-Only Binary`**, and stops before extraction so you do not waste time or disk space.
-- **Optional Built-in macOS Engine (Mode 2, v1.1.3, off by default, no separate WSM install required)**: Mode 1 (Zero-VM Native) is always the default. If an app requires compiled Apple frameworks (Swift, AppKit, or Metal), activate Mode 2 in **Settings** and click **Install Built-in macOS Engine (~122 MB)**. CrossMac downloads and SHA-256 verifies the open-source portable engine archive (`WSM-*-win64.zip`, powered by `mxhm11cr/WSM`) directly into CrossMac's own isolated `macos-runtime\` folder (`WSM_ROOT`), guides first-time macOS provisioning directly from Apple (~20 GB, ~40 to 60 min, Apple SLA acceptance required), and provides full `wsmd.exe` VM controls (**Start / Pause / Stop**, **Mac Mode**, **vCPUs / RAM / Graphics**, **Sync Apps**). Custom commands and [Darling](https://github.com/darlinghq/darling) in WSL2 remain available as alternatives, and existing standalone WSM runtimes are reused automatically if already installed. See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map.
-- **Built-in macOS System Apps shelf & click-to-guide setup (v1.1.3)**: The Bottles view includes a compact shelf for built-in macOS apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) rendered with original vector icons and zero VM overhead until clicked. Clicking any tile before provisioning opens a 3-step guided setup modal (PC compatibility check, ~122 MB engine install, and ~20 GB Apple-direct provisioning with explicit Apple SLA opt-in), then syncs and launches automatically once ready.
+- **Optional Built-in macOS Engine (Mode 2, v1.1.4, off by default, no separate WSM install required)**: Mode 1 (Zero-VM Native) is always the default. If an app requires compiled Apple frameworks (Swift, AppKit, or Metal), activate Mode 2 in **Settings** or click any Built-in macOS System App for **1-click fresh setup**. CrossMac ships its own MSVC-compiled Apache-2.0 macOS runtime engine (`wsmd.exe`, `wsm.exe`, `wsmlaunch.exe`, built from vendored `native/wsm-engine/` upstream `mxhm11cr/WSM` source with `NOTICE` and `THIRD_PARTY_NOTICES.md`) alongside cached verified engine ZIP reuse and in-place `EPERM` sync fallback, automatic stale `vms.toml` and `apps.json` recovery after fresh macOS installs, and live macOS app sync with automatic reinstall from local `.dmg` when an app is missing inside the guest. Custom commands and [Darling](https://github.com/darlinghq/darling) in WSL2 remain available as alternatives, and existing standalone WSM runtimes are reused automatically if already installed. See [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md) for the REA-verified endpoint map.
+- **Built-in macOS System Apps shelf & 1-click guided setup (v1.1.4)**: The Bottles view includes a compact shelf for built-in macOS apps (**Safari**, **Finder**, **App Store**, **System Settings**, **Console**, and **Disk Utility**) rendered with original vector icons and zero VM overhead until clicked. Clicking any tile before provisioning opens the guided setup modal (PC compatibility check, automatic ~122 MB engine install if needed, and ~20 GB Apple-direct provisioning with explicit Apple SLA opt-in), then syncs and launches automatically once ready.
 
 ## Install (End Users)
 
-Download `v1.1.3` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.1.3)** (previous `v1.0.0` builds remain available in [Releases](https://github.com/eugmars825/crossmac/releases)):
-- `CrossMac-1.1.3-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` double-click association and seamless in-place upgrade from earlier versions.
-- `CrossMac-1.1.3-win-x64-Portable.zip`: standalone portable build.
-- `SHA256SUMS-1.1.3.txt`: SHA-256 verification checksums for both release packages.
+Download `v1.1.4` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.1.4)** (previous builds remain available in [Releases](https://github.com/eugmars825/crossmac/releases)):
+- `CrossMac-1.1.4-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` double-click association and seamless in-place upgrade from earlier versions.
+- `CrossMac-1.1.4-win-x64-Portable.zip`: standalone portable build.
+- `SHA256SUMS-1.1.4.txt`: SHA-256 verification checksums for both release packages.
 
 ## Build From Source (Developers)
 
@@ -158,7 +158,7 @@ Prebuilt native sidecars (such as the Freehand Windows backend) are intentionall
 
 - CrossMac is released under the [MIT License](LICENSE).
 - Bundled release builds include **7-Zip** (`7z.exe`, `7z.dll`), licensed under the GNU LGPL-2.1. See [resources/tools/7z-LICENSE.txt](resources/tools/7z-LICENSE.txt) for details.
-- **WSM (Windows Subsystem for macOS)** by `mxhm11cr` and contributors ([github.com/mxhm11cr/WSM](https://github.com/mxhm11cr/WSM), Apache-2.0): credited for the optional Mode 2 macOS VM daemon API (`wsmd.exe` on `127.0.0.1:17421`) and CLI (`wsm.exe` / `wsmlaunch.exe`). CrossMac does not redistribute WSM, QEMU, `reims-vgpu`, `metal2vulkan`, OpenCore, or macOS.
+- **WSM (Windows Subsystem for macOS)** by `mxhm11cr` and contributors ([github.com/mxhm11cr/WSM](https://github.com/mxhm11cr/WSM), Apache-2.0): vendored source in `native/wsm-engine/` (see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) powers the optional Mode 2 macOS runtime daemon (`wsmd.exe` on `127.0.0.1:17421`) and CLI (`wsm.exe` / `wsmlaunch.exe`). CrossMac never redistributes macOS or Apple system assets.
 - **REA (Reverse Engineer Anything)** by `morluto` and contributors ([github.com/morluto/rea](https://github.com/morluto/rea), MIT): credited for static analysis of WSM's local UI API surface (see [docs/WSM_INTEGRATION.md](docs/WSM_INTEGRATION.md)).
 - **Darling** ([github.com/darlinghq/darling](https://github.com/darlinghq/darling), GPL-3.0): credited as an optional user-installed WSL2 runner link.
 - **Apple macOS Software License Agreement notice**: Optional Mode 2 downloads macOS directly from Apple subject to Apple's macOS Software License Agreement, which restricts macOS to Apple-branded hardware. Users who choose to enable Mode 2 are responsible for complying with Apple's terms; CrossMac does not redistribute macOS or Apple system assets.

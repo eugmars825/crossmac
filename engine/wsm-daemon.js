@@ -15,6 +15,14 @@ const DEFAULT_WSMD_BASE = "http://127.0.0.1:17421";
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const VALID_GRAPHICS_MODES = new Set(["reims-vgpu", "vmware-svga"]);
 
+function sanitizeRuntimeText(text) {
+  return String(text || "")
+    .replace(/\bWSM['\u2019]s macOS\b/gi, "the macOS runtime")
+    .replace(/\bWSM['\u2019]s runtime\b/gi, "the macOS runtime")
+    .replace(/\bWSM is bringing\b/gi, "CrossMac is bringing")
+    .replace(/\bin WSM\b/gi, "in CrossMac");
+}
+
 function resolveLoopbackUrl(baseUrl, apiPath) {
   const base = new URL(String(baseUrl || DEFAULT_WSMD_BASE));
   if (base.protocol !== "http:") {
@@ -27,7 +35,11 @@ function resolveLoopbackUrl(baseUrl, apiPath) {
   return new URL(cleanPath, base);
 }
 
-function requestWsmd(method, apiPath, body = null, { baseUrl = DEFAULT_WSMD_BASE, timeoutMs = 4000 } = {}) {
+function requestWsmd(method, apiPath, body = null, {
+  baseUrl = DEFAULT_WSMD_BASE,
+  timeoutMs = 4000,
+  contentType = "text/plain; charset=utf-8",
+} = {}) {
   let target;
   try {
     target = resolveLoopbackUrl(baseUrl, apiPath);
@@ -38,7 +50,7 @@ function requestWsmd(method, apiPath, body = null, { baseUrl = DEFAULT_WSMD_BASE
   const payload = body === null || body === undefined ? null : Buffer.from(String(body), "utf8");
   const headers = {};
   if (payload !== null) {
-    headers["Content-Type"] = "text/plain; charset=utf-8";
+    headers["Content-Type"] = contentType;
     headers["Content-Length"] = payload.length;
   }
 
@@ -81,6 +93,8 @@ function requestWsmd(method, apiPath, body = null, { baseUrl = DEFAULT_WSMD_BASE
 }
 
 function findWsmdExecutable(wsmInfo) {
+  const bundled = paths.findBundledMacOsEngineBin("wsmd.exe");
+  if (bundled) return bundled;
   if (!wsmInfo || typeof wsmInfo !== "object") return null;
   if (wsmInfo.wsmdPath && fs.existsSync(wsmInfo.wsmdPath)) {
     return wsmInfo.wsmdPath;
@@ -133,6 +147,8 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
     return {
       serviceRunning: false,
       vm: null,
+      provisionStatus: null,
+      windows: [],
       desktopMode: null,
       resources: null,
       graphics: null,
@@ -142,8 +158,10 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
     };
   }
 
-  const [vmRes, dmRes, resRes, gfxRes, appsRes, instRes, setupRes] = await Promise.allSettled([
+  const [vmRes, provRes, winsRes, dmRes, resRes, gfxRes, appsRes, instRes, setupRes] = await Promise.allSettled([
     requestWsmd("GET", "/api/vm/status", null, { baseUrl, timeoutMs: 2500 }),
+    requestWsmd("GET", "/api/provision/status", null, { baseUrl, timeoutMs: 2500 }),
+    requestWsmd("GET", "/api/windows", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/settings/desktop-mode", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/settings/resources", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/settings/graphics", null, { baseUrl, timeoutMs: 2500 }),
@@ -154,9 +172,12 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
 
   const val = (r) => (r.status === "fulfilled" && r.value.ok ? r.value.data : null);
   const appsRaw = val(appsRes);
+  const winsRaw = val(winsRes);
   return {
     serviceRunning: true,
     vm: val(vmRes),
+    provisionStatus: val(provRes),
+    windows: Array.isArray(winsRaw) ? winsRaw : Array.isArray(winsRaw?.windows) ? winsRaw.windows : [],
     desktopMode: val(dmRes),
     resources: val(resRes),
     graphics: val(gfxRes),
@@ -248,9 +269,10 @@ async function setVmGraphics(mode, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null
   if (baseUrl === DEFAULT_WSMD_BASE) {
     await ensureWsmdRunning(wsmInfo, { baseUrl });
   }
-  const res = await requestWsmd("POST", "/api/settings/graphics", clean, {
+  const res = await requestWsmd("POST", "/api/settings/graphics", JSON.stringify({ mode: clean }), {
     baseUrl,
     timeoutMs: 25000,
+    contentType: "application/json; charset=utf-8",
   });
   if (!res.ok) {
     throw new Error(res.data?.error || `Failed to update VM graphics (HTTP ${res.statusCode}).`);
@@ -272,17 +294,104 @@ async function launchAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo
       runtimeState: "",
       hint: "",
       ms: 0,
-      error: res.data?.error || `macOS app launch failed (HTTP ${res.statusCode}).`,
+      error: sanitizeRuntimeText(res.data?.error || `macOS app launch failed (HTTP ${res.statusCode}).`),
     };
   }
   return {
     ok: Boolean(res.data?.ok !== false),
     dispatched: Boolean(res.data?.dispatched),
     runtimeState: String(res.data?.runtime_state || ""),
-    hint: String(res.data?.hint || ""),
+    hint: sanitizeRuntimeText(res.data?.hint || ""),
     ms: Number(res.data?.ms || 0),
-    error: String(res.data?.error || ""),
+    error: sanitizeRuntimeText(res.data?.error || ""),
   };
+}
+
+async function pollInstallJobStatus({
+  jobId = null,
+  baseUrl = DEFAULT_WSMD_BASE,
+  onLog = () => {},
+  pollIntervalMs = 500,
+  timeoutMs = 180000,
+  isCanceled = () => false,
+  label = "macOS install",
+} = {}) {
+  let lastSig = "";
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (isCanceled()) {
+      return { ok: false, canceled: true, status: null, apps: [], error: "Canceled by user." };
+    }
+    await new Promise((r) => setTimeout(r, pollIntervalMs));
+    if (isCanceled()) {
+      return { ok: false, canceled: true, status: null, apps: [], error: "Canceled by user." };
+    }
+    let poll;
+    try {
+      poll = await requestWsmd("GET", "/api/apps/install/status", null, { baseUrl, timeoutMs: 5000 });
+    } catch (err) {
+      return { ok: false, status: null, apps: [], error: err.message || String(err) };
+    }
+    if (!poll.ok || !poll.data) continue;
+    const st = poll.data;
+    if (jobId !== null && jobId !== undefined && st.job !== undefined && st.job !== jobId) {
+      continue;
+    }
+
+    const apps = Array.isArray(st.apps) ? st.apps : [];
+    const hasBooleanSchema = typeof st.done === "boolean" || typeof st.running === "boolean";
+    const stageText = String(st.stage || st.message || st.step || st.detail || "").trim();
+    const pct = Number.isFinite(Number(st.percent)) ? Math.round(Number(st.percent)) : null;
+    const phase = String(st.state || st.status || st.stage || "").toLowerCase();
+    const sig = `${st.job ?? ""}:${st.running ?? ""}:${st.done ?? ""}:${phase}:${stageText}:${pct ?? ""}:${st.error || ""}`;
+
+    if (sig !== lastSig) {
+      lastSig = sig;
+      const pctSuffix = pct !== null ? ` (${pct}%)` : "";
+      const detail = stageText || st.error || phase || "installing";
+      onLog(`[${label}] ${detail}${pctSuffix}\n`);
+    }
+
+    if (hasBooleanSchema) {
+      if (st.done === true) {
+        if (st.ok === false || st.error) {
+          return {
+            ok: false,
+            status: st,
+            apps,
+            error: String(st.error || stageText || "macOS app install failed."),
+          };
+        }
+        return {
+          ok: true,
+          status: st,
+          apps,
+          opens: st.opens !== false,
+          error: "",
+        };
+      }
+      if (st.running === true) {
+        continue;
+      }
+    }
+
+    if (st.error || phase === "error" || phase === "failed") {
+      return { ok: false, status: st, apps, error: String(st.error || stageText || "macOS app install failed.") };
+    }
+    if (
+      phase === "done" ||
+      phase === "installed" ||
+      phase === "complete" ||
+      phase === "completed" ||
+      (phase === "idle" && st.busy === false && (st.ok === true || st.success === true || lastSig !== ""))
+    ) {
+      if (st.ok === false || st.success === false) {
+        return { ok: false, status: st, apps, error: String(st.error || stageText || "macOS app install failed.") };
+      }
+      return { ok: true, status: st, apps, opens: st.opens !== false, error: "" };
+    }
+  }
+  return { ok: false, status: null, apps: [], error: "Timed out waiting for macOS app install to finish." };
 }
 
 async function installAppViaWsmd(filePath, {
@@ -296,66 +405,128 @@ async function installAppViaWsmd(filePath, {
   const target = String(filePath || "").trim();
   if (!target) throw new Error("Package path is required for macOS app install.");
   if (isCanceled()) {
-    return { ok: false, canceled: true, status: null, error: "Canceled by user." };
+    return { ok: false, canceled: true, status: null, apps: [], error: "Canceled by user." };
   }
   if (baseUrl === DEFAULT_WSMD_BASE) {
     await ensureWsmdRunning(wsmInfo, { baseUrl });
   }
   if (isCanceled()) {
-    return { ok: false, canceled: true, status: null, error: "Canceled by user." };
+    return { ok: false, canceled: true, status: null, apps: [], error: "Canceled by user." };
   }
   const startRes = await requestWsmd("POST", "/api/apps/install", target, {
     baseUrl,
     timeoutMs: 15000,
   });
-  if (!startRes.ok) {
+  if (!startRes.ok || startRes.data?.ok === false) {
     throw new Error(startRes.data?.error || `macOS app install request failed (HTTP ${startRes.statusCode}).`);
   }
 
-  let lastSig = "";
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (isCanceled()) {
-      return { ok: false, canceled: true, status: null, error: "Canceled by user." };
-    }
-    await new Promise((r) => setTimeout(r, pollIntervalMs));
-    if (isCanceled()) {
-      return { ok: false, canceled: true, status: null, error: "Canceled by user." };
-    }
-    let poll;
-    try {
-      poll = await requestWsmd("GET", "/api/apps/install/status", null, { baseUrl, timeoutMs: 5000 });
-    } catch (err) {
-      return { ok: false, status: null, error: err.message || String(err) };
-    }
-    if (!poll.ok || !poll.data) continue;
-    const st = poll.data;
-    const phase = String(st.state || st.status || st.stage || "").toLowerCase();
-    const message = String(st.message || st.step || st.detail || "").trim();
-    const sig = `${phase}:${message}:${st.error || ""}`;
-    if (sig !== lastSig) {
-      lastSig = sig;
-      const line = [phase || "installing", message || st.error || ""].filter(Boolean).join(": ");
-      onLog(`[macOS install] ${line}\n`);
-    }
+  const jobId = startRes.data?.job ?? null;
+  return pollInstallJobStatus({
+    jobId,
+    baseUrl,
+    onLog,
+    pollIntervalMs,
+    timeoutMs,
+    isCanceled,
+    label: "macOS install",
+  });
+}
 
-    if (st.error || phase === "error" || phase === "failed") {
-      return { ok: false, status: st, error: String(st.error || message || "macOS app install failed.") };
-    }
-    if (
-      phase === "done" ||
-      phase === "installed" ||
-      phase === "complete" ||
-      phase === "completed" ||
-      (phase === "idle" && st.busy === false && (st.ok === true || st.success === true || lastSig !== ""))
-    ) {
-      if (st.ok === false || st.success === false) {
-        return { ok: false, status: st, error: String(st.error || message || "macOS app install failed.") };
-      }
-      return { ok: true, status: st, error: "" };
-    }
+async function addBuiltinAppViaWsmd(appPath, {
+  baseUrl = DEFAULT_WSMD_BASE,
+  wsmInfo = null,
+  onLog = () => {},
+  pollIntervalMs = 500,
+  timeoutMs = 120000,
+  isCanceled = () => false,
+} = {}) {
+  const target = String(appPath || "").trim();
+  if (!target) throw new Error("Built-in macOS app path is required.");
+  if (isCanceled()) {
+    return { ok: false, canceled: true, status: null, apps: [], error: "Canceled by user." };
   }
-  return { ok: false, status: null, error: "Timed out waiting for macOS app install to finish." };
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  if (isCanceled()) {
+    return { ok: false, canceled: true, status: null, apps: [], error: "Canceled by user." };
+  }
+  const startRes = await requestWsmd("POST", "/api/apps/add-builtin", target, {
+    baseUrl,
+    timeoutMs: 15000,
+  });
+  if (!startRes.ok || startRes.data?.ok === false) {
+    throw new Error(startRes.data?.error || `Failed to add built-in macOS app (HTTP ${startRes.statusCode}).`);
+  }
+
+  const jobId = startRes.data?.job ?? null;
+  return pollInstallJobStatus({
+    jobId,
+    baseUrl,
+    onLog,
+    pollIntervalMs,
+    timeoutMs,
+    isCanceled,
+    label: "macOS built-in",
+  });
+}
+
+async function getProvisionStatus({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  try {
+    const res = await requestWsmd("GET", "/api/provision/status", null, { baseUrl, timeoutMs: 2500 });
+    return res.ok ? (res.data || null) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function checkAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  const id = String(bundleId || "").trim();
+  if (!id) throw new Error("Bundle ID is required to check a macOS app.");
+  const res = await requestWsmd("POST", "/api/apps/check", id, { baseUrl, timeoutMs: 15000 });
+  if (!res.ok) {
+    return {
+      ok: false,
+      reason: "",
+      message: sanitizeRuntimeText(res.data?.error || res.data?.message || `macOS app check failed (HTTP ${res.statusCode}).`),
+    };
+  }
+  return {
+    ok: Boolean(res.data?.ok !== false),
+    reason: String(res.data?.reason || ""),
+    message: sanitizeRuntimeText(res.data?.message || ""),
+  };
+}
+
+async function removeAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  const id = String(bundleId || "").trim();
+  if (!id) throw new Error("Bundle ID is required to remove a macOS app.");
+  const res = await requestWsmd("POST", "/api/apps/remove", id, { baseUrl, timeoutMs: 10000 });
+  return {
+    ok: Boolean(res.ok && res.data?.ok !== false),
+  };
+}
+
+async function getOpenWindows({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  try {
+    const res = await requestWsmd("GET", "/api/windows", null, { baseUrl, timeoutMs: 2500 });
+    if (!res.ok || !res.data) return [];
+    return Array.isArray(res.data) ? res.data : Array.isArray(res.data.windows) ? res.data.windows : [];
+  } catch {
+    return [];
+  }
+}
+
+async function compactVmViaWsmd({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/vm/compact", "", { baseUrl, timeoutMs: 15000 });
+  if (!res.ok || res.data?.ok === false) {
+    throw new Error(res.data?.error || `Failed to schedule disk compaction (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: true };
 }
 
 async function getSetupPlan({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
@@ -408,7 +579,11 @@ async function beginMacOsProvisioning({
     license_accepted: true,
     ...(retry ? { retry: true } : {}),
   });
-  const res = await requestWsmd("POST", "/api/setup/begin", body, { baseUrl, timeoutMs: 15000 });
+  const res = await requestWsmd("POST", "/api/setup/begin", body, {
+    baseUrl,
+    timeoutMs: 15000,
+    contentType: "application/json; charset=utf-8",
+  });
   if (!res.ok || res.data?.ok === false) {
     throw new Error(res.data?.error || `Failed to start macOS provisioning (HTTP ${res.statusCode}).`);
   }
@@ -468,6 +643,14 @@ async function stopRuntimeProcessesInDir(targetDir, { baseUrl = DEFAULT_WSMD_BAS
 
   try {
     stopped = await queryProcessesInDir(prefix, true);
+    const bundledDir = !paths.isIsolatedTestMode() ? paths.findBundledMacOsEngineDir() : null;
+    if (bundledDir) {
+      const bundledResolved = path.resolve(bundledDir);
+      const bundledPrefix = bundledResolved.endsWith(path.sep) ? bundledResolved : `${bundledResolved}${path.sep}`;
+      if (bundledPrefix.toLowerCase() !== prefix.toLowerCase()) {
+        stopped += await queryProcessesInDir(bundledPrefix, true);
+      }
+    }
     if (stopped > 0) {
       const deadline = Date.now() + Math.max(0, maxWaitMs);
       let remaining = stopped;
@@ -499,7 +682,15 @@ module.exports = {
   setVmResources,
   setVmGraphics,
   launchAppViaWsmd,
+  pollInstallJobStatus,
   installAppViaWsmd,
+  addBuiltinAppViaWsmd,
+  getProvisionStatus,
+  checkAppViaWsmd,
+  removeAppViaWsmd,
+  sanitizeRuntimeText,
+  getOpenWindows,
+  compactVmViaWsmd,
   getSetupPlan,
   chooseSetupStorage,
   openExistingRuntime,
