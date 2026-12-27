@@ -50,6 +50,7 @@ function readSettings() {
     windowMaterial: "mica",
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
+    welcomeCompleted: false,
     optionalRunner: { ...DEFAULT_OPTIONAL_RUNNER },
   };
   try {
@@ -60,6 +61,7 @@ function readSettings() {
       ...data,
       theme: normalizeTheme(data.theme),
       windowMaterial: normalizeWindowMaterial(data.windowMaterial),
+      welcomeCompleted: Boolean(data.welcomeCompleted),
       optionalRunner: normalizeOptionalRunner(data.optionalRunner),
     };
   } catch {
@@ -72,6 +74,7 @@ function saveSettings(changes) {
   const next = { ...current, ...(changes || {}) };
   next.theme = normalizeTheme(next.theme);
   next.windowMaterial = normalizeWindowMaterial(next.windowMaterial);
+  next.welcomeCompleted = Boolean(next.welcomeCompleted);
   if (changes && Object.prototype.hasOwnProperty.call(changes, "optionalRunner")) {
     next.optionalRunner = normalizeOptionalRunner({
       ...current.optionalRunner,

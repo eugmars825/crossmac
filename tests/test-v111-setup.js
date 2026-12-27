@@ -315,8 +315,9 @@ async function main() {
         );
         assert.ok(phases.some((p) => p.phase === "stopping" && p.percent === 84));
         assert.ok(phases.some((p) => p.phase === "ready" && p.percent === 100));
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "package.json"), "utf8"));
         assert.ok(userAgents.length >= 2);
-        assert.ok(userAgents.every((ua) => ua === "CrossMac/1.1.1"));
+        assert.ok(userAgents.every((ua) => ua === `CrossMac/${pkg.version}`));
       } finally {
         await closeServer(srv);
       }
@@ -444,7 +445,10 @@ async function main() {
     await test("package.json, main.js, preload.js, and owned files are wired with zero em dashes", async () => {
       const root = path.resolve(__dirname, "..");
       const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-      assert.equal(pkg.version, "1.1.1");
+      assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+      const [maj, min, pat] = pkg.version.split(".").map(Number);
+      const atLeast111 = maj > 1 || (maj === 1 && (min > 1 || (min === 1 && pat >= 1)));
+      assert.equal(atLeast111, true, `Expected version >= 1.1.1, got ${pkg.version}`);
 
       const mainSrc = fs.readFileSync(path.join(root, "main.js"), "utf8");
       assert.match(mainSrc, /ipcMain\.handle\("enable-windows-whpx"/);

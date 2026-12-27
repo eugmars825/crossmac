@@ -44,8 +44,10 @@ const initialAppearance = api?.initialAppearance || {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
   windowMaterial: document.documentElement.dataset.material || "mica",
   supportsNativeGlass: document.documentElement.dataset.nativeGlass === "true",
+  isSmoke: false,
 };
 let supportsNativeGlass = Boolean(initialAppearance.supportsNativeGlass);
+let welcomeStep = 0;
 
 let allBottles = [];
 let currentView = "bottles";
@@ -86,6 +88,7 @@ let settings = {
   createDesktopShortcut: true,
   createStartMenuShortcut: true,
   sidebarCollapsed: false,
+  welcomeCompleted: false,
   optionalRunner: { enabled: false, provider: "auto", customCommand: "" },
 };
 
@@ -401,6 +404,7 @@ function applyWindowMaterial(material) {
   if (settingsTrigger) {
     settingsTrigger.setAttribute("aria-label", `Window surface material: ${meta.label}`);
   }
+  syncWelcomeAppearanceUI();
 }
 
 function bumpMenuToken(menu) {
@@ -807,6 +811,7 @@ function applyTheme(theme) {
     compactBtn.setAttribute("aria-label", label);
     compactBtn.title = label;
   }
+  syncWelcomeAppearanceUI();
 }
 
 function applySidebarCollapsed(collapsed) {
@@ -3334,6 +3339,8 @@ window.addEventListener("keydown", (e) => {
     if (activeGlassSelect) {
       e.preventDefault();
       closeActiveGlassSelect({ restoreFocus: true });
+    } else if (isModalOpen($("welcome-overlay"))) {
+      closeWelcomeModal({ markComplete: true });
     } else if (isModalOpen($("sysapp-setup-overlay"))) {
       closeSysAppSetupModal();
     } else if (isModalOpen($("details-overlay"))) {
@@ -3344,8 +3351,149 @@ window.addEventListener("keydown", (e) => {
       e.preventDefault();
       clearSearch();
     }
+    return;
+  }
+  if (isModalOpen($("welcome-overlay")) && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+    const tag = document.activeElement?.tagName;
+    if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !document.activeElement?.isContentEditable) {
+      if (e.key === "ArrowRight" && welcomeStep < 3) {
+        e.preventDefault();
+        setWelcomeStep(welcomeStep + 1);
+      } else if (e.key === "ArrowLeft" && welcomeStep > 0) {
+        e.preventDefault();
+        setWelcomeStep(welcomeStep - 1);
+      }
+    }
   }
 });
+
+/* 4-Step Welcome Tutorial Modal */
+function markWelcomeCompleted() {
+  settings.welcomeCompleted = true;
+  if (api && typeof api.saveSettings === "function") {
+    api.saveSettings({ welcomeCompleted: true }).then((saved) => {
+      if (saved && typeof saved === "object") {
+        settings = { ...settings, ...saved, welcomeCompleted: true };
+      }
+    }).catch(() => {});
+  }
+}
+
+function syncWelcomeAppearanceUI() {
+  const isLight = document.documentElement.dataset.theme === "light";
+  const darkBtn = $("welcome-theme-dark");
+  const lightBtn = $("welcome-theme-light");
+  if (darkBtn && lightBtn) {
+    darkBtn.classList.toggle("active", !isLight);
+    darkBtn.setAttribute("aria-pressed", String(!isLight));
+    lightBtn.classList.toggle("active", isLight);
+    lightBtn.setAttribute("aria-pressed", String(isLight));
+    syncSegmentedThumb(darkBtn.closest(".segmented"));
+  }
+  const mat = normalizeMaterial(document.documentElement.dataset.material);
+  document.querySelectorAll("[data-welcome-material]").forEach((btn) => {
+    const active = btn.dataset.welcomeMaterial === mat;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+  const summary = $("welcome-appearance-summary");
+  if (summary) {
+    const meta = WINDOW_MATERIALS.find((item) => item.value === mat) || WINDOW_MATERIALS[0];
+    summary.textContent = `${isLight ? "Light" : "Dark"} · ${meta.label}`;
+  }
+}
+
+function setWelcomeStep(index) {
+  const clamped = Math.max(0, Math.min(3, Number(index) || 0));
+  welcomeStep = clamped;
+  const sheet = $("welcome-overlay")?.querySelector(".welcome-sheet");
+  if (sheet) {
+    sheet.setAttribute("aria-labelledby", `welcome-title-${clamped}`);
+  }
+  const indicator = $("welcome-step-indicator");
+  if (indicator) {
+    indicator.textContent = `Step ${clamped + 1} of 4`;
+  }
+  document.querySelectorAll("[data-welcome-dot]").forEach((dot) => {
+    const isCurrent = Number(dot.dataset.welcomeDot) === clamped;
+    dot.classList.toggle("active", isCurrent);
+    if (isCurrent) dot.setAttribute("aria-current", "step");
+    else dot.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-welcome-step]").forEach((slide) => {
+    const isActive = Number(slide.dataset.welcomeStep) === clamped;
+    slide.hidden = !isActive;
+    slide.classList.toggle("active", isActive);
+  });
+  const isLast = clamped === 3;
+  const isFirst = clamped === 0;
+  const skipBtn = $("btn-welcome-skip");
+  const backBtn = $("btn-welcome-back");
+  const nextBtn = $("btn-welcome-next");
+  const mode2Btn = $("btn-welcome-mode2");
+  const finishBtn = $("btn-welcome-finish");
+  if (skipBtn) skipBtn.hidden = isLast;
+  if (backBtn) backBtn.hidden = isFirst;
+  if (nextBtn) nextBtn.hidden = isLast;
+  if (mode2Btn) mode2Btn.hidden = !isLast;
+  if (finishBtn) finishBtn.hidden = !isLast;
+  if (isLast) {
+    syncWelcomeAppearanceUI();
+    requestAnimationFrame(() => syncSegmentedThumb($("welcome-theme-dark")?.closest(".segmented")));
+  }
+}
+
+function openWelcomeModal(startStep = 0, triggerEl = null) {
+  const overlay = $("welcome-overlay");
+  if (!overlay) return;
+  setWelcomeStep(startStep);
+  syncWelcomeAppearanceUI();
+  openModal(overlay, triggerEl);
+  if (welcomeStep === 3) {
+    requestAnimationFrame(() => syncSegmentedThumb($("welcome-theme-dark")?.closest(".segmented")));
+  }
+}
+
+function closeWelcomeModal({ markComplete = true, restoreFocus = true } = {}) {
+  if (markComplete) markWelcomeCompleted();
+  closeModal($("welcome-overlay"), { restoreFocus });
+}
+
+$("welcome-close")?.addEventListener("click", () => closeWelcomeModal({ markComplete: true }));
+$("btn-welcome-skip")?.addEventListener("click", () => closeWelcomeModal({ markComplete: true }));
+$("btn-welcome-finish")?.addEventListener("click", () => closeWelcomeModal({ markComplete: true }));
+$("welcome-overlay")?.addEventListener("click", (e) => {
+  if (e.target === $("welcome-overlay")) closeWelcomeModal({ markComplete: true });
+});
+$("btn-welcome-back")?.addEventListener("click", () => {
+  if (welcomeStep > 0) setWelcomeStep(welcomeStep - 1);
+});
+$("btn-welcome-next")?.addEventListener("click", () => {
+  if (welcomeStep < 3) setWelcomeStep(welcomeStep + 1);
+});
+$("btn-welcome-mode2")?.addEventListener("click", () => {
+  markWelcomeCompleted();
+  closeModal($("welcome-overlay"), { restoreFocus: false });
+  if (currentView !== "bottles") switchView("bottles");
+  const safariApp = (sysAppsState.apps || []).find((a) => a.id === "com.apple.Safari") || DEFAULT_SYSTEM_APPS[0];
+  openSysAppSetupModal({
+    kind: "sysapp",
+    id: safariApp.id,
+    name: safariApp.name,
+    iconKey: safariApp.iconKey || "safari",
+    iconDataUrl: safariApp.iconDataUrl || null,
+  }, $("btn-open-welcome"));
+});
+document.querySelectorAll("[data-welcome-dot]").forEach((dot) => {
+  dot.addEventListener("click", () => setWelcomeStep(Number(dot.dataset.welcomeDot)));
+});
+$("welcome-theme-dark")?.addEventListener("click", () => setTheme("dark"));
+$("welcome-theme-light")?.addEventListener("click", () => setTheme("light"));
+document.querySelectorAll("[data-welcome-material]").forEach((btn) => {
+  btn.addEventListener("click", () => setWindowMaterial(btn.dataset.welcomeMaterial));
+});
+$("btn-open-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.currentTarget));
+$("btn-empty-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.currentTarget));
 
 (async function init() {
   applyTheme(initialAppearance.theme || "dark");
@@ -3371,4 +3519,13 @@ window.addEventListener("keydown", (e) => {
     });
   });
   await Promise.all([refreshBottles(), refreshSystemStatus(), refreshSystemApps()]);
+  if (
+    !initialAppearance.isSmoke &&
+    !settings.welcomeCompleted &&
+    allBottles.length === 0 &&
+    !sysAppsState.provisioned &&
+    !activeModal
+  ) {
+    openWelcomeModal(0);
+  }
 })();

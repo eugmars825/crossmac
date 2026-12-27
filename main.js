@@ -134,6 +134,7 @@ function createWindow() {
         `--crossmac-theme=${appearance.theme}`,
         `--crossmac-material=${appearance.windowMaterial}`,
         `--crossmac-native-glass=${SUPPORTS_NATIVE_GLASS ? "1" : "0"}`,
+        `--crossmac-smoke=${SMOKE ? "1" : "0"}`,
       ],
     },
   });

@@ -170,7 +170,10 @@
             </div>
             <h2>Drop a Mac .dmg to install it</h2>
             <p>Install compatible macOS .dmg and .zip apps into native Windows bottles in seconds, with Desktop shortcuts and no macOS VM, Linux VM, or WSL.</p>
-            <button class="btn btn-primary" id="btn-empty-pick" type="button">Choose .dmg or .zip</button>
+            <div class="empty-actions">
+              <button class="btn btn-primary" id="btn-empty-pick" type="button">Choose .dmg or .zip</button>
+              <button class="btn btn-secondary" id="btn-empty-welcome" type="button">Quick guide</button>
+            </div>
           </div>
         </div>
 
@@ -326,6 +329,14 @@
               <p id="runtime-details">Checking bundled engines...</p>
             </div>
             <span class="badge badge-neutral" id="electron-badge">Checking...</span>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h2>Welcome tutorial</h2>
+              <p>Replay the 4-step quick tour of Zero-VM bottles, optional macOS mode, and glass settings.</p>
+            </div>
+            <button class="btn btn-secondary" id="btn-open-welcome" type="button">Open tutorial</button>
           </div>
 
           <div class="setting-card setting-card-stack" id="opt-runner-card">
@@ -789,6 +800,188 @@
       <div class="insp-actions setup-footer">
         <button class="btn btn-secondary" id="sysapp-setup-cancel" type="button">Close</button>
         <button class="btn btn-primary" id="btn-setup-launch-now" type="button" hidden>Launch</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-Step Sheer Glass Welcome Tutorial Modal -->
+  <div class="inspector-overlay" id="welcome-overlay" aria-hidden="true" hidden>
+    <div class="inspector-sheet welcome-sheet" role="dialog" aria-modal="true" aria-labelledby="welcome-title-0">
+      <button class="insp-close" id="welcome-close" type="button" aria-label="Close welcome tutorial">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+
+      <div class="welcome-top">
+        <div class="welcome-eyebrow">
+          <img src="../build/icon.png" alt="" class="welcome-brand-icon" width="22" height="22">
+          <span class="welcome-step-indicator" id="welcome-step-indicator">Step 1 of 4</span>
+        </div>
+        <div class="welcome-dots" id="welcome-dots" role="group" aria-label="Tutorial steps">
+          <button type="button" class="welcome-dot active" data-welcome-dot="0" aria-label="Step 1 of 4" aria-current="step"></button>
+          <button type="button" class="welcome-dot" data-welcome-dot="1" aria-label="Step 2 of 4"></button>
+          <button type="button" class="welcome-dot" data-welcome-dot="2" aria-label="Step 3 of 4"></button>
+          <button type="button" class="welcome-dot" data-welcome-dot="3" aria-label="Step 4 of 4"></button>
+        </div>
+      </div>
+
+      <div class="welcome-slides">
+        <!-- Step 1: Welcome to CrossMac -->
+        <section class="welcome-slide active" data-welcome-step="0" aria-labelledby="welcome-title-0">
+          <div class="welcome-visual">
+            <div class="welcome-flow" aria-label="Mac app package to CrossMac bottle to native Windows app">
+              <div class="welcome-flow-node">
+                <span class="welcome-flow-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 14l3 3 3-3M12 11v6"/></svg>
+                </span>
+                <span class="welcome-flow-label">Mac .dmg / .zip</span>
+              </div>
+              <svg class="welcome-flow-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+              <div class="welcome-flow-node is-accent">
+                <span class="welcome-flow-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+                </span>
+                <span class="welcome-flow-label">CrossMac Bottle</span>
+              </div>
+              <svg class="welcome-flow-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></svg>
+              <div class="welcome-flow-node">
+                <span class="welcome-flow-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M9 14.5l2 2 4-4"/></svg>
+                </span>
+                <span class="welcome-flow-label">Native Windows App</span>
+              </div>
+            </div>
+          </div>
+          <h2 class="welcome-headline" id="welcome-title-0">Run Mac apps on Windows without a VM</h2>
+          <p class="welcome-copy">CrossMac packages compatible macOS apps into Zero-VM Native bottles in about 3 seconds, using isolated folders and native Windows shortcuts with no background VM.</p>
+          <div class="welcome-chips">
+            <span class="welcome-chip">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>~3 sec install</span>
+            </span>
+            <span class="welcome-chip">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+              <span>Isolated folders</span>
+            </span>
+            <span class="welcome-chip">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span>Desktop &amp; Start Menu shortcuts</span>
+            </span>
+          </div>
+        </section>
+
+        <!-- Step 2: How to install an app -->
+        <section class="welcome-slide" data-welcome-step="1" aria-labelledby="welcome-title-1" hidden>
+          <div class="welcome-visual">
+            <div class="welcome-steps-strip">
+              <div class="welcome-step-card">
+                <span class="welcome-step-badge" aria-hidden="true">1</span>
+                <strong>Drop .dmg or click Install .dmg</strong>
+                <span>Pick any Mac .dmg, .zip, or .app folder.</span>
+              </div>
+              <div class="welcome-step-card">
+                <span class="welcome-step-badge" aria-hidden="true">2</span>
+                <strong>Instant 1-second check</strong>
+                <span>Detects engine type before extracting files.</span>
+              </div>
+              <div class="welcome-step-card">
+                <span class="welcome-step-badge" aria-hidden="true">3</span>
+                <strong>Click Install &amp; Launch</strong>
+                <span>Creates your bottle and desktop shortcut.</span>
+              </div>
+            </div>
+          </div>
+          <h2 class="welcome-headline" id="welcome-title-1">Three clicks from .dmg to desktop icon</h2>
+          <p class="welcome-copy">Compatible Electron, Web, Java, and recipe apps install immediately. Compiled macOS-only binaries are flagged right away so you never waste time or disk space.</p>
+          <div class="welcome-tip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+            <span>Tip: Turn on default <code>.dmg</code> double-click handling in Settings to open packages straight from File Explorer.</span>
+          </div>
+        </section>
+
+        <!-- Step 3: Built-in macOS Apps & Optional Mode 2 -->
+        <section class="welcome-slide" data-welcome-step="2" aria-labelledby="welcome-title-2" hidden>
+          <div class="welcome-visual">
+            <div class="welcome-compare">
+              <div class="welcome-mode-card is-default">
+                <div class="welcome-mode-head">
+                  <span class="welcome-mode-tag is-accent">Mode 1 (Default)</span>
+                </div>
+                <h3>Zero-VM Native</h3>
+                <ul class="welcome-mode-list">
+                  <li>~3s bottle install</li>
+                  <li>0 idle RAM when closed</li>
+                  <li>Electron, Web, Java, and recipes</li>
+                </ul>
+              </div>
+              <div class="welcome-mode-card is-optin">
+                <div class="welcome-mode-head">
+                  <span class="welcome-mode-tag">Mode 2 (Opt-in)</span>
+                </div>
+                <h3>Built-in macOS Engine</h3>
+                <ul class="welcome-mode-list">
+                  <li>1-click WHPX enable</li>
+                  <li>~30 to 60 min one-time setup</li>
+                  <li>Safari, Finder, and compiled apps</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <h2 class="welcome-headline" id="welcome-title-2">Need Safari, Finder, or a compiled Mac app?</h2>
+          <p class="welcome-copy">Clicking any tile on the Built-in macOS System Apps shelf or enabling Optional macOS-only runner in Settings walks you through 1-click WHPX and Apple-direct setup.</p>
+        </section>
+
+        <!-- Step 4: Make it yours & get started -->
+        <section class="welcome-slide" data-welcome-step="3" aria-labelledby="welcome-title-3" hidden>
+          <div class="welcome-visual">
+            <div class="welcome-appearance-panel">
+              <div class="welcome-appear-row">
+                <span class="welcome-appear-label">Color theme</span>
+                <div class="segmented" role="group" aria-label="Preview color theme">
+                  <button type="button" class="seg-btn active" id="welcome-theme-dark" aria-pressed="true">Dark</button>
+                  <button type="button" class="seg-btn" id="welcome-theme-light" aria-pressed="false">Light</button>
+                </div>
+              </div>
+              <div class="welcome-appear-stack">
+                <div class="welcome-appear-head">
+                  <span class="welcome-appear-label">Window surface material</span>
+                  <span class="welcome-appear-current" id="welcome-appearance-summary">Dark · Mica</span>
+                </div>
+                <div class="welcome-mat-grid" role="group" aria-label="Preview window surface material">
+                  <button type="button" class="welcome-mat-pill active" id="welcome-mat-mica" data-welcome-material="mica" aria-pressed="true">
+                    <span class="material-swatch" data-swatch="mica" aria-hidden="true"></span>
+                    <span>Mica</span>
+                  </button>
+                  <button type="button" class="welcome-mat-pill" id="welcome-mat-mica-alt" data-welcome-material="mica-alt" aria-pressed="false">
+                    <span class="material-swatch" data-swatch="mica-alt" aria-hidden="true"></span>
+                    <span>Mica Alt</span>
+                  </button>
+                  <button type="button" class="welcome-mat-pill" id="welcome-mat-acrylic" data-welcome-material="acrylic" aria-pressed="false">
+                    <span class="material-swatch" data-swatch="acrylic" aria-hidden="true"></span>
+                    <span>Acrylic</span>
+                  </button>
+                  <button type="button" class="welcome-mat-pill" id="welcome-mat-solid" data-welcome-material="solid" aria-pressed="false">
+                    <span class="material-swatch" data-swatch="solid" aria-hidden="true"></span>
+                    <span>Solid</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <h2 class="welcome-headline" id="welcome-title-3">Pick your glass look, then drop your first app</h2>
+          <p class="welcome-copy">Changes apply live across the window. You can switch your look anytime in the sidebar and replay this tutorial anytime in Settings.</p>
+        </section>
+      </div>
+
+      <div class="welcome-footer">
+        <div class="welcome-footer-left">
+          <button class="btn btn-secondary" id="btn-welcome-skip" type="button">Skip</button>
+          <button class="btn btn-secondary" id="btn-welcome-back" type="button" hidden>Back</button>
+        </div>
+        <div class="welcome-footer-right">
+          <button class="btn btn-primary" id="btn-welcome-next" type="button">Next</button>
+          <button class="btn btn-secondary" id="btn-welcome-mode2" type="button" hidden>Set up macOS Engine</button>
+          <button class="btn btn-primary" id="btn-welcome-finish" type="button" hidden>Get Started</button>
+        </div>
       </div>
     </div>
   </div>

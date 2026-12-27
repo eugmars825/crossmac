@@ -15,6 +15,7 @@ const initialAppearance = Object.freeze({
   theme: readAdditionalArg("--crossmac-theme=", "dark") === "light" ? "light" : "dark",
   windowMaterial: VALID_MATERIALS.has(rawMaterial) ? rawMaterial : "mica",
   supportsNativeGlass: readAdditionalArg("--crossmac-native-glass=", "0") === "1",
+  isSmoke: readAdditionalArg("--crossmac-smoke=", "0") === "1",
 });
 
 contextBridge.exposeInMainWorld("crossmac", {
