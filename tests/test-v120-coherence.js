@@ -225,7 +225,7 @@ async function main() {
       }
     });
 
-    await test("v1.2.0 UI wiring, .gitattributes, syntax checks, and zero em dashes", async () => {
+    await test("v1.2.1+ UI wiring, shortcuts, alignment classes, .gitattributes, syntax checks, and zero em dashes", async () => {
       const root = path.resolve(__dirname, "..");
       const gitattrsPath = path.join(root, ".gitattributes");
       assert.equal(fs.existsSync(gitattrsPath), true, "Missing .gitattributes");
@@ -234,7 +234,11 @@ async function main() {
       assert.match(gitattrs, /^\*\.png\s+binary\r?$/m, ".gitattributes must mark *.png binary");
 
       const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-      assert.equal(pkg.version, "1.2.0");
+      assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+      const [maj, min, pat] = pkg.version.split(".").map(Number);
+      const atLeast121 = maj > 1 || (maj === 1 && (min > 2 || (min === 2 && pat >= 1)));
+      assert.equal(atLeast121, true, `Expected version >= 1.2.1, got ${pkg.version}`);
+
       const html = fs.readFileSync(path.join(root, "ui", "index.html"), "utf8");
       for (const marker of [
         'data-view="vm"',
@@ -254,6 +258,25 @@ async function main() {
       ]) {
         assert.ok(html.includes(marker), `Missing UI marker: ${marker}`);
       }
+
+      // Regression: standard 36px rows must not shrink buttons with btn-compact.
+      const wsmCompactTag = html.match(/<button\b[^>]*\bid="btn-wsm-compact"[^>]*>/i);
+      assert.ok(wsmCompactTag, "Missing #btn-wsm-compact button tag");
+      assert.equal(/\bbtn-compact\b/.test(wsmCompactTag[0]), false, "#btn-wsm-compact must not carry .btn-compact");
+
+      const vmOpenDeskTag = html.match(/<button\b[^>]*\bid="btn-vm-open-desktop"[^>]*>/i);
+      assert.ok(vmOpenDeskTag, "Missing #btn-vm-open-desktop button tag");
+      assert.equal(/\bbtn-compact\b/.test(vmOpenDeskTag[0]), false, "#btn-vm-open-desktop must not carry .btn-compact");
+
+      // Regression: Windows-to-macOS shortcut legend must match window_streamer.cpp.
+      assert.ok(
+        html.includes("<span>Command (Cmd)</span><kbd>Ctrl</kbd>"),
+        "Keyboard shortcuts must map Command (Cmd) to <kbd>Ctrl</kbd>"
+      );
+      assert.ok(
+        html.includes("<span>Control</span><kbd>Win</kbd>"),
+        "Keyboard shortcuts must map Control to <kbd>Win</kbd>"
+      );
 
       const files = [
         "main.js",

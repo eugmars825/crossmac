@@ -1125,10 +1125,13 @@ async function main() {
       }
     });
 
-    await test("v1.2.0 wiring, dynamic User-Agent, syntax checks, and zero em dashes", async () => {
+    await test("v1.2.1+ wiring, dynamic User-Agent, syntax checks, and zero em dashes", async () => {
       const root = path.resolve(__dirname, "..");
       const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-      assert.equal(pkg.version, "1.2.0");
+      assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+      const [maj, min, pat] = pkg.version.split(".").map(Number);
+      const atLeast121 = maj > 1 || (maj === 1 && (min > 2 || (min === 2 && pat >= 1)));
+      assert.equal(atLeast121, true, `Expected version >= 1.2.1, got ${pkg.version}`);
 
       const mainSrc = fs.readFileSync(path.join(root, "main.js"), "utf8");
       assert.match(mainSrc, /ipcMain\.handle\("cancel-optional-runner"/);

@@ -222,7 +222,7 @@
                 <button class="seg-btn active" id="btn-vm-coherence" type="button" aria-pressed="true">Coherence</button>
                 <button class="seg-btn" id="btn-vm-desktop" type="button" aria-pressed="false">Mac Desktop</button>
               </div>
-              <button class="btn btn-secondary btn-compact" id="btn-vm-open-desktop" type="button">Open Mac Desktop</button>
+              <button class="btn btn-secondary" id="btn-vm-open-desktop" type="button">Open Mac Desktop</button>
             </div>
 
             <div class="vm-power-row">
@@ -244,7 +244,7 @@
                 <button class="btn btn-secondary btn-compact" id="btn-vm-reveal-finder" type="button">Open ~/Windows in Finder</button>
               </div>
             </div>
-            <p class="vm-share-hint" id="vm-share-path-hint">Drop any file onto this box to copy it into <code>~/Windows</code>, or drag any document onto a Mode 2 Bottle card (or open Mac window) to open it in that Mac app.</p>
+            <p class="vm-share-hint" id="vm-share-path-hint">Drag files directly onto any open Finder window or the Mac Desktop to copy them in one step, or use <code>Ctrl+C</code> / <code>Ctrl+V</code> for files and text both ways. Drop files onto this box to put them in <code>~/Windows</code>, or onto a Mode 2 Bottle card to open them in that app.</p>
             <label class="toggle-switch" for="vm-keep-in-tray">
               <span class="toggle-control">
                 <input type="checkbox" role="switch" id="vm-keep-in-tray">
@@ -273,7 +273,7 @@
               </li>
               <li>
                 <strong>Share Files Directly</strong>
-                <span>With drive sharing enabled, Windows drives appear inside macOS at <code>~/Windows/C</code> and <code>~/Windows/D</code> with automatic <code>.DS_Store</code> cleanup. Drag documents onto Mode 2 Bottle cards or open Mac windows to open them directly, and share text directly via the two-way clipboard.</span>
+                <span>Drag files onto any open Finder window or Mac Desktop to copy them directly, and use <code>Ctrl+C</code> / <code>Ctrl+V</code> to copy-paste files and text both ways without a shared folder detour. With drive sharing enabled, Windows drives stay available at <code>~/Windows/C</code> and <code>~/Windows/D</code> with automatic <code>.DS_Store</code> cleanup.</span>
               </li>
               <li>
                 <strong>Pause to 0% CPU</strong>
@@ -302,12 +302,12 @@
               </div>
               <div class="vm-shortcut-col">
                 <h3>Windows to macOS</h3>
-                <div class="shortcut-row"><span>Command (Cmd)</span><kbd>Win</kbd></div>
+                <div class="shortcut-row"><span>Command (Cmd)</span><kbd>Ctrl</kbd></div>
+                <div class="shortcut-row"><span>Control</span><kbd>Win</kbd></div>
                 <div class="shortcut-row"><span>Option (Alt)</span><kbd>Alt</kbd></div>
-                <div class="shortcut-row"><span>Control</span><kbd>Ctrl</kbd></div>
-                <div class="shortcut-row"><span>Delete</span><kbd>Backspace</kbd></div>
-                <div class="shortcut-row"><span>Spotlight search</span><kbd>Win+Space</kbd></div>
-                <div class="shortcut-row"><span>Quit Mac app</span><kbd>Win+Q</kbd></div>
+                <div class="shortcut-row"><span>Copy / Paste files &amp; text</span><kbd>Ctrl+C / Ctrl+V</kbd></div>
+                <div class="shortcut-row"><span>Spotlight search</span><kbd>Ctrl+Space</kbd></div>
+                <div class="shortcut-row"><span>Quit Mac app</span><kbd>Ctrl+Q</kbd></div>
               </div>
             </div>
           </div>
@@ -636,7 +636,7 @@
                         <svg class="glass-select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                       </button>
                     </div>
-                    <button class="btn btn-secondary btn-compact" id="btn-wsm-compact" type="button">Compact Disk</button>
+                    <button class="btn btn-secondary" id="btn-wsm-compact" type="button">Compact Disk</button>
                     <label class="toggle-switch" for="wsm-auto-start">
                       <span class="toggle-control">
                         <input type="checkbox" role="switch" id="wsm-auto-start">

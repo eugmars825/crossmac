@@ -1807,6 +1807,7 @@ html[data-motion-ready="true"] .theme-group::before {
 .empty-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   justify-content: center;
 }
@@ -1949,6 +1950,11 @@ html[data-motion-ready="true"] .theme-group::before {
   flex-shrink: 0;
 }
 
+.setting-actions .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
 .meta-num {
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
@@ -1959,6 +1965,8 @@ html[data-motion-ready="true"] .theme-group::before {
   position: relative;
   isolation: isolate;
   display: inline-flex;
+  align-items: center;
+  min-height: 36px;
   padding: 3px;
   gap: 2px;
   border-radius: var(--radius-sm);
@@ -1989,7 +1997,7 @@ html[data-motion-ready="true"] .seg-thumb {
 .seg-btn {
   position: relative;
   z-index: 1;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
@@ -1998,6 +2006,7 @@ html[data-motion-ready="true"] .seg-thumb {
   font: inherit;
   font-size: 12px;
   font-weight: 560;
+  white-space: nowrap;
   transition: background-color 140ms ease, color 140ms ease, transform 120ms ease-out;
 }
 .seg-btn:hover:not(:disabled) { color: var(--text-primary); }
@@ -2660,6 +2669,11 @@ html[data-motion-ready="true"] .seg-thumb {
   gap: 8px;
 }
 
+.wsm-action-btns .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
 .wsm-action-status {
   font-size: 12px;
   color: var(--text-secondary);
@@ -2804,6 +2818,10 @@ html[data-motion-ready="true"] .seg-thumb {
   gap: 8px;
 }
 
+.whpx-help-actions .btn {
+  white-space: nowrap;
+}
+
 .whpx-help-actions .btn-primary {
   border-color: var(--action-glass-control-border);
 }
@@ -2892,6 +2910,11 @@ html[data-motion-ready="true"] .seg-thumb {
   gap: 6px;
 }
 
+.wsm-ctrl-btns .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
 .wsm-ctrl-note {
   margin: 0;
   font-size: 11.5px;
@@ -2903,6 +2926,11 @@ html[data-motion-ready="true"] .seg-thumb {
   grid-template-columns: minmax(90px, 1fr) minmax(90px, 1fr) minmax(170px, 1.8fr) auto;
   gap: 8px;
   align-items: end;
+}
+
+.wsm-settings-row .btn {
+  min-height: 36px;
+  white-space: nowrap;
 }
 
 .wsm-credits {
@@ -2955,6 +2983,11 @@ html[data-motion-ready="true"] .seg-thumb {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.insp-actions .btn {
+  min-height: 36px;
+  white-space: nowrap;
 }
 
 .det-grid {
@@ -3157,6 +3190,7 @@ html[data-motion-ready="true"] .seg-thumb {
   min-height: 32px;
   padding: 0 11px;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .setup-step-status {
@@ -4060,13 +4094,27 @@ html[data-motion-ready="true"] .consent-box {
   gap: 8px;
 }
 
+.coherence-quickbar .btn-compact {
+  min-height: 32px;
+  white-space: nowrap;
+}
+
 .segmented-compact {
+  min-height: 32px;
   padding: 2px;
+  align-items: center;
+}
+
+.segmented-compact > .seg-thumb {
+  top: 2px;
+  bottom: 2px;
 }
 
 .segmented-compact .seg-btn {
-  padding: 5px 10px;
+  min-height: 26px;
+  padding: 0 10px;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .vm-grid {
@@ -4125,16 +4173,48 @@ html[data-motion-ready="true"] .consent-box {
 .vm-mode-row,
 .vm-power-row,
 .vm-guide-actions,
-.wsm-share-row,
-.wsm-util-row {
+.wsm-share-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
+.vm-mode-row .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.vm-power-row .btn,
+.vm-guide-actions .btn {
+  white-space: nowrap;
+}
+
 .wsm-share-row {
   justify-content: space-between;
+}
+
+.wsm-share-row .btn-compact {
+  min-height: 32px;
+  white-space: nowrap;
+}
+
+.wsm-util-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+
+.wsm-util-row .field-row {
+  min-width: 196px;
+  flex: 0 1 220px;
+}
+
+.wsm-util-row .btn,
+.wsm-util-row .toggle-switch {
+  min-height: 36px;
+  white-space: nowrap;
 }
 
 .vm-share-box {

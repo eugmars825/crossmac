@@ -131,16 +131,66 @@ var last = "", n = 0, lastSetup = null, iter = 0;
 // The pasteboard's changeCount never changes in this process (no run loop takes its
 // notifications: issue #163, Mac copies never reached Windows), so the text itself is compared,
 // by its length and hash, a few times a second.
-var pb = $.NSPasteboard.generalPasteboard, pbKey = null, pbTick = 0;
+var pb = $.NSPasteboard.generalPasteboard, pbKey = null, pbFileKey = null, pbTick = 0;
 function pbText() { var t = pb.stringForType("public.utf8-plain-text"); return (t && !t.isNil()) ? t : null; }
-(function () { var t = pbText(); pbKey = t ? t.length + ":" + t.hash : ""; })();
+function pbTextKey(t) { return t ? t.length + ":" + t.hash : ""; }
+function pbFiles() {
+  try {
+    var items = pb.pasteboardItems;
+    if (!items || items.isNil()) return "";
+    var n = items.count, res = [];
+    for (var i = 0; i < n && res.length < 64; i++) {
+      var it = items.objectAtIndex(i);
+      if (!it || it.isNil()) continue;
+      var u = it.stringForType("public.file-url");
+      if (!u || u.isNil()) continue;
+      var url = $.NSURL.URLWithString(u);
+      if (!url || url.isNil()) continue;
+      var furl = url.filePathURL;
+      var p = (furl && !furl.isNil()) ? furl.path : url.path;
+      if (!p || p.isNil()) continue;
+      var s = ObjC.unwrap(p);
+      if (s && s.length > 0 && s.charAt(0) === "/") res.push(s);
+    }
+    return res.join("\n");
+  } catch (e) { return ""; }
+}
+function pbFilesKey(s) {
+  if (!s) return "";
+  var ns = $(s);
+  return s.length + ":" + ns.hash;
+}
+(function () {
+  pbKey = pbTextKey(pbText());
+  pbFileKey = pbFilesKey(pbFiles());
+})();
 while (true) {
   if (++pbTick % 6 == 0) {
-    var t = pbText(), key = t ? t.length + ":" + t.hash : "";
-    if (key != pbKey) {                           // the app copied something: send it to Windows
-      pbKey = key;
-      if (t && t.length > 0 && t.length < 1000000)
-        out("C " + ObjC.unwrap(t.dataUsingEncoding($.NSUTF8StringEncoding).base64EncodedStringWithOptions(0)));
+    var fs = pbFiles(), fKey = pbFilesKey(fs);
+    if (fKey != pbFileKey) {
+      pbFileKey = fKey;
+      if (fs.length > 0) {
+        // Finder puts both file URLs and filename text on the pasteboard on Cmd+C.
+        // Sync pbKey so the filename text does not overwrite CF_HDROP on Windows.
+        pbKey = pbTextKey(pbText());
+        if (fs.length < 200000)
+          out("F " + ObjC.unwrap($(fs).dataUsingEncoding($.NSUTF8StringEncoding).base64EncodedStringWithOptions(0)));
+      } else {
+        pbKey = null;
+        var t = pbText(), key = pbTextKey(t);
+        if (key != pbKey) {
+          pbKey = key;
+          if (t && t.length > 0 && t.length < 1000000)
+            out("C " + ObjC.unwrap(t.dataUsingEncoding($.NSUTF8StringEncoding).base64EncodedStringWithOptions(0)));
+        }
+      }
+    } else if (fKey === "") {
+      var t = pbText(), key = pbTextKey(t);
+      if (key != pbKey) {                         // the app copied something: send it to Windows
+        pbKey = key;
+        if (t && t.length > 0 && t.length < 1000000)
+          out("C " + ObjC.unwrap(t.dataUsingEncoding($.NSUTF8StringEncoding).base64EncodedStringWithOptions(0)));
+      }
     }
   }
   var info = $.CGWindowListCopyWindowInfo(1 | 16, 0), l = [];
@@ -520,6 +570,8 @@ void WindowStreamer::set_guest_clipboard(const std::string& text) {
         std::lock_guard<std::mutex> lk(clip_mu_);
         if (text == last_clip_) return;                            // came from the guest
         last_clip_ = text;
+        last_clip_files_.clear();
+        last_host_clip_files_.clear();
     }
     std::thread([this, text] {
         quick("printf %s '" + b64_encode(text) + "' | base64 -D | LANG=en_US.UTF-8 pbcopy", nullptr, 15000);
@@ -591,6 +643,170 @@ std::string utf8_of(const std::wstring& w) {
     std::string s(static_cast<size_t>(n > 0 ? n : 0), '\0');
     if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
     return s;
+}
+
+bool strict_utf8_of(const std::wstring& w, std::string& out) {
+    if (w.empty()) { out.clear(); return true; }
+    int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return false;
+    out.assign(static_cast<size_t>(n), '\0');
+    return WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr) == n;
+}
+
+bool strict_wide_of(const std::string& s, std::wstring& out) {
+    if (s.empty()) { out.clear(); return true; }
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    if (n <= 0) return false;
+    out.assign(static_cast<size_t>(n), L'\0');
+    return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), static_cast<int>(s.size()), out.data(), n) == n;
+}
+
+bool has_dot_segments_utf8(const std::string& p) {
+    for (size_t pos = 0; pos < p.size();) {
+        const size_t slash = p.find('/', pos);
+        const size_t end = (slash == std::string::npos) ? p.size() : slash;
+        const size_t len = end - pos;
+        if ((len == 1 && p[pos] == '.') ||
+            (len == 2 && p[pos] == '.' && p[pos + 1] == '.')) return true;
+        if (slash == std::string::npos) break;
+        pos = slash + 1;
+    }
+    return false;
+}
+
+bool normalize_guest_abs_path(std::string& p) {
+    if (p.empty() || p[0] != '/') return false;
+    for (char c : p) {
+        if (c == '\0' || c == '\r' || c == '\n') return false;
+    }
+    while (p.size() > 1 && p.back() == '/') p.pop_back();
+    if (p.size() <= 1) return false;
+    if (has_dot_segments_utf8(p.substr(1))) return false;
+    return true;
+}
+
+std::string resolve_home_prefix(const std::string& p, const std::string& guest_home) {
+    if (p == "$HOME") return guest_home;
+    if (p.rfind("$HOME/", 0) == 0) return guest_home + p.substr(5);
+    return p;
+}
+
+std::string canonical_path_list_sig(std::vector<std::string> items) {
+    std::sort(items.begin(), items.end());
+    std::string out;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (i) out.push_back('\n');
+        out += items[i];
+    }
+    return out;
+}
+
+bool canonical_host_files_sig(const std::vector<std::wstring>& paths, std::string& out_sig) {
+    std::vector<std::string> items;
+    items.reserve(paths.size());
+    for (const auto& w : paths) {
+        if (w.empty() || w.find(L'\0') != std::wstring::npos) return false;
+        std::string u;
+        if (!strict_utf8_of(w, u)) return false;
+        for (char& c : u) {
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            else if (c == '/') c = '\\';
+        }
+        while (u.size() > 3 && u.back() == '\\') u.pop_back();
+        items.push_back(std::move(u));
+    }
+    if (items.empty()) return false;
+    out_sig = canonical_path_list_sig(std::move(items));
+    return true;
+}
+
+// /Users/<user>/Windows/<Drive>/... -> <Drive>:\...
+bool reverse_map_windows_path(const std::string& guest_path, std::wstring& out_win) {
+    if (guest_path.rfind("/Users/", 0) != 0) return false;
+    const size_t user_start = 7;
+    const size_t user_end = guest_path.find('/', user_start);
+    if (user_end == std::string::npos || user_end == user_start) return false;
+    const std::string marker = "/Windows/";
+    if (guest_path.compare(user_end, marker.size(), marker) != 0) return false;
+    const size_t drive_pos = user_end + marker.size();
+    if (drive_pos >= guest_path.size()) return false;
+    const unsigned char d = static_cast<unsigned char>(guest_path[drive_pos]);
+    if (!((d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z'))) return false;
+    const char drive = static_cast<char>(std::toupper(d));
+    if (drive_pos + 1 < guest_path.size() && guest_path[drive_pos + 1] != '/') return false;
+    std::string rest = (drive_pos + 1 < guest_path.size()) ? guest_path.substr(drive_pos + 2) : std::string();
+    while (!rest.empty() && rest.back() == '/') rest.pop_back();
+    if (has_dot_segments_utf8(rest)) return false;
+    std::wstring w_rest;
+    if (!strict_wide_of(rest, w_rest)) return false;
+    for (wchar_t& c : w_rest) if (c == L'/') c = L'\\';
+    out_win = std::wstring(1, static_cast<wchar_t>(drive)) + L":\\" + w_rest;
+    return true;
+}
+
+bool sanitize_win_leaf(const std::wstring& raw, std::wstring& out_safe) {
+    if (raw.empty()) return false;
+    std::wstring s;
+    s.reserve(raw.size());
+    for (wchar_t c : raw) {
+        if (c < 0x20 || c == L'<' || c == L'>' || c == L':' || c == L'"' ||
+            c == L'/' || c == L'\\' || c == L'|' || c == L'?' || c == L'*') {
+            s.push_back(L'_');
+        } else {
+            s.push_back(c);
+        }
+    }
+    while (!s.empty() && (s.back() == L'.' || s.back() == L' ')) s.pop_back();
+    if (s.empty() || s == L"." || s == L"..") return false;
+    out_safe = std::move(s);
+    return true;
+}
+
+void prune_clipboard_slots(const std::filesystem::path& clip_dir, size_t keep_count) {
+    std::error_code ec;
+    if (!std::filesystem::exists(clip_dir, ec) || ec) return;
+    std::vector<std::pair<uint64_t, std::filesystem::path>> slots;
+    for (const auto& entry : std::filesystem::directory_iterator(clip_dir, ec)) {
+        if (ec) break;
+        std::error_code dec;
+        if (!entry.is_directory(dec) || dec) continue;
+        const std::wstring name = entry.path().filename().wstring();
+        if (name.rfind(L"slot-", 0) != 0) continue;
+        const wchar_t* start = name.c_str() + 5;
+        if (!*start) continue;
+        bool all_digits = true;
+        for (const wchar_t* p = start; *p; ++p) {
+            if (*p < L'0' || *p > L'9') { all_digits = false; break; }
+        }
+        if (!all_digits) continue;
+        wchar_t* endp = nullptr;
+        unsigned long long num = std::wcstoull(start, &endp, 10);
+        if (endp == start || *endp != L'\0') continue;
+        slots.emplace_back(static_cast<uint64_t>(num), entry.path());
+    }
+    if (slots.size() <= keep_count) return;
+    std::sort(slots.begin(), slots.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t i = keep_count; i < slots.size(); ++i) {
+        std::error_code rec;
+        std::filesystem::remove_all(slots[i].second, rec);
+    }
+}
+
+std::wstring collision_safe_child(const std::filesystem::path& dir, const std::wstring& leaf) {
+    std::error_code ec;
+    if (!std::filesystem::exists(dir / leaf, ec) && !ec) return leaf;
+    const size_t dot = leaf.rfind(L'.');
+    std::wstring stem = leaf, ext;
+    if (dot != std::wstring::npos && dot > 0) {
+        stem = leaf.substr(0, dot);
+        ext = leaf.substr(dot);
+    }
+    for (int n = 2; n < 10000; ++n) {
+        std::wstring cand = stem + L" (" + std::to_wstring(n) + L")" + ext;
+        std::error_code cec;
+        if (!std::filesystem::exists(dir / cand, cec) && !cec) return cand;
+    }
+    return leaf;
 }
 
 // C:\Users\x\file.txt -> $HOME/Windows/C/Users/x/file.txt (as the WebDAV share mounts it).
@@ -680,9 +896,224 @@ bool WindowStreamer::open_files_in_bundle(const std::string& bundle_id, const st
     return true;
 }
 
+std::vector<std::string> WindowStreamer::stage_windows_paths_for_guest(
+    const std::vector<std::wstring>& paths, bool share_on, const char* fallback_subdir) {
+    std::vector<std::string> out;
+    if (paths.empty()) return out;
+    std::string subdir = (fallback_subdir && *fallback_subdir) ? fallback_subdir : "Dropped";
+    for (char c : subdir) {
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-') { subdir = "Dropped"; break; }
+    }
+    bool ensured_dir = false;
+    for (const auto& w : paths) {
+        if (w.empty()) continue;
+        std::string guest = share_on ? guest_path_of_windows(w) : std::string();
+        if (guest.empty()) {
+            const std::wstring name = std::filesystem::path(w).filename().wstring();
+            std::string safe;
+            for (char c : utf8_of(name)) {
+                safe += (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_') ? c : '_';
+            }
+            std::error_code ec;
+            if (safe.empty() || safe == "." || safe == ".." || safe[0] == '-' ||
+                std::filesystem::is_directory(w, ec) || ec) continue;
+            if (!ensured_dir) {
+                quick("mkdir -p \"$HOME/Downloads/WSM/" + subdir + "\"", nullptr, 10000);
+                ensured_dir = true;
+            }
+            std::string local;
+            try { local = std::filesystem::path(w).string(); } catch (...) { continue; }
+            if (!copy_to_guest(local, "Downloads/WSM/" + subdir + "/" + safe)) continue;
+            guest = "$HOME/Downloads/WSM/" + subdir + "/" + safe;
+        }
+        out.push_back(std::move(guest));
+    }
+    return out;
+}
+
+bool WindowStreamer::write_guest_pasteboard_files(const std::vector<std::string>& guest_paths) {
+    std::vector<std::string> filtered;
+    filtered.reserve(guest_paths.size());
+    for (const auto& p : guest_paths) {
+        if (p.empty() || filtered.size() >= 64) continue;
+        bool bad = false;
+        for (char c : p) {
+            if (c == '\0' || c == '\r' || c == '\n') { bad = true; break; }
+        }
+        if (!bad) filtered.push_back(p);
+    }
+    if (filtered.empty()) return false;
+
+    std::string home_guess;
+    std::string prev_clip_files;
+    std::string expected_clip_files;
+    {
+        std::lock_guard<std::mutex> lk(clip_mu_);
+        prev_clip_files = last_clip_files_;
+        home_guess = guest_home_.empty() ? "/Users/wsm" : guest_home_;
+        std::vector<std::string> resolved;
+        resolved.reserve(filtered.size());
+        for (const auto& p : filtered) {
+            std::string r = resolve_home_prefix(p, home_guess);
+            while (r.size() > 1 && r.back() == '/') r.pop_back();
+            resolved.push_back(std::move(r));
+        }
+        expected_clip_files = canonical_path_list_sig(std::move(resolved));
+        last_clip_files_ = expected_clip_files;
+    }
+
+    std::string joined;
+    for (size_t i = 0; i < filtered.size(); ++i) {
+        if (i) joined.push_back('\n');
+        joined += filtered[i];
+    }
+    const std::string paths_b64 = b64_encode(joined);
+    const std::string jxa =
+        "ObjC.import('Foundation'); ObjC.import('AppKit');\n"
+        "(function() {\n"
+        "  var data = $.NSData.alloc.initWithBase64EncodedStringOptions('" + paths_b64 + "', 0);\n"
+        "  if (!data || data.isNil()) return 'ERR:b64';\n"
+        "  var str = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding);\n"
+        "  if (!str || str.isNil()) return 'ERR:utf8';\n"
+        "  var lines = ObjC.unwrap(str).split('\\n');\n"
+        "  var home = ObjC.unwrap($.NSHomeDirectory());\n"
+        "  var fm = $.NSFileManager.defaultManager;\n"
+        "  var arr = $.NSMutableArray.array;\n"
+        "  var added = [];\n"
+        "  for (var i = 0; i < lines.length; i++) {\n"
+        "    var p = lines[i];\n"
+        "    if (!p) continue;\n"
+        "    if (p === '$HOME') p = home;\n"
+        "    else if (p.indexOf('$HOME/') === 0) p = home + p.substring(5);\n"
+        "    if (p.charAt(0) !== '/') continue;\n"
+        "    while (p.length > 1 && p.charAt(p.length - 1) === '/') p = p.substring(0, p.length - 1);\n"
+        "    if (fm.fileExistsAtPath(p)) {\n"
+        "      arr.addObject($.NSURL.fileURLWithPath(p));\n"
+        "      added.push(p);\n"
+        "    }\n"
+        "  }\n"
+        "  if (added.length === 0) return 'ERR:missing';\n"
+        "  var pb = $.NSPasteboard.generalPasteboard;\n"
+        "  pb.clearContents();\n"
+        "  if (!pb.writeObjects(arr)) return 'ERR:write';\n"
+        "  return 'OK\\n' + home + '\\n' + added.join('\\n');\n"
+        "})();\n";
+
+    std::string out;
+    const int rc = quick("printf %s '" + b64_encode(jxa) + "' | base64 -D | osascript -l JavaScript -", &out, 20000);
+    if (rc != 0 || out.rfind("OK\n", 0) != 0) {
+        std::lock_guard<std::mutex> lk(clip_mu_);
+        if (last_clip_files_ == expected_clip_files) last_clip_files_ = prev_clip_files;
+        return false;
+    }
+
+    std::vector<std::string> lines;
+    std::istringstream iss(out.substr(3));
+    for (std::string line; std::getline(iss, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) lines.push_back(std::move(line));
+    }
+    if (lines.size() >= 2) {
+        std::lock_guard<std::mutex> lk(clip_mu_);
+        guest_home_ = lines[0];
+        std::vector<std::string> added(lines.begin() + 1, lines.end());
+        last_clip_files_ = canonical_path_list_sig(std::move(added));
+    }
+    return true;
+}
+
+void WindowStreamer::set_guest_clipboard_files(const std::vector<std::wstring>& paths) {
+    if (paths.empty() || paths.size() > 64 || !watching_.load()) return;
+    std::string host_sig;
+    if (!canonical_host_files_sig(paths, host_sig)) return;
+    {
+        std::lock_guard<std::mutex> lk(clip_mu_);
+        if (host_sig == last_host_clip_files_) return;
+        last_host_clip_files_ = host_sig;
+    }
+    bool share_on;
+    { std::lock_guard<std::mutex> lk(share_mu_); share_on = share_on_ && !share_url_.empty(); }
+    std::vector<std::wstring> list = paths;
+    std::thread([this, list, share_on, host_sig] {
+        if (share_on) mount_share();
+        auto guest_paths = stage_windows_paths_for_guest(list, share_on, "Clipboard");
+        if (guest_paths.empty() || !write_guest_pasteboard_files(guest_paths)) {
+            std::lock_guard<std::mutex> lk(clip_mu_);
+            if (last_host_clip_files_ == host_sig) last_host_clip_files_.clear();
+        }
+    }).detach();
+}
+
 void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vector<std::wstring>& paths) {
+    if (paths.empty()) return;
+    bool share_on;
+    { std::lock_guard<std::mutex> lk(share_mu_); share_on = share_on_ && !share_url_.empty(); }
+
+    if (is_desktop(host_window_id)) {
+        std::vector<std::wstring> list;
+        list.reserve(paths.size());
+        for (const auto& w : paths) {
+            if (w.empty() || std::filesystem::path(w).relative_path().empty()) continue;
+            list.push_back(w);
+        }
+        if (list.empty()) return;
+        std::thread([this, list, share_on] {
+            for (int i = 0; i < 60 && !watching(); ++i) Sleep(1000);
+            if (!watching()) return;
+            if (share_on) mount_share();
+            auto guest_paths = stage_windows_paths_for_guest(list, share_on, "Dropped");
+            if (guest_paths.empty()) return;
+            std::string args;
+            for (const auto& p : guest_paths) args += " " + dq_home(p);
+            const std::string cmd =
+                "mkdir -p \"$HOME/Desktop\"; "
+                "for src in" + args + "; do "
+                "src=\"${src%/}\"; "
+                "case \"$src\" in \"$HOME\"/Windows/[A-Za-z]) continue ;; esac; "
+                "[ -e \"$src\" ] || continue; "
+                "base=\"${src##*/}\"; "
+                "dst=\"$HOME/Desktop/$base\"; "
+                "if [ -e \"$dst\" ]; then "
+                "case \"$base\" in "
+                ".*.*) stem=\"${base%.*}\"; ext=\".${base##*.}\" ;; "
+                ".*) stem=\"$base\"; ext=\"\" ;; "
+                "*.*) stem=\"${base%.*}\"; ext=\".${base##*.}\" ;; "
+                "*) stem=\"$base\"; ext=\"\" ;; "
+                "esac; "
+                "n=2; "
+                "while [ -e \"$HOME/Desktop/${stem} (${n})${ext}\" ]; do n=$((n+1)); done; "
+                "dst=\"$HOME/Desktop/${stem} (${n})${ext}\"; "
+                "fi; "
+                "cp -R -- \"$src\" \"$dst\"; "
+                "done";
+            quick(cmd, nullptr, 120000);
+        }).detach();
+        return;
+    }
+
     GuestWin g;
-    if (!lookup(host_window_id, g) || paths.empty()) return;
+    if (!lookup(host_window_id, g)) return;
+    if (g.bundle == "com.apple.finder") {
+        std::vector<std::wstring> list = paths;
+        std::thread([this, host_window_id, g, list, share_on] {
+            for (int i = 0; i < 60 && !watching(); ++i) Sleep(1000);
+            if (!watching()) return;
+            if (share_on) mount_share();
+            auto guest_paths = stage_windows_paths_for_guest(list, share_on, "Dropped");
+            if (guest_paths.empty()) return;
+            if (!write_guest_pasteboard_files(guest_paths)) return;
+            GuestWin target = g;
+            lookup(host_window_id, target);
+            const bool raised = focus_guest_window(target, false);
+            Sleep(raised ? 140 : 280);
+            queue_events("E{\"type\":\"key\",\"data\":{\"down\":true,\"key\":{\"type\":\"qcode\",\"data\":\"meta_l\"}}}");
+            queue_events("E{\"type\":\"key\",\"data\":{\"down\":true,\"key\":{\"type\":\"qcode\",\"data\":\"v\"}}}");
+            queue_events("E{\"type\":\"key\",\"data\":{\"down\":false,\"key\":{\"type\":\"qcode\",\"data\":\"v\"}}}");
+            queue_events("E{\"type\":\"key\",\"data\":{\"down\":false,\"key\":{\"type\":\"qcode\",\"data\":\"meta_l\"}}}");
+        }).detach();
+        return;
+    }
+
     open_files_in_bundle(g.bundle, paths);
 }
 
@@ -1027,8 +1458,174 @@ void WindowStreamer::watch_loop() {
                         std::lock_guard<std::mutex> lk(clip_mu_);
                         if (text == last_clip_) continue;          // our own paste coming back
                         last_clip_ = text;
+                        last_clip_files_.clear();
+                        last_host_clip_files_.clear();
                     }
                     if (on_guest_clipboard_) on_guest_clipboard_(text);
+                } else if (line.rfind("F ", 0) == 0) {
+                    const std::string decoded = b64_decode(line.substr(2));
+                    std::vector<std::string> guest_paths;
+                    std::istringstream iss(decoded);
+                    for (std::string gp; std::getline(iss, gp);) {
+                        if (!gp.empty() && gp.back() == '\r') gp.pop_back();
+                        if (gp.empty()) continue;
+                        if (guest_paths.size() >= 64) break;
+                        if (!normalize_guest_abs_path(gp)) continue;
+                        guest_paths.push_back(std::move(gp));
+                    }
+                    if (guest_paths.empty()) continue;
+                    const std::string guest_sig = canonical_path_list_sig(guest_paths);
+                    bool echo = false;
+                    {
+                        std::lock_guard<std::mutex> lk(clip_mu_);
+                        if (guest_sig == last_clip_files_) {
+                            echo = true;
+                        } else if (!last_host_clip_files_.empty()) {
+                            std::vector<std::wstring> mapped;
+                            bool all_mapped = true;
+                            for (const auto& gp : guest_paths) {
+                                std::wstring wp;
+                                if (!reverse_map_windows_path(gp, wp)) { all_mapped = false; break; }
+                                mapped.push_back(std::move(wp));
+                            }
+                            std::string mapped_sig;
+                            if (all_mapped && canonical_host_files_sig(mapped, mapped_sig) &&
+                                mapped_sig == last_host_clip_files_) {
+                                echo = true;
+                            }
+                        }
+                        if (!echo) last_clip_files_ = guest_sig;
+                    }
+                    if (echo) continue;
+                    if (!on_guest_clipboard_files_) continue;
+                    std::thread([this, guest_paths] {
+                        namespace fs = std::filesystem;
+                        const uint64_t ms = static_cast<uint64_t>(
+                            std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::system_clock::now().time_since_epoch()).count());
+                        const uint64_t slot = ms * 1000ull + (++clip_slot_seq_ % 1000ull);
+                        const fs::path clip_root = fs::path(root_) / "cache" / "clipboard";
+                        const fs::path slot_dir = clip_root / ("slot-" + std::to_string(slot));
+                        bool slot_created = false;
+                        std::vector<std::wstring> win_paths;
+                        win_paths.reserve(guest_paths.size());
+                        size_t idx = 0;
+                        for (const auto& gp : guest_paths) {
+                            ++idx;
+                            std::wstring mapped;
+                            if (reverse_map_windows_path(gp, mapped)) {
+                                std::error_code ec;
+                                if (fs::exists(mapped, ec) && !ec) {
+                                    win_paths.push_back(std::move(mapped));
+                                    continue;
+                                }
+                            }
+                            // Guest-local file or directory: probe type and size first.
+                            std::string meta;
+                            const std::string qgp = dq_home(gp);
+                            const int mrc = quick(
+                                "if [ -L " + qgp + " ]; then :; "
+                                "elif [ -d " + qgp + " ]; then echo \"D $(du -sk -- " + qgp + " | cut -f1)\"; "
+                                "elif [ -e " + qgp + " ]; then echo \"F $(du -sk -- " + qgp + " | cut -f1)\"; fi",
+                                &meta, 15000);
+                            if (mrc != 0 || meta.size() < 3) continue;
+                            const char kind = meta[0];
+                            if ((kind != 'F' && kind != 'D') || meta[1] != ' ') continue;
+                            unsigned long long kb = 0;
+                            if (std::sscanf(meta.c_str() + 2, "%llu", &kb) != 1 || kb > 524288ull) continue;
+
+                            const size_t slash = gp.rfind('/');
+                            if (slash == std::string::npos || slash + 1 >= gp.size()) continue;
+                            const std::string parent = (slash == 0) ? "/" : gp.substr(0, slash);
+                            const std::string base = gp.substr(slash + 1);
+                            if (base.empty() || base == "." || base == "..") continue;
+
+                            std::wstring w_base;
+                            if (!strict_wide_of(base, w_base)) continue;
+                            std::wstring safe_leaf;
+                            if (!sanitize_win_leaf(w_base, safe_leaf)) continue;
+
+                            if (!slot_created) {
+                                std::error_code dec;
+                                fs::create_directories(slot_dir, dec);
+                                if (dec) continue;
+                                slot_created = true;
+                            }
+
+                            if (kind == 'F') {
+                                const std::wstring final_leaf = collision_safe_child(slot_dir, safe_leaf);
+                                const fs::path dst_path = slot_dir / final_leaf;
+                                std::string dst_ansi;
+                                try { dst_ansi = dst_path.string(); } catch (...) { continue; }
+                                if (!copy_from_guest(gp, dst_ansi)) continue;
+                                std::error_code fec;
+                                if (fs::exists(dst_path, fec) && !fec) win_paths.push_back(dst_path.wstring());
+                            } else {
+                                const std::string tar_name = "clip-" + std::to_string(slot) + "-" + std::to_string(idx) + ".tar";
+                                const std::string remote_tar = "Library/Caches/WSM/" + tar_name;
+                                const int trc = quick(
+                                    "mkdir -p \"$HOME/Library/Caches/WSM\" && tar -cf \"$HOME/" + remote_tar +
+                                    "\" -C " + dq_home(parent) + " -- " + dq_home(base),
+                                    nullptr, 120000);
+                                if (trc != 0) {
+                                    quick("rm -f -- \"$HOME/" + remote_tar + "\"", nullptr, 10000);
+                                    continue;
+                                }
+                                const fs::path local_tar = slot_dir / (L".tmp-" + std::to_wstring(idx) + L".tar");
+                                std::string local_tar_ansi;
+                                try { local_tar_ansi = local_tar.string(); } catch (...) {
+                                    quick("rm -f -- \"$HOME/" + remote_tar + "\"", nullptr, 10000);
+                                    continue;
+                                }
+                                const bool copied = copy_from_guest(remote_tar, local_tar_ansi);
+                                quick("rm -f -- \"$HOME/" + remote_tar + "\"", nullptr, 10000);
+                                if (!copied) {
+                                    std::error_code rec;
+                                    fs::remove(local_tar, rec);
+                                    continue;
+                                }
+                                std::error_code sec;
+                                if (!fs::exists(slot_dir, sec) || sec) {
+                                    std::error_code rec;
+                                    fs::remove(local_tar, rec);
+                                    continue;
+                                }
+                                std::wstring cmd = L"C:\\Windows\\System32\\tar.exe -xf \"" + local_tar.wstring() +
+                                                   L"\" -C \"" + slot_dir.wstring() + L"\"";
+                                STARTUPINFOW si{}; si.cb = sizeof(si);
+                                PROCESS_INFORMATION pi{};
+                                bool tar_ok = false;
+                                if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
+                                                   CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                                    const DWORD wait_rc = WaitForSingleObject(pi.hProcess, 120000);
+                                    DWORD exit_code = 1;
+                                    if (wait_rc == WAIT_OBJECT_0 &&
+                                        GetExitCodeProcess(pi.hProcess, &exit_code) &&
+                                        exit_code == 0) {
+                                        tar_ok = true;
+                                    } else if (wait_rc == WAIT_TIMEOUT) {
+                                        TerminateProcess(pi.hProcess, 1);
+                                    }
+                                    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+                                }
+                                std::error_code rec;
+                                fs::remove(local_tar, rec);
+                                if (!tar_ok) continue;
+                                const fs::path extracted = slot_dir / w_base;
+                                std::error_code eec;
+                                if (fs::exists(extracted, eec) && !eec) win_paths.push_back(extracted.wstring());
+                            }
+                        }
+                        if (!win_paths.empty()) {
+                            std::string host_sig;
+                            if (canonical_host_files_sig(win_paths, host_sig)) {
+                                std::lock_guard<std::mutex> lk(clip_mu_);
+                                last_host_clip_files_ = std::move(host_sig);
+                            }
+                            if (on_guest_clipboard_files_) on_guest_clipboard_files_(win_paths);
+                        }
+                        if (slot_created) prune_clipboard_slots(clip_root, 3);
+                    }).detach();
                 } else if (line == "A 1") {
                     setup_detection_known_.store(true);
                     if (!setup_active_.exchange(true)) apply_window_list(kDisconnected);

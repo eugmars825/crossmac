@@ -1028,9 +1028,12 @@ int main() {
     // GetDpiForSystem() always reports 96 (100 %).
     apply_ui_scale();
 
-    // Shared clipboard: Windows <-> the Mac apps (text).
-    clipboard.start([&](const std::string& text) { streamer.set_guest_clipboard(text); });
+    // Shared clipboard: Windows <-> the Mac apps (text and files).
+    clipboard.start(
+        [&](const std::string& text) { streamer.set_guest_clipboard(text); },
+        [&](const std::vector<std::wstring>& paths) { streamer.set_guest_clipboard_files(paths); });
     streamer.set_on_guest_clipboard([&](const std::string& text) { clipboard.set_host_text(text); });
+    streamer.set_on_guest_clipboard_files([&](const std::vector<std::wstring>& paths) { clipboard.set_host_files(paths); });
 
     // (The old in-guest agent bridge isn't started: windows, input and launching go through the
     // streamer, and nothing listens on the agent port, so it only spun reconnecting.)

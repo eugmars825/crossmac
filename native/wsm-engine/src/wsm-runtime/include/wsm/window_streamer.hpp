@@ -59,10 +59,13 @@ public:
     // Copies a file into / out of the runtime user's home (remote paths relative to $HOME).
     bool copy_to_guest(const std::string& local, const std::string& remote_rel) const;
     bool copy_from_guest(const std::string& remote, const std::string& local) const;
-    // Shared clipboard (text). on_guest_clipboard is called when a Mac app copies text;
-    // set_guest_clipboard puts Windows' clipboard text on the Mac pasteboard.
+    // Shared clipboard (text and files). on_guest_clipboard / on_guest_clipboard_files are called
+    // when a Mac app copies text or files; set_guest_clipboard / set_guest_clipboard_files put
+    // Windows' clipboard text or files on the Mac pasteboard.
     void set_on_guest_clipboard(std::function<void(const std::string&)> f) { on_guest_clipboard_ = std::move(f); }
     void set_guest_clipboard(const std::string& text);
+    void set_on_guest_clipboard_files(std::function<void(const std::vector<std::wstring>&)> f) { on_guest_clipboard_files_ = std::move(f); }
+    void set_guest_clipboard_files(const std::vector<std::wstring>& paths);
     // The Windows drives in macOS at ~/Windows (WebDavServer's URL); mounted each time the runtime
     // comes up, unmounted when switched off. Safe to call any time.
     void set_share(const std::string& url, bool on);
@@ -191,6 +194,9 @@ public:
     void reveal_windows_drives();
 private:
     void queue_abs(int gx, int gy, bool urgent = true);
+    std::vector<std::string> stage_windows_paths_for_guest(const std::vector<std::wstring>& paths,
+                                                           bool share_on, const char* fallback_subdir);
+    bool write_guest_pasteboard_files(const std::vector<std::string>& guest_paths);
 public:
     // Windows edge drag -> the same edge dragged in the runtime (see InputCallbacks::on_resize).
     void on_resize_drag(uint64_t window_id, int phase, int edge, int x, int y, int w, int h);
@@ -289,11 +295,16 @@ private:
     std::string hidden_bundle_;        // started hidden by prewarm_apps; its windows stay
     int64_t hidden_until_ms_ = 0;      // off Windows until the user opens it (guarded by mu_)
     std::function<void(const std::string&)> on_guest_clipboard_;
+    std::function<void(const std::vector<std::wstring>&)> on_guest_clipboard_files_;
     std::mutex share_mu_;
     std::string share_url_;
     bool share_on_ = false;
     std::mutex clip_mu_;
     std::string last_clip_;
+    std::string last_clip_files_;
+    std::string last_host_clip_files_;
+    std::string guest_home_ = "/Users/wsm";
+    std::atomic<uint64_t> clip_slot_seq_{0};
     std::mutex sh_mu_;
     void* sh_proc_ = nullptr;   // persistent ssh + zsh -s
     void* sh_in_ = nullptr;

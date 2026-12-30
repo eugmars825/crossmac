@@ -1,18 +1,24 @@
 #include "wsm/services.hpp"
 
 #include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <mutex>
 #include <thread>
 
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "user32.lib")
 
 namespace wsm::services {
@@ -56,6 +62,7 @@ static bool open_clipboard_retry(HWND hwnd) {
 
 struct ClipboardBridge::Impl {
     TextCallback on_change;
+    FilesCallback on_files_change;
     std::atomic<bool> running{false};
     std::atomic<bool> suppress_next{false};
     HWND hwnd = nullptr;
@@ -65,6 +72,30 @@ struct ClipboardBridge::Impl {
         auto* self = reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         if (self && msg == WM_CLIPBOARDUPDATE) {
             if (self->suppress_next.exchange(false)) return 0;
+            if (self->on_files_change && IsClipboardFormatAvailable(CF_HDROP)) {
+                if (open_clipboard_retry(hwnd)) {
+                    std::vector<std::wstring> paths;
+                    HANDLE hDrop = GetClipboardData(CF_HDROP);
+                    if (hDrop) {
+                        HDROP drop = static_cast<HDROP>(hDrop);
+                        UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+                        UINT limit = (count < 64u) ? count : 64u;
+                        for (UINT i = 0; i < limit; ++i) {
+                            UINT len = DragQueryFileW(drop, i, nullptr, 0);
+                            if (len == 0 || len > 32767u) continue;
+                            std::wstring p(static_cast<size_t>(len) + 1u, L'\0');
+                            UINT got = DragQueryFileW(drop, i, p.data(), len + 1u);
+                            if (got > 0 && got <= len) {
+                                p.resize(got);
+                                paths.push_back(std::move(p));
+                            }
+                        }
+                    }
+                    CloseClipboard();
+                    if (!paths.empty()) self->on_files_change(paths);
+                }
+                return 0;
+            }
             if (self->on_change) {
                 if (open_clipboard_retry(hwnd)) {
                     HANDLE hData = GetClipboardData(CF_UNICODETEXT);
@@ -90,9 +121,10 @@ struct ClipboardBridge::Impl {
 ClipboardBridge::ClipboardBridge() : impl_(std::make_unique<Impl>()) {}
 ClipboardBridge::~ClipboardBridge() { stop(); }
 
-bool ClipboardBridge::start(TextCallback on_host_clipboard_change) {
+bool ClipboardBridge::start(TextCallback on_host_clipboard_change, FilesCallback on_host_files_change) {
     if (impl_->running.load()) return true;
     impl_->on_change = std::move(on_host_clipboard_change);
+    impl_->on_files_change = std::move(on_host_files_change);
     std::atomic<bool> ready{false};
 
     impl_->thread = std::thread([this, &ready]() {
@@ -150,6 +182,57 @@ bool ClipboardBridge::set_host_text(const std::string& utf8_text) {
     GlobalUnlock(hMem);
     impl_->suppress_next.store(true);
     if (!SetClipboardData(CF_UNICODETEXT, hMem)) {
+        impl_->suppress_next.store(false);
+        GlobalFree(hMem);
+        CloseClipboard();
+        return false;
+    }
+    CloseClipboard();
+    return true;
+}
+
+bool ClipboardBridge::set_host_files(const std::vector<std::wstring>& paths) {
+    if (paths.empty()) return false;
+    std::vector<std::wstring> valid;
+    valid.reserve(paths.size());
+    constexpr size_t kMaxChars = (SIZE_MAX - sizeof(DROPFILES)) / sizeof(wchar_t);
+    size_t total_chars = 1; // trailing NUL terminator
+    for (const auto& p : paths) {
+        if (p.empty() || p.find(L'\0') != std::wstring::npos) return false;
+        if (p.size() >= kMaxChars || p.size() + 1 > kMaxChars - total_chars) return false;
+        total_chars += p.size() + 1;
+        valid.push_back(p);
+    }
+    if (valid.empty()) return false;
+    const size_t total_bytes = sizeof(DROPFILES) + total_chars * sizeof(wchar_t);
+
+    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, total_bytes);
+    if (!hMem) return false;
+    void* ptr = GlobalLock(hMem);
+    if (!ptr) {
+        GlobalFree(hMem);
+        return false;
+    }
+    auto* df = static_cast<DROPFILES*>(ptr);
+    df->pFiles = sizeof(DROPFILES);
+    df->pt = POINT{0, 0};
+    df->fNC = FALSE;
+    df->fWide = TRUE;
+    auto* dst = reinterpret_cast<wchar_t*>(static_cast<char*>(ptr) + sizeof(DROPFILES));
+    for (const auto& p : valid) {
+        std::memcpy(dst, p.c_str(), (p.size() + 1) * sizeof(wchar_t));
+        dst += p.size() + 1;
+    }
+    *dst = L'\0';
+    GlobalUnlock(hMem);
+
+    if (!open_clipboard_retry(impl_->hwnd)) {
+        GlobalFree(hMem);
+        return false;
+    }
+    EmptyClipboard();
+    impl_->suppress_next.store(true);
+    if (!SetClipboardData(CF_HDROP, hMem)) {
         impl_->suppress_next.store(false);
         GlobalFree(hMem);
         CloseClipboard();

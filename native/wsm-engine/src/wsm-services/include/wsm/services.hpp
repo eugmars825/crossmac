@@ -14,10 +14,12 @@ public:
     ~ClipboardBridge();
 
     using TextCallback = std::function<void(const std::string& utf8_text)>;
+    using FilesCallback = std::function<void(const std::vector<std::wstring>& paths)>;
 
-    bool start(TextCallback on_host_clipboard_change);
+    bool start(TextCallback on_host_clipboard_change, FilesCallback on_host_files_change = {});
     void stop();
     bool set_host_text(const std::string& utf8_text);
+    bool set_host_files(const std::vector<std::wstring>& paths);
     std::string get_host_text() const;
 
 private:
