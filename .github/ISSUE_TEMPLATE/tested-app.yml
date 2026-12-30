@@ -1,0 +1,53 @@
+name: Submit a Tested Mac App
+description: Report a Mac .dmg or .zip app you tested with CrossMac (Mode 1 or Mode 2).
+title: "[App] <App Name> <Version>"
+labels: ["compatibility"]
+body:
+  - type: input
+    id: app_name
+    attributes:
+      label: App Name
+      placeholder: Vela Browser
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App Version & Bundle ID
+      placeholder: 0.3.0 (app.vela.browser)
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: CrossMac Mode
+      options:
+        - Mode 1 (Zero-VM Native Bottle)
+        - Mode 2 (Built-in macOS Engine)
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Result
+      options:
+        - Works cleanly
+        - Works with minor issues
+        - Crashes or fails to launch
+        - ARM64-only (cannot run on x64 guest)
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Windows Version & GPU
+      placeholder: Windows 11 24H2, RTX 4070 / Intel Iris Xe
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      placeholder: Launch time, file sharing, shortcuts, or any quirks observed.
+    validations:
+      required: false

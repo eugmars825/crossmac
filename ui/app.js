@@ -40,6 +40,17 @@ const WSM_GRAPHICS_OPTIONS = [
   { value: "vmware-svga", label: "Compatible (Software SVGA)" },
 ];
 
+const WSM_SCALE_OPTIONS = [
+  { value: "auto", label: "Auto (match Windows)" },
+  { value: "100", label: "100%" },
+  { value: "125", label: "125%" },
+  { value: "150", label: "150%" },
+  { value: "175", label: "175%" },
+  { value: "200", label: "200%" },
+];
+
+let lastWsmDaemonSnap = null;
+
 const initialAppearance = api?.initialAppearance || {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
   windowMaterial: document.documentElement.dataset.material || "mica",
@@ -784,6 +795,26 @@ const wsmGraphicsSelect = createGlassSelect({
   minMenuWidth: 220,
 });
 
+const wsmUiScaleSelect = createGlassSelect({
+  menuId: "menu-wsm-ui-scale",
+  triggers: [$("wsm-ui-scale")],
+  options: WSM_SCALE_OPTIONS,
+  value: "auto",
+  ariaLabel: "UI Scale",
+  placement: "bottom",
+  align: "left",
+  minMenuWidth: 180,
+  onChange: async (val) => {
+    if (!api || typeof api.setWsmUiScale !== "function") return;
+    try {
+      await api.setWsmUiScale({ value: val });
+      toast(val === "auto" ? "UI scale set to Auto" : `UI scale set to ${val}%`);
+    } catch (err) {
+      toast(`Could not update UI scale: ${cleanErr(err)}`, { isError: true });
+    }
+  },
+});
+
 async function setWindowMaterial(material) {
   const next = normalizeMaterial(material);
   const prev = normalizeMaterial(settings.windowMaterial);
@@ -841,7 +872,7 @@ function switchView(view) {
   document.querySelectorAll(".view").forEach((s) => {
     s.classList.toggle("active", s.id === `view-${view}`);
   });
-  const titles = { bottles: "Bottles", install: "Install App", settings: "Settings" };
+  const titles = { bottles: "Bottles", install: "Install App", vm: "macOS VM", settings: "Settings" };
   $("page-title").textContent = titles[view] || "CrossMac";
   const showSearch = view === "bottles";
   const searchWrap = $("search-wrap");
@@ -857,6 +888,10 @@ function switchView(view) {
     if (cfg.enabled && (cfg.provider === "auto" || cfg.provider === "wsm")) {
       probeWsmHostUI();
     }
+  } else if (view === "vm") {
+    renderVmQuickApps();
+    refreshWsmDaemonUI().catch(() => null);
+    requestAnimationFrame(() => syncSegmentedThumbsIn($("view-vm")));
   } else if (view === "bottles") {
     autoSyncWsmAppsIfRunning().catch(() => null);
   }
@@ -1310,6 +1345,11 @@ async function refreshSystemApps() {
     // Keep existing or default catalog when backend IPC is unavailable
   }
   renderSystemApps();
+  renderVmQuickApps();
+  syncCoherenceAndVmUI(lastWsmDaemonSnap);
+  if (sysAppsState.provisioned) {
+    refreshWsmDaemonUI().catch(() => null);
+  }
   if (isModalOpen($("sysapp-setup-overlay"))) {
     renderSysAppSetupState();
   }
@@ -3010,6 +3050,7 @@ async function refreshWsmDaemonUI() {
   const dmToggle = $("wsm-desktop-mode");
   try {
     const snap = await api.getWsmDaemonStatus();
+    lastWsmDaemonSnap = snap;
     if (!snap || !snap.serviceRunning) {
       badge.className = "badge badge-neutral";
       badge.textContent = "Service idle";
@@ -3020,6 +3061,7 @@ async function refreshWsmDaemonUI() {
       applyBtn.disabled = true;
       wsmCpusSelect.setDisabledPredicate(null);
       wsmRamSelect.setDisabledPredicate(null);
+      syncCoherenceAndVmUI(snap);
       return snap;
     }
 
@@ -3065,12 +3107,226 @@ async function refreshWsmDaemonUI() {
     if (snap.graphics?.mode) {
       wsmGraphicsSelect.setValue(snap.graphics.mode);
     }
+    if (snap.uiScale?.setting && typeof wsmUiScaleSelect.setValue === "function") {
+      wsmUiScaleSelect.setValue(String(snap.uiScale.setting));
+    }
+    syncCoherenceAndVmUI(snap);
     return snap;
   } catch (err) {
     badge.className = "badge badge-neutral";
     badge.textContent = "Service idle";
     note.textContent = `Could not query macOS runtime service: ${cleanErr(err)}`;
+    syncCoherenceAndVmUI(null);
     return null;
+  }
+}
+
+function syncCoherenceAndVmUI(snap) {
+  const provisioned = Boolean(sysAppsState?.provisioned && !sysAppsState?.engineIncomplete && !sysAppsState?.runtimeMissingVm);
+  const serviceRunning = Boolean(snap?.serviceRunning);
+  const st = String(snap?.vm?.state || "stopped").toLowerCase();
+  const isRunning = serviceRunning && (st === "running" || st === "ready" || st === "waiting_for_guest");
+  const isPaused = serviceRunning && (st === "paused" || st === "sleeping");
+  const desktopMode = Boolean(snap?.desktopMode?.enabled);
+  const shareEnabled = snap?.share ? Boolean(snap.share.enabled) : true;
+  const autoStartEnabled = Boolean(snap?.autoStart?.enabled);
+
+  const navPill = $("nav-vm-status");
+  if (navPill) {
+    if (!provisioned) {
+      navPill.textContent = "Off";
+      navPill.dataset.state = "off";
+    } else if (isRunning) {
+      navPill.textContent = "Live";
+      navPill.dataset.state = "ready";
+    } else if (isPaused) {
+      navPill.textContent = "Paused";
+      navPill.dataset.state = "paused";
+    } else {
+      navPill.textContent = "Idle";
+      navPill.dataset.state = "idle";
+    }
+  }
+
+  const quickbar = $("coherence-quickbar");
+  if (quickbar) {
+    quickbar.hidden = !provisioned;
+  }
+
+  const updateSegPair = (cohId, deskId) => {
+    const coh = $(cohId);
+    const desk = $(deskId);
+    if (!coh || !desk) return;
+    coh.classList.toggle("active", !desktopMode);
+    coh.setAttribute("aria-pressed", String(!desktopMode));
+    desk.classList.toggle("active", desktopMode);
+    desk.setAttribute("aria-pressed", String(desktopMode));
+    syncSegmentedThumb(coh.closest(".segmented"));
+  };
+  updateSegPair("btn-qb-coherence", "btn-qb-desktop");
+  updateSegPair("btn-vm-coherence", "btn-vm-desktop");
+
+  const qbPower = $("btn-qb-power");
+  if (qbPower) {
+    qbPower.textContent = isRunning ? "Pause 0% CPU" : (isPaused ? "Resume VM" : "Start VM");
+    qbPower.disabled = !provisioned;
+  }
+
+  const vmBadge = $("vm-view-badge");
+  const vmMeta = $("vm-view-meta");
+  const vmSetupBtn = $("btn-vm-setup");
+  const vmStart = $("btn-vm-start");
+  const vmPause = $("btn-vm-pause");
+  const vmStop = $("btn-vm-stop");
+  const vmOpenDesk = $("btn-vm-open-desktop");
+  const vmCoh = $("btn-vm-coherence");
+  const vmDesk = $("btn-vm-desktop");
+  const vmShare = $("vm-share-drives");
+  const wsmShare = $("wsm-share-drives");
+  const wsmAuto = $("wsm-auto-start");
+
+  if (vmSetupBtn) vmSetupBtn.hidden = provisioned;
+  if (vmStart) vmStart.disabled = !provisioned || isRunning;
+  if (vmPause) vmPause.disabled = !provisioned || !isRunning;
+  if (vmStop) vmStop.disabled = !provisioned || (!isRunning && !isPaused);
+  if (vmOpenDesk) vmOpenDesk.disabled = !provisioned;
+  if (vmCoh) vmCoh.disabled = !provisioned;
+  if (vmDesk) vmDesk.disabled = !provisioned;
+  if (vmShare) {
+    vmShare.disabled = !provisioned;
+    vmShare.checked = shareEnabled;
+  }
+  if (wsmShare) wsmShare.checked = shareEnabled;
+  if (wsmAuto) wsmAuto.checked = autoStartEnabled;
+
+  if (vmBadge && vmMeta) {
+    if (!provisioned) {
+      vmBadge.className = "badge badge-neutral";
+      vmBadge.textContent = "Not set up";
+      vmMeta.textContent = "Optional Mode 2 is off until you opt in. Click Set up macOS Engine to run Swift, AppKit, and Metal apps with Coherence windows and ~/Windows drive sharing.";
+    } else if (isRunning) {
+      vmBadge.className = "badge badge-success";
+      vmBadge.innerHTML = `${ICONS.check}${desktopMode ? "Running (Mac Desktop)" : "Running (Coherence)"}`;
+      const ramMb = Number(snap?.vm?.working_set_mb || 0);
+      const winCount = Number(snap?.vm?.open_windows || 0);
+      vmMeta.textContent = ramMb > 0
+        ? `macOS ready (${ramMb} MB host RAM, ${winCount} open window${winCount === 1 ? "" : "s"}). Windows drives ${shareEnabled ? "shared at ~/Windows" : "not shared"}.`
+        : "macOS ready. Switch between Coherence separate windows and Mac Desktop anytime.";
+    } else if (isPaused) {
+      vmBadge.className = "badge badge-warning";
+      vmBadge.innerHTML = `${ICONS.warn}Paused (0% CPU)`;
+      vmMeta.textContent = "macOS is frozen at 0% CPU. Click Start / Resume (or Ctrl+Shift+P) to wake it in seconds.";
+    } else {
+      vmBadge.className = "badge badge-neutral";
+      vmBadge.textContent = "Idle";
+      vmMeta.textContent = "macOS runtime is idle (0 MB background RAM). Click Start / Resume or launch any Mac app to wake it.";
+    }
+  }
+}
+
+function renderVmQuickApps() {
+  const grid = $("vm-apps-grid");
+  if (!grid) return;
+  const seen = new Set();
+  const items = [];
+
+  for (const app of (Array.isArray(sysAppsState?.apps) && sysAppsState.apps.length > 0 ? sysAppsState.apps : DEFAULT_SYSTEM_APPS)) {
+    const id = String(app.id || "").trim();
+    if (!id || seen.has(id.toLowerCase())) continue;
+    seen.add(id.toLowerCase());
+    items.push({ kind: "sysapp", id, name: app.name, subtitle: app.category || "Built-in", iconKey: app.iconKey, iconDataUrl: app.iconDataUrl || null, raw: app });
+  }
+  for (const b of allBottles) {
+    if (b.launchMode !== "external-runner" && b.preferredMode !== "external") continue;
+    if (b.options?.missingInGuest) continue;
+    const id = String(b.bundleId || b.id || "").trim();
+    if (!id || seen.has(id.toLowerCase())) continue;
+    seen.add(id.toLowerCase());
+    items.push({ kind: "bottle", id, name: b.name, subtitle: `v${b.version || "1.0"} · Mode 2`, iconKey: "console", iconDataUrl: b.iconDataUrl || null, raw: b });
+  }
+
+  grid.innerHTML = items.map((item) => {
+    const safeName = escapeHtml(item.name);
+    const iconHtml = item.iconDataUrl
+      ? `<img class="sysapp-icon-img" src="${escapeHtml(item.iconDataUrl)}" width="36" height="36" alt="">`
+      : getSysAppIconSvg(item.iconKey);
+    return `
+      <button type="button" class="sysapp-tile" data-vm-kind="${item.kind}" data-vm-id="${escapeHtml(item.id)}" aria-label="Launch ${safeName}">
+        <span class="sysapp-icon" aria-hidden="true">${iconHtml}</span>
+        <span class="sysapp-body">
+          <span class="sysapp-name">${safeName}</span>
+          <span class="sysapp-meta">${escapeHtml(item.subtitle)}</span>
+        </span>
+      </button>
+    `;
+  }).join("");
+
+  grid.querySelectorAll(".sysapp-tile").forEach((tile) => {
+    tile.addEventListener("click", async () => {
+      const kind = tile.dataset.vmKind;
+      const id = tile.dataset.vmId;
+      const item = items.find((x) => x.kind === kind && x.id === id);
+      if (!item) return;
+      if (item.kind === "sysapp") {
+        await handleSysAppTileClick(item.raw, tile);
+      } else {
+        try {
+          const res = await api.launchBottle(item.raw.id);
+          if (res && res.ok === false) handleBottleLaunchFailure(item.raw, res.error || "Launch failed.", tile, res);
+          else toast(`Ran ${item.name} via macOS Engine`);
+        } catch (err) {
+          handleBottleLaunchFailure(item.raw, err, tile, null);
+        }
+      }
+    });
+  });
+}
+
+async function setCoherenceDesktopMode(enabled) {
+  if (!sysAppsState?.provisioned) return;
+  try {
+    await api.setWsmDesktopMode({ enabled: Boolean(enabled) });
+    if ($("wsm-desktop-mode")) $("wsm-desktop-mode").checked = Boolean(enabled);
+    toast(enabled ? "Switched to Mac Desktop Mode" : "Switched to Coherence Mode (separate windows)");
+  } catch (err) {
+    toast(`Could not switch window mode: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    await refreshWsmDaemonUI();
+  }
+}
+
+async function runVmPowerAction(action) {
+  if (!sysAppsState?.provisioned) return;
+  try {
+    await api.runWsmVmAction(action);
+    toast(action === "sleep" ? "macOS VM paused (0% CPU)" : action === "stop" ? "macOS VM stopped" : "macOS VM started");
+  } catch (err) {
+    toast(`Could not ${action} VM: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    await refreshWsmDaemonUI();
+  }
+}
+
+async function setWindowsDriveShare(enabled) {
+  try {
+    await api.setWsmShare({ enabled: Boolean(enabled) });
+    toast(enabled ? "Windows drives shared at ~/Windows" : "Windows drive sharing paused");
+  } catch (err) {
+    toast(`Could not update drive sharing: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    await refreshWsmDaemonUI();
+  }
+}
+
+async function openSharedFolderAction() {
+  if (!api || typeof api.openSharedFolder !== "function") return;
+  try {
+    const res = await api.openSharedFolder();
+    if (res?.guestPath) {
+      toast(`Opened shared folder (${res.guestPath} inside macOS)`);
+    }
+  } catch (err) {
+    toast(`Could not open shared folder: ${cleanErr(err)}`, { isError: true });
   }
 }
 
@@ -3128,13 +3384,71 @@ $("btn-wsm-desktop-open").addEventListener("click", async () => {
 });
 
 $("wsm-desktop-mode").addEventListener("change", async (e) => {
+  await setCoherenceDesktopMode(e.currentTarget.checked);
+});
+
+$("btn-qb-coherence")?.addEventListener("click", () => setCoherenceDesktopMode(false));
+$("btn-qb-desktop")?.addEventListener("click", () => setCoherenceDesktopMode(true));
+$("btn-qb-power")?.addEventListener("click", () => {
+  const st = String(lastWsmDaemonSnap?.vm?.state || "stopped").toLowerCase();
+  const isRunning = Boolean(lastWsmDaemonSnap?.serviceRunning) && (st === "running" || st === "ready" || st === "waiting_for_guest");
+  runVmPowerAction(isRunning ? "sleep" : "start");
+});
+$("btn-qb-shared")?.addEventListener("click", () => openSharedFolderAction());
+
+$("btn-vm-coherence")?.addEventListener("click", () => setCoherenceDesktopMode(false));
+$("btn-vm-desktop")?.addEventListener("click", () => setCoherenceDesktopMode(true));
+$("btn-vm-open-desktop")?.addEventListener("click", async () => {
+  try {
+    await api.setWsmDesktopMode({ open: true });
+    toast("Opened Mac Desktop");
+  } catch (err) {
+    toast(`Could not open Mac Desktop: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    await refreshWsmDaemonUI();
+  }
+});
+$("btn-vm-start")?.addEventListener("click", () => runVmPowerAction("start"));
+$("btn-vm-pause")?.addEventListener("click", () => runVmPowerAction("sleep"));
+$("btn-vm-stop")?.addEventListener("click", () => runVmPowerAction("stop"));
+$("btn-vm-setup")?.addEventListener("click", (e) => {
+  const safariApp = (sysAppsState.apps || []).find((a) => a.id === "com.apple.Safari") || DEFAULT_SYSTEM_APPS[0];
+  openSysAppSetupModal({
+    kind: "sysapp",
+    id: safariApp.id,
+    name: safariApp.name,
+    iconKey: safariApp.iconKey || "safari",
+    iconDataUrl: safariApp.iconDataUrl || null,
+  }, e.currentTarget);
+});
+$("vm-share-drives")?.addEventListener("change", (e) => setWindowsDriveShare(e.currentTarget.checked));
+$("btn-vm-open-shared")?.addEventListener("click", () => openSharedFolderAction());
+$("btn-vm-open-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.currentTarget));
+$("btn-vm-open-settings")?.addEventListener("click", () => switchView("settings"));
+
+$("wsm-share-drives")?.addEventListener("change", (e) => setWindowsDriveShare(e.currentTarget.checked));
+$("btn-wsm-open-shared")?.addEventListener("click", () => openSharedFolderAction());
+$("btn-wsm-compact")?.addEventListener("click", async () => {
+  const btn = $("btn-wsm-compact");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    await api.compactWsmDisk();
+    toast("Disk compaction scheduled for next VM shutdown");
+  } catch (err) {
+    toast(`Could not schedule disk compaction: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    btn.disabled = false;
+  }
+});
+$("wsm-auto-start")?.addEventListener("change", async (e) => {
   const input = e.currentTarget;
   try {
-    await api.setWsmDesktopMode({ enabled: input.checked });
-    toast(input.checked ? "Mac Mode enabled" : "Mac Mode disabled");
+    await api.setWsmAutoStart({ enabled: input.checked });
+    toast(input.checked ? "macOS engine will start with Windows" : "Auto-start disabled");
   } catch (err) {
     input.checked = !input.checked;
-    toast(`Could not toggle Mac Mode: ${cleanErr(err)}`, { isError: true });
+    toast(`Could not update auto-start: ${cleanErr(err)}`, { isError: true });
   }
 });
 
@@ -3628,6 +3942,8 @@ window.addEventListener("drop", async (e) => {
 });
 
 window.addEventListener("keydown", (e) => {
+  const tag = document.activeElement?.tagName;
+  const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(document.activeElement?.isContentEditable);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     if (!activeModal) {
       e.preventDefault();
@@ -3636,6 +3952,34 @@ window.addEventListener("keydown", (e) => {
       $("search").select();
     }
     return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !activeModal && !isTyping) {
+    const viewMap = { "1": "bottles", "2": "install", "3": "vm", "4": "settings" };
+    if (viewMap[e.key]) {
+      e.preventDefault();
+      switchView(viewMap[e.key]);
+      return;
+    }
+  }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && !activeModal && !isTyping) {
+    const k = e.key.toLowerCase();
+    if (k === "m") {
+      e.preventDefault();
+      setCoherenceDesktopMode(!Boolean(lastWsmDaemonSnap?.desktopMode?.enabled));
+      return;
+    }
+    if (k === "p") {
+      e.preventDefault();
+      const st = String(lastWsmDaemonSnap?.vm?.state || "stopped").toLowerCase();
+      const isRunning = Boolean(lastWsmDaemonSnap?.serviceRunning) && (st === "running" || st === "ready" || st === "waiting_for_guest");
+      runVmPowerAction(isRunning ? "sleep" : "start");
+      return;
+    }
+    if (k === "o") {
+      e.preventDefault();
+      openSharedFolderAction();
+      return;
+    }
   }
   if (e.key === "Escape") {
     if (activeGlassSelect) {

@@ -47,6 +47,11 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
             <span class="nav-label">Install App</span>
           </button>
+          <button class="nav-item" data-view="vm" type="button" title="macOS VM">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 20h8M12 17v3"/></svg>
+            <span class="nav-label">macOS VM</span>
+            <span class="nav-count nav-vm-pill" id="nav-vm-status">Off</span>
+          </button>
         </div>
 
         <div class="nav-group">
@@ -186,9 +191,117 @@
               </div>
               <p class="sysapps-sub" id="sysapps-sub">Click any app to start guided setup (zero VM until you opt in).</p>
             </div>
+            <div class="coherence-quickbar" id="coherence-quickbar" role="group" aria-label="macOS Coherence quick controls" hidden>
+              <div class="segmented segmented-compact" role="group" aria-label="Window mode">
+                <button class="seg-btn active" id="btn-qb-coherence" type="button" aria-pressed="true" title="Separate floating Mac windows on Windows">Coherence</button>
+                <button class="seg-btn" id="btn-qb-desktop" type="button" aria-pressed="false" title="Full macOS desktop in one window">Mac Desktop</button>
+              </div>
+              <button class="btn btn-secondary btn-compact" id="btn-qb-power" type="button">Pause 0% CPU</button>
+              <button class="btn btn-secondary btn-compact" id="btn-qb-shared" type="button">Shared Folder</button>
+            </div>
           </div>
           <div class="sysapps-grid" id="sysapps-grid"></div>
         </section>
+      </section>
+
+      <!-- View: macOS VM (Coherence Controls, Guide & Shortcuts) -->
+      <section class="view" id="view-vm" aria-label="macOS VM controls, guide, and shortcuts">
+        <div class="vm-grid">
+          <div class="vm-card vm-card-wide">
+            <div class="vm-card-head">
+              <div class="vm-card-title">
+                <h2>macOS VM &amp; Coherence</h2>
+                <span class="badge badge-neutral" id="vm-view-badge">Checking...</span>
+              </div>
+              <button class="btn btn-primary btn-compact" id="btn-vm-setup" type="button" hidden>Set up macOS Engine</button>
+            </div>
+            <p class="vm-card-meta" id="vm-view-meta">Switch between Coherence separate windows and Mac Desktop, pause to 0% CPU, or share Windows files seamlessly.</p>
+
+            <div class="vm-mode-row">
+              <div class="segmented" role="group" aria-label="macOS window mode">
+                <button class="seg-btn active" id="btn-vm-coherence" type="button" aria-pressed="true">Coherence</button>
+                <button class="seg-btn" id="btn-vm-desktop" type="button" aria-pressed="false">Mac Desktop</button>
+              </div>
+              <button class="btn btn-secondary btn-compact" id="btn-vm-open-desktop" type="button">Open Mac Desktop</button>
+            </div>
+
+            <div class="vm-power-row">
+              <button class="btn btn-primary btn-compact" id="btn-vm-start" type="button">Start / Resume</button>
+              <button class="btn btn-secondary btn-compact" id="btn-vm-pause" type="button" disabled>Pause (0% CPU)</button>
+              <button class="btn btn-secondary btn-compact" id="btn-vm-stop" type="button" disabled>Stop</button>
+            </div>
+
+            <div class="wsm-share-row vm-share-box">
+              <label class="toggle-switch" for="vm-share-drives">
+                <span class="toggle-control">
+                  <input type="checkbox" role="switch" id="vm-share-drives" checked>
+                  <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                </span>
+                <span class="toggle-label">Share Windows Drives (~/Windows)</span>
+              </label>
+              <button class="btn btn-secondary btn-compact" id="btn-vm-open-shared" type="button">Open Shared Folder</button>
+            </div>
+            <p class="vm-share-hint" id="vm-share-path-hint">Access C:\, D:\, and your CrossMac shared folder directly inside Mac apps at <code>~/Windows/C</code> and <code>~/Windows/D</code>.</p>
+          </div>
+
+          <div class="vm-card vm-card-wide">
+            <div class="vm-card-head">
+              <h2>Quick Launch Mac Apps</h2>
+              <span class="vm-card-sub">Built-in &amp; synced Mode 2 apps</span>
+            </div>
+            <div class="sysapps-grid" id="vm-apps-grid"></div>
+          </div>
+
+          <div class="vm-card">
+            <div class="vm-card-head">
+              <h2>Guide</h2>
+            </div>
+            <ol class="vm-guide-list">
+              <li>
+                <strong>Coherence vs. Mac Desktop</strong>
+                <span>Use <em>Coherence</em> to run Mac apps as separate windows next to Windows apps. Switch to <em>Mac Desktop</em> anytime for the full macOS desktop.</span>
+              </li>
+              <li>
+                <strong>Cross Files Seamlessly</strong>
+                <span>With drive sharing enabled, your Windows drives appear inside macOS at <code>~/Windows/C</code> and <code>~/Windows/D</code> with automatic <code>.DS_Store</code> cleanup.</span>
+              </li>
+              <li>
+                <strong>Pause to 0% CPU</strong>
+                <span>Click <em>Pause (0% CPU)</em> here, on the Bottles shelf, or from the Windows System Tray to freeze macOS instantly and wake it in seconds.</span>
+              </li>
+            </ol>
+            <div class="vm-guide-actions">
+              <button class="btn btn-secondary btn-compact" id="btn-vm-open-welcome" type="button">Open 4-Step Guide</button>
+              <button class="btn btn-secondary btn-compact" id="btn-vm-open-settings" type="button">Hardware &amp; Graphics</button>
+            </div>
+          </div>
+
+          <div class="vm-card">
+            <div class="vm-card-head">
+              <h2>Keyboard Shortcuts</h2>
+            </div>
+            <div class="vm-shortcuts-grid">
+              <div class="vm-shortcut-col">
+                <h3>CrossMac</h3>
+                <div class="shortcut-row"><span>Filter bottles</span><kbd>Ctrl+K</kbd></div>
+                <div class="shortcut-row"><span>Switch views</span><kbd>Ctrl+1..4</kbd></div>
+                <div class="shortcut-row"><span>Toggle Coherence / Desktop</span><kbd>Ctrl+Shift+M</kbd></div>
+                <div class="shortcut-row"><span>Pause / Resume VM</span><kbd>Ctrl+Shift+P</kbd></div>
+                <div class="shortcut-row"><span>Open Shared Folder</span><kbd>Ctrl+Shift+O</kbd></div>
+                <div class="shortcut-row"><span>Close modal or menu</span><kbd>Esc</kbd></div>
+              </div>
+              <div class="vm-shortcut-col">
+                <h3>Windows to macOS</h3>
+                <div class="shortcut-row"><span>Command (Cmd)</span><kbd>Win</kbd></div>
+                <div class="shortcut-row"><span>Option (Alt)</span><kbd>Alt</kbd></div>
+                <div class="shortcut-row"><span>Control</span><kbd>Ctrl</kbd></div>
+                <div class="shortcut-row"><span>Delete</span><kbd>Backspace</kbd></div>
+                <div class="shortcut-row"><span>Spotlight search</span><kbd>Win+Space</kbd></div>
+                <div class="shortcut-row"><span>Quit Mac app</span><kbd>Win+Q</kbd></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- View: Install App -->
@@ -481,8 +594,47 @@
                       <input type="checkbox" role="switch" id="wsm-desktop-mode">
                       <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
                     </span>
-                    <span class="toggle-label">Mac Mode (full macOS desktop in one window)</span>
+                    <span class="toggle-label">Mac Desktop Mode (off = Coherence separate app windows)</span>
                   </label>
+
+                  <div class="wsm-share-row">
+                    <label class="toggle-switch" for="wsm-share-drives">
+                      <span class="toggle-control">
+                        <input type="checkbox" role="switch" id="wsm-share-drives" checked>
+                        <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                      </span>
+                      <span class="toggle-label">Share Windows Drives in macOS (~/Windows)</span>
+                    </label>
+                    <button class="btn btn-secondary btn-compact" id="btn-wsm-open-shared" type="button">Open Shared Folder</button>
+                  </div>
+                  <p class="field-hint" id="wsm-share-path-hint">Access your Windows drives inside Mac apps at <code>~/Windows/C</code>, <code>~/Windows/D</code>.</p>
+
+                  <div class="wsm-util-row">
+                    <div class="field-row">
+                      <label class="field-label" id="lbl-wsm-ui-scale" for="wsm-ui-scale">UI Scale</label>
+                      <button
+                        type="button"
+                        class="glass-select-trigger"
+                        id="wsm-ui-scale"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-controls="menu-wsm-ui-scale"
+                        aria-labelledby="lbl-wsm-ui-scale wsm-ui-scale-val"
+                        data-value="auto"
+                      >
+                        <span class="glass-select-value" id="wsm-ui-scale-val">Auto (match Windows)</span>
+                        <svg class="glass-select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </button>
+                    </div>
+                    <button class="btn btn-secondary btn-compact" id="btn-wsm-compact" type="button">Compact Disk</button>
+                    <label class="toggle-switch" for="wsm-auto-start">
+                      <span class="toggle-control">
+                        <input type="checkbox" role="switch" id="wsm-auto-start">
+                        <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                      </span>
+                      <span class="toggle-label">Start macOS engine with Windows</span>
+                    </label>
+                  </div>
 
                   <div class="wsm-settings-row">
                     <div class="field-row">

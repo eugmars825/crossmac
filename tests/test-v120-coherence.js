@@ -1,0 +1,218 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+
+const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "crossmac-v120-test-"));
+process.env.CROSSMAC_HOME = tmpHome;
+
+const wsmDaemon = require("../engine/wsm-daemon");
+const trayMenu = require("../engine/tray-menu");
+
+let passed = 0;
+async function test(name, fn) {
+  await fn();
+  passed += 1;
+  console.log(`PASS ${name}`);
+}
+
+function listenOnLoopback(server) {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      resolve(`http://127.0.0.1:${addr.port}`);
+    });
+  });
+}
+
+function closeServer(server) {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
+async function main() {
+  try {
+    await test("toGuestWindowsPath converts local drives and rejects UNC/relative/POSIX paths", async () => {
+      assert.equal(wsmDaemon.toGuestWindowsPath("C:\\Users\\Eugene\\Downloads\\file.pdf"), "~/Windows/C/Users/Eugene/Downloads/file.pdf");
+      assert.equal(wsmDaemon.toGuestWindowsPath("d:\\Mac Shared\\"), "~/Windows/D/Mac Shared");
+      assert.equal(wsmDaemon.toGuestWindowsPath("E:"), "~/Windows/E");
+      assert.equal(wsmDaemon.toGuestWindowsPath("\\\\server\\share\\file.txt"), null);
+      assert.equal(wsmDaemon.toGuestWindowsPath("/Applications/Safari.app"), null);
+      assert.equal(wsmDaemon.toGuestWindowsPath("relative\\file.txt"), null);
+      assert.equal(wsmDaemon.toGuestWindowsPath(""), null);
+    });
+
+    await test("share, ui-scale, auto-start helpers and getWsmDaemonSnapshot parse live endpoints", async () => {
+      const posts = [];
+      const srv = http.createServer((req, res) => {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => {
+          const body = Buffer.concat(chunks).toString("utf8");
+          if (req.method === "POST") posts.push(`${req.url}:${body}`);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          if (req.url === "/api/health") res.end(JSON.stringify({ status: "ok" }));
+          else if (req.url === "/api/vm/status") res.end(JSON.stringify({ state: "ready", working_set_mb: 7200, open_windows: 2 }));
+          else if (req.url === "/api/provision/status") res.end(JSON.stringify({ vm_exists: true }));
+          else if (req.url === "/api/windows") res.end(JSON.stringify([]));
+          else if (req.url === "/api/settings/desktop-mode") res.end(JSON.stringify({ enabled: false }));
+          else if (req.url === "/api/settings/resources") res.end(JSON.stringify({ cpus: 8, memory_mib: 8192 }));
+          else if (req.url === "/api/settings/graphics") res.end(JSON.stringify({ mode: "reims-vgpu" }));
+          else if (req.url === "/api/share") res.end(JSON.stringify(req.method === "POST" ? { ok: true, enabled: body === "on" } : { enabled: true, mac_path: "~/Windows" }));
+          else if (req.url === "/api/settings/ui-scale") res.end(JSON.stringify(req.method === "POST" ? { ok: true, setting: body } : { setting: "125", scale: 125, windows: 100 }));
+          else if (req.url === "/api/settings/auto-start") res.end(JSON.stringify(req.method === "POST" ? { ok: true, enabled: body === "on" } : { enabled: true }));
+          else if (req.url === "/api/apps") res.end(JSON.stringify([]));
+          else if (req.url === "/api/apps/install/status") res.end(JSON.stringify({ running: false, done: false }));
+          else if (req.url === "/api/setup/progress") res.end(JSON.stringify({ state: "ready" }));
+          else res.end(JSON.stringify({ ok: true }));
+        });
+      });
+
+      const baseUrl = await listenOnLoopback(srv);
+      try {
+        const snap = await wsmDaemon.getWsmDaemonSnapshot({ baseUrl });
+        assert.equal(snap.serviceRunning, true);
+        assert.deepEqual(snap.share, { enabled: true, mac_path: "~/Windows" });
+        assert.deepEqual(snap.uiScale, { setting: "125", scale: 125, windows: 100 });
+        assert.deepEqual(snap.autoStart, { enabled: true });
+
+        assert.deepEqual(await wsmDaemon.getFileShareStatus({ baseUrl }), { enabled: true, mac_path: "~/Windows" });
+        assert.deepEqual(await wsmDaemon.setFileShare(false, { baseUrl }), { ok: true, enabled: false });
+        assert.deepEqual(await wsmDaemon.getUiScale({ baseUrl }), { setting: "125", scale: 125, windows: 100 });
+        assert.deepEqual(await wsmDaemon.setUiScale("auto", { baseUrl }), { ok: true, setting: "auto" });
+        assert.deepEqual(await wsmDaemon.setUiScale(150, { baseUrl }), { ok: true, setting: "150" });
+        await assert.rejects(() => wsmDaemon.setUiScale(50, { baseUrl }));
+        assert.deepEqual(await wsmDaemon.getAutoStart({ baseUrl }), { enabled: true });
+        assert.deepEqual(await wsmDaemon.setAutoStart(false, { baseUrl }), { ok: true, enabled: false });
+
+        assert.deepEqual(posts, [
+          "/api/share:off",
+          "/api/settings/ui-scale:auto",
+          "/api/settings/ui-scale:150",
+          "/api/settings/auto-start:off",
+        ]);
+      } finally {
+        await closeServer(srv);
+      }
+    });
+
+    await test("trayMenu.buildTrayTemplate handles unprovisioned, Coherence ready, Mac Desktop, paused, and callbacks", async () => {
+      const unprov = trayMenu.buildTrayTemplate({ provisioned: false });
+      assert.equal(unprov[0].label, "CrossMac · Zero-VM Mode");
+      assert.ok(unprov.some((i) => i.label === "Show CrossMac"));
+      assert.ok(unprov.some((i) => i.label === "Quit CrossMac"));
+
+      const events = [];
+      const coherence = trayMenu.buildTrayTemplate({
+        provisioned: true,
+        sharedFolderPath: "C:\\Users\\Demo\\AppData\\Local\\CrossMac\\shared",
+        pinnedApps: [
+          { id: "com.apple.Safari", name: "Safari" },
+          { id: "app.vela.browser", name: "Vela Browser" },
+        ],
+        snapshot: {
+          serviceRunning: true,
+          vm: { state: "ready" },
+          desktopMode: { enabled: false },
+          share: { enabled: true },
+        },
+        handlers: {
+          setDesktopMode: (on) => events.push(`dm:${on}`),
+          vmAction: (a) => events.push(`vm:${a}`),
+          setShare: (on) => events.push(`share:${on}`),
+          openSharedFolder: () => events.push("open-shared"),
+          launchApp: (app) => events.push(`app:${app.id}`),
+        },
+      });
+      assert.equal(coherence[0].label, "CrossMac · macOS Ready (Coherence)");
+      const cohRadio = coherence.find((i) => i.label === "Coherence Mode (Separate Windows)");
+      const dmRadio = coherence.find((i) => i.label === "Mac Desktop Mode (Full Window)");
+      assert.equal(cohRadio.checked, true);
+      assert.equal(dmRadio.checked, false);
+      const pauseItem = coherence.find((i) => i.label === "Pause VM (0% CPU)");
+      const resumeItem = coherence.find((i) => i.label === "Resume / Start VM");
+      assert.equal(pauseItem.enabled, true);
+      assert.equal(resumeItem.enabled, false);
+      const shareItem = coherence.find((i) => i.label === "Share Windows Drives (~/Windows)");
+      assert.equal(shareItem.checked, true);
+      dmRadio.click();
+      pauseItem.click();
+      shareItem.click({ checked: false });
+      coherence.find((i) => i.label === "Open Shared Folder").click();
+      coherence.find((i) => i.label === "Pinned Mac Apps").submenu[1].click();
+      assert.deepEqual(events, ["dm:true", "vm:sleep", "share:false", "open-shared", "app:app.vela.browser"]);
+
+      const paused = trayMenu.buildTrayTemplate({
+        provisioned: true,
+        snapshot: {
+          serviceRunning: true,
+          vm: { state: "paused" },
+          desktopMode: { enabled: true },
+          share: { enabled: false },
+        },
+      });
+      assert.equal(paused[0].label, "CrossMac · macOS Paused (0% CPU)");
+      assert.equal(paused.find((i) => i.label === "Pause VM (0% CPU)").enabled, false);
+      assert.equal(paused.find((i) => i.label === "Resume / Start VM").enabled, true);
+      assert.equal(paused.find((i) => i.label === "Mac Desktop Mode (Full Window)").checked, true);
+      assert.equal(paused.find((i) => i.label === "Share Windows Drives (~/Windows)").checked, false);
+    });
+
+    await test("v1.2.0 UI wiring, syntax checks, and zero em dashes", async () => {
+      const root = path.resolve(__dirname, "..");
+      const html = fs.readFileSync(path.join(root, "ui", "index.html"), "utf8");
+      for (const marker of [
+        'data-view="vm"',
+        'id="view-vm"',
+        'id="nav-vm-status"',
+        'id="coherence-quickbar"',
+        'id="vm-share-drives"',
+        'id="btn-vm-open-shared"',
+        'id="vm-apps-grid"',
+        'id="wsm-share-drives"',
+        'id="wsm-ui-scale"',
+        'id="btn-wsm-compact"',
+        'id="wsm-auto-start"',
+      ]) {
+        assert.ok(html.includes(marker), `Missing UI marker: ${marker}`);
+      }
+
+      const files = [
+        "main.js",
+        "preload.js",
+        "engine/wsm-daemon.js",
+        "engine/tray-menu.js",
+        "ui/app.js",
+        "ui/index.html",
+        "README.md",
+        "COMPATIBILITY.md",
+        "SECURITY.md",
+        "docs/LAUNCH_POSTS.md",
+        "site/src/App.tsx",
+        "site/index.html",
+        "tests/test-v120-coherence.js",
+      ];
+      for (const rel of files) {
+        const full = path.join(root, rel);
+        if (rel.endsWith(".js")) {
+          execFileSync(process.execPath, ["--check", full], { windowsHide: true });
+        }
+        const text = fs.readFileSync(full, "utf8");
+        assert.equal(text.includes("\u2014"), false, `Unexpected em dash in ${rel}`);
+      }
+    });
+
+    console.log(`\nALL ${passed} TESTS PASSED`);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

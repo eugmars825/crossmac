@@ -1,0 +1,43 @@
+name: Bug Report
+description: Report a bug in CrossMac Mode 1, Mode 2, UI, or installer.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: CrossMac Version
+      placeholder: v1.1.4
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Affected Mode
+      options:
+        - Mode 1 (Zero-VM Native Bottle)
+        - Mode 2 (Built-in macOS Engine / VM)
+        - Both / General UI / Installer
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: 1. Open CrossMac...\n2. Drop example.dmg...
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Expected vs Actual Result
+      placeholder: Expected the app to launch; instead saw...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Environment & Error Text (optional)
+      placeholder: Windows 10/11 build, GPU, or log snippet.
+    validations:
+      required: false

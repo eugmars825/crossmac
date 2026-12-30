@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Live Website
+    url: https://eugmars825.github.io/crossmac/
+    about: Overview, screenshots, and latest Windows download links.
+  - name: Compatibility Matrix
+    url: https://github.com/eugmars825/crossmac/blob/main/COMPATIBILITY.md
+    about: Check which Mac apps are verified in Mode 1 (Zero-VM) and Mode 2 (Built-in macOS Engine).

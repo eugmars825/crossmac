@@ -8,7 +8,7 @@ if (launchArg) {
   return;
 }
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, shell, systemPreferences } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -17,6 +17,7 @@ const bottles = require("./engine/bottles");
 const { inspectMacPackage } = require("./engine/inspector");
 const optionalRunner = require("./engine/optional-runner");
 const paths = require("./engine/paths");
+const trayMenu = require("./engine/tray-menu");
 const winOs = require("./engine/windows-os");
 const wsmDaemon = require("./engine/wsm-daemon");
 
@@ -75,8 +76,114 @@ app.setAppUserModelId("com.crossmac.app");
 app.setPath("userData", path.join(paths.getHome(), "app-data"));
 
 let win = null;
+let tray = null;
 let pendingOpenPath = extractOpenPath(process.argv);
 let wsmDownloadInFlight = false;
+
+function getSharedFolderPath() {
+  return path.join(paths.getHome(), "shared");
+}
+
+function getPinnedMacAppsForTray() {
+  const pinned = [];
+  const seen = new Set();
+  for (const appInfo of optionalRunner.BUILTIN_MACOS_SYSTEM_APPS.slice(0, 4)) {
+    pinned.push({ id: appInfo.id, name: appInfo.name, isSystem: true });
+    seen.add(appInfo.id.toLowerCase());
+  }
+  try {
+    for (const b of bottles.listBottles()) {
+      const bid = String(b.bundleId || "").trim();
+      if (!bid || seen.has(bid.toLowerCase())) continue;
+      if (b.launchMode !== "external-runner" && b.preferredMode !== "external") continue;
+      if (b.options?.missingInGuest) continue;
+      pinned.push({ id: bid, name: b.name || bid, bottleId: b.id, isSystem: false });
+      seen.add(bid.toLowerCase());
+      if (pinned.length >= 8) break;
+    }
+  } catch { /* ignore bottle read errors */ }
+  return pinned;
+}
+
+function focusMainWindow() {
+  if (!win || win.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+async function refreshTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  const provisioned = Boolean(wsmInfo?.provisioned);
+  const snapshot = provisioned
+    ? await wsmDaemon.getWsmDaemonSnapshot().catch(() => null)
+    : null;
+  if (!tray || tray.isDestroyed()) return;
+  const template = trayMenu.buildTrayTemplate({
+    snapshot,
+    provisioned,
+    pinnedApps: getPinnedMacAppsForTray(),
+    sharedFolderPath: getSharedFolderPath(),
+    handlers: {
+      showWindow: () => focusMainWindow(),
+      quit: () => app.quit(),
+      setDesktopMode: async (enabled) => {
+        await wsmDaemon.setDesktopMode(Boolean(enabled), { wsmInfo: optionalRunner.findOptionalWsm() }).catch(() => null);
+        refreshTrayMenu().catch(() => null);
+      },
+      openDesktop: async () => {
+        await wsmDaemon.openMacDesktop({ wsmInfo: optionalRunner.findOptionalWsm() }).catch(() => null);
+        refreshTrayMenu().catch(() => null);
+      },
+      vmAction: async (action) => {
+        const info = optionalRunner.findOptionalWsm();
+        if (action === "start") await wsmDaemon.vmStart({ wsmInfo: info }).catch(() => null);
+        else if (action === "sleep") await wsmDaemon.vmSleep().catch(() => null);
+        else if (action === "stop") await wsmDaemon.vmStop().catch(() => null);
+        refreshTrayMenu().catch(() => null);
+      },
+      setShare: async (enabled) => {
+        await wsmDaemon.setFileShare(Boolean(enabled), { wsmInfo: optionalRunner.findOptionalWsm() }).catch(() => null);
+        refreshTrayMenu().catch(() => null);
+      },
+      openSharedFolder: async () => {
+        const dir = getSharedFolderPath();
+        fs.mkdirSync(dir, { recursive: true });
+        await shell.openPath(dir);
+      },
+      launchApp: async (item) => {
+        if (!item?.id) return;
+        const foundBottle = bottles.listBottles().find((b) => String(b.bundleId || "").toLowerCase() === item.id.toLowerCase());
+        if (foundBottle) {
+          await bottles.launchBottle(foundBottle.id, {}, (chunk) => sendToWindow("runner-log", chunk)).catch(() => null);
+        } else {
+          await optionalRunner.launchSystemApp(item.id, (chunk) => sendToWindow("runner-log", chunk)).catch(() => null);
+        }
+        refreshTrayMenu().catch(() => null);
+      },
+    },
+  });
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
+function setupTray() {
+  if (SMOKE || tray) return;
+  const iconPath = fs.existsSync(ICON_ICO) ? ICON_ICO : ICON_PNG;
+  try {
+    tray = new Tray(iconPath);
+    tray.setToolTip("CrossMac");
+    tray.on("double-click", () => focusMainWindow());
+    tray.on("click", () => { refreshTrayMenu().catch(() => null); });
+    tray.on("right-click", () => { refreshTrayMenu().catch(() => null); });
+    refreshTrayMenu().catch(() => null);
+  } catch {
+    tray = null;
+  }
+}
 
 function extractOpenPath(argv) {
   for (let i = 1; i < argv.length; i++) {
@@ -227,8 +334,18 @@ if (SMOKE) {
     const target = extractOpenPath(argv);
     if (target) sendToWindow("open-file", target);
   });
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    createWindow();
+    setupTray();
+  });
 }
+
+app.on("before-quit", () => {
+  if (tray && !tray.isDestroyed()) {
+    tray.destroy();
+    tray = null;
+  }
+});
 
 app.on("window-all-closed", () => app.quit());
 
@@ -442,7 +559,9 @@ ipcMain.handle("wsm-setup-progress", async () => {
 });
 
 ipcMain.handle("sync-wsm-apps", async (_event, opts) => {
-  return bottles.syncWsmAppsToBottles(opts || {}, nativeImage);
+  const res = await bottles.syncWsmAppsToBottles(opts || {}, nativeImage);
+  refreshTrayMenu().catch(() => null);
+  return res;
 });
 
 ipcMain.handle("wsm-daemon-status", async () => {
@@ -452,16 +571,22 @@ ipcMain.handle("wsm-daemon-status", async () => {
 ipcMain.handle("wsm-vm-action", async (_event, action) => {
   const act = String(action || "").trim().toLowerCase();
   const wsmInfo = optionalRunner.findOptionalWsm();
-  if (act === "start") return wsmDaemon.vmStart({ wsmInfo });
-  if (act === "sleep") return wsmDaemon.vmSleep();
-  if (act === "stop") return wsmDaemon.vmStop();
-  throw new Error(`Unknown macOS VM action: ${act}`);
+  let res;
+  if (act === "start") res = await wsmDaemon.vmStart({ wsmInfo });
+  else if (act === "sleep") res = await wsmDaemon.vmSleep();
+  else if (act === "stop") res = await wsmDaemon.vmStop();
+  else throw new Error(`Unknown macOS VM action: ${act}`);
+  refreshTrayMenu().catch(() => null);
+  return res;
 });
 
 ipcMain.handle("wsm-desktop-mode", async (_event, opts) => {
   const wsmInfo = optionalRunner.findOptionalWsm();
-  if (opts?.open) return wsmDaemon.openMacDesktop({ wsmInfo });
-  return wsmDaemon.setDesktopMode(Boolean(opts?.enabled), { wsmInfo });
+  const res = opts?.open
+    ? await wsmDaemon.openMacDesktop({ wsmInfo })
+    : await wsmDaemon.setDesktopMode(Boolean(opts?.enabled), { wsmInfo });
+  refreshTrayMenu().catch(() => null);
+  return res;
 });
 
 ipcMain.handle("wsm-save-resources", async (_event, opts) => {
@@ -472,4 +597,37 @@ ipcMain.handle("wsm-save-resources", async (_event, opts) => {
 ipcMain.handle("wsm-save-graphics", async (_event, opts) => {
   const wsmInfo = optionalRunner.findOptionalWsm();
   return wsmDaemon.setVmGraphics(opts?.mode, { wsmInfo });
+});
+
+ipcMain.handle("wsm-set-share", async (_event, opts) => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  const res = await wsmDaemon.setFileShare(Boolean(opts?.enabled), { wsmInfo });
+  refreshTrayMenu().catch(() => null);
+  return res;
+});
+
+ipcMain.handle("wsm-set-ui-scale", async (_event, opts) => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  return wsmDaemon.setUiScale(opts?.value, { wsmInfo });
+});
+
+ipcMain.handle("wsm-set-auto-start", async (_event, opts) => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  return wsmDaemon.setAutoStart(Boolean(opts?.enabled), { wsmInfo });
+});
+
+ipcMain.handle("wsm-compact-disk", async () => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  return wsmDaemon.compactVmViaWsmd({ wsmInfo });
+});
+
+ipcMain.handle("open-shared-folder", async () => {
+  const dir = getSharedFolderPath();
+  fs.mkdirSync(dir, { recursive: true });
+  await shell.openPath(dir);
+  return {
+    ok: true,
+    windowsPath: dir,
+    guestPath: wsmDaemon.toGuestWindowsPath(dir),
+  };
 });

@@ -38,3 +38,4 @@ jobs:
           node tests/test-v111-setup.js
           node tests/test-v112-welcome.js
           node tests/test-v113-core-fixes.js
+          node tests/test-v120-coherence.js

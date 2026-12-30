@@ -15,6 +15,16 @@ const DEFAULT_WSMD_BASE = "http://127.0.0.1:17421";
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const VALID_GRAPHICS_MODES = new Set(["reims-vgpu", "vmware-svga"]);
 
+function toGuestWindowsPath(winPath) {
+  const raw = String(winPath || "").trim();
+  if (!raw || raw.startsWith("\\\\") || raw.startsWith("//")) return null;
+  const m = raw.match(/^([A-Za-z]):(?:[\\/](.*))?$/);
+  if (!m) return null;
+  const drive = m[1].toUpperCase();
+  const rest = String(m[2] || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  return rest ? `~/Windows/${drive}/${rest}` : `~/Windows/${drive}`;
+}
+
 function sanitizeRuntimeText(text) {
   return String(text || "")
     .replace(/\bWSM['\u2019]s macOS\b/gi, "the macOS runtime")
@@ -152,19 +162,38 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
       desktopMode: null,
       resources: null,
       graphics: null,
+      share: null,
+      uiScale: null,
+      autoStart: null,
       apps: [],
       installStatus: null,
       setupProgress: null,
     };
   }
 
-  const [vmRes, provRes, winsRes, dmRes, resRes, gfxRes, appsRes, instRes, setupRes] = await Promise.allSettled([
+  const [
+    vmRes,
+    provRes,
+    winsRes,
+    dmRes,
+    resRes,
+    gfxRes,
+    shareRes,
+    scaleRes,
+    autoRes,
+    appsRes,
+    instRes,
+    setupRes,
+  ] = await Promise.allSettled([
     requestWsmd("GET", "/api/vm/status", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/provision/status", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/windows", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/settings/desktop-mode", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/settings/resources", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/settings/graphics", null, { baseUrl, timeoutMs: 2500 }),
+    requestWsmd("GET", "/api/share", null, { baseUrl, timeoutMs: 2000 }),
+    requestWsmd("GET", "/api/settings/ui-scale", null, { baseUrl, timeoutMs: 2000 }),
+    requestWsmd("GET", "/api/settings/auto-start", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/apps", null, { baseUrl, timeoutMs: 2500 }),
     requestWsmd("GET", "/api/apps/install/status", null, { baseUrl, timeoutMs: 2000 }),
     requestWsmd("GET", "/api/setup/progress", null, { baseUrl, timeoutMs: 2000 }),
@@ -181,6 +210,9 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
     desktopMode: val(dmRes),
     resources: val(resRes),
     graphics: val(gfxRes),
+    share: val(shareRes),
+    uiScale: val(scaleRes),
+    autoStart: val(autoRes),
     apps: Array.isArray(appsRaw) ? appsRaw : Array.isArray(appsRaw?.apps) ? appsRaw.apps : [],
     installStatus: val(instRes),
     setupProgress: val(setupRes),
@@ -224,6 +256,83 @@ async function setDesktopMode(enabled, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = 
   });
   if (!res.ok) {
     throw new Error(res.data?.error || `Failed to update Mac Mode (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: true, enabled: Boolean(enabled) };
+}
+
+async function getFileShareStatus({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  const res = await requestWsmd("GET", "/api/share", null, { baseUrl, timeoutMs: 3000 });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to query file sharing status (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { enabled: false, mac_path: "~/Windows" };
+}
+
+async function setFileShare(enabled, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/share", enabled ? "on" : "off", {
+    baseUrl,
+    timeoutMs: 8000,
+  });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to update Windows drive sharing (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: true, enabled: Boolean(enabled) };
+}
+
+async function getUiScale({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  const res = await requestWsmd("GET", "/api/settings/ui-scale", null, { baseUrl, timeoutMs: 3000 });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to query UI scale (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { setting: "auto", scale: 100, windows: 100 };
+}
+
+async function setUiScale(value, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  let body = "";
+  if (raw === "auto") {
+    body = "auto";
+  } else {
+    const pct = Math.trunc(Number(raw));
+    if (!Number.isFinite(pct) || pct < 100 || pct > 200) {
+      throw new Error("UI scale must be 'auto' or an integer between 100 and 200.");
+    }
+    body = String(pct);
+  }
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/settings/ui-scale", body, {
+    baseUrl,
+    timeoutMs: 5000,
+  });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to update UI scale (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: true, setting: body };
+}
+
+async function getAutoStart({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  const res = await requestWsmd("GET", "/api/settings/auto-start", null, { baseUrl, timeoutMs: 3000 });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to query auto-start setting (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { enabled: false };
+}
+
+async function setAutoStart(enabled, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/settings/auto-start", enabled ? "on" : "off", {
+    baseUrl,
+    timeoutMs: 8000,
+  });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to update auto-start setting (HTTP ${res.statusCode}).`);
   }
   return res.data || { ok: true, enabled: Boolean(enabled) };
 }
@@ -679,6 +788,13 @@ module.exports = {
   vmStop,
   setDesktopMode,
   openMacDesktop,
+  toGuestWindowsPath,
+  getFileShareStatus,
+  setFileShare,
+  getUiScale,
+  setUiScale,
+  getAutoStart,
+  setAutoStart,
   setVmResources,
   setVmGraphics,
   launchAppViaWsmd,

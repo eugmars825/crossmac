@@ -66,7 +66,7 @@ const crispSpring = { type: "spring" as const, stiffness: 450, damping: 36, mass
 const glassEase = [0.22, 1, 0.36, 1] as const;
 
 const MANIFESTO_TEXT =
-  "Your Mac .dmg apps in native Windows bottles, with converted .ico icons and Desktop shortcuts. Free and open source, zero VM by default, with an opt-in built-in macOS engine only when a compiled binary needs it.";
+  "Drop any Mac .dmg on Windows 10/11. Compatible apps launch in native Windows bottles in 2 seconds with zero VM, and Mac-only Swift or AppKit apps run through CrossMac's built-in 1-click macOS engine with Coherence windows and live app sync.";
 const MANIFESTO_WORDS = MANIFESTO_TEXT.split(/\s+/);
 
 interface ShotItem {
@@ -1119,9 +1119,9 @@ export function App() {
                   <span className="chapter-slash" aria-hidden="true">/</span>
                   <span>OVERVIEW</span>
                 </p>
-                <h1 className="hero-title">Run compatible Mac apps natively on Windows.</h1>
+                <h1 className="hero-title">Run Mac .dmg apps on Windows 10/11.</h1>
                 <p className="hero-lede">
-                  Drop a .dmg or .zip. Isolated Windows bottles in seconds, zero VM by default.
+                  Compatible apps launch natively in 2 seconds (zero VM). Mac-only Swift and AppKit apps run via CrossMac's built-in 1-click macOS engine.
                 </p>
                 <div className="hero-cta-row">
                   <a
