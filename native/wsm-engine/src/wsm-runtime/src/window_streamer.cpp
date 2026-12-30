@@ -602,7 +602,18 @@ std::string guest_path_of_windows(const std::wstring& path) {
     std::wstring rest = path.substr(3);
     for (auto& c : rest) if (c == L'\\') c = L'/';
     while (!rest.empty() && rest.back() == L'/') rest.pop_back();
-    return "$HOME/Windows/" + std::string(1, static_cast<char>(drive)) + (rest.empty() ? "" : "/" + utf8_of(rest));
+    for (size_t pos = 0; pos < rest.size();) {
+        const size_t slash = rest.find(L'/', pos);
+        const size_t end = slash == std::wstring::npos ? rest.size() : slash;
+        const size_t len = end - pos;
+        if ((len == 1 && rest[pos] == L'.') ||
+            (len == 2 && rest[pos] == L'.' && rest[pos + 1] == L'.')) return {};
+        if (slash == std::wstring::npos) break;
+        pos = slash + 1;
+    }
+    const std::string utf8_rest = utf8_of(rest);
+    if (!rest.empty() && utf8_rest.empty()) return {};
+    return "$HOME/Windows/" + std::string(1, static_cast<char>(drive)) + (utf8_rest.empty() ? "" : "/" + utf8_rest);
 }
 
 // A double-quoted zsh word that keeps $HOME live and everything else literal.
@@ -631,14 +642,16 @@ void WindowStreamer::reveal_windows_drives() {
     quick("mkdir -p ~/Windows; open ~/Windows", nullptr, 15000);
 }
 
-void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vector<std::wstring>& paths) {
-    GuestWin g;
-    if (!lookup(host_window_id, g) || paths.empty()) return;
+bool WindowStreamer::open_files_in_bundle(const std::string& bundle_id, const std::vector<std::wstring>& paths) {
+    if (paths.empty()) return false;
+    bool ok_bundle = !bundle_id.empty();
+    for (char c : bundle_id) if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_')) ok_bundle = false;
     bool share_on;
     { std::lock_guard<std::mutex> lk(share_mu_); share_on = share_on_ && !share_url_.empty(); }
-    const std::string bundle = g.bundle;
+    const std::string bundle = ok_bundle ? bundle_id : std::string();
     std::vector<std::wstring> list = paths;
     std::thread([this, bundle, list, share_on] {
+        for (int i = 0; i < 60 && !watching(); ++i) Sleep(1000);
         if (share_on) mount_share();
         std::string args;
         for (const auto& w : list) {
@@ -648,7 +661,8 @@ void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vect
                 const std::wstring name = std::filesystem::path(w).filename().wstring();
                 std::string safe;
                 for (char c : utf8_of(name)) safe += (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_') ? c : '_';
-                if (safe.empty() || std::filesystem::is_directory(w)) continue;
+                std::error_code ec;
+                if (safe.empty() || safe == "." || safe == ".." || safe[0] == '-' || std::filesystem::is_directory(w, ec) || ec) continue;
                 quick("mkdir -p ~/Downloads/WSM", nullptr, 10000);
                 std::string local;
                 try { local = std::filesystem::path(w).string(); } catch (...) { continue; }   // not representable in the ANSI code page
@@ -658,13 +672,18 @@ void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vect
             args += " " + dq_home(guest);
         }
         if (args.empty()) return;
-        bool ok_bundle = !bundle.empty();
-        for (char c : bundle) if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_')) ok_bundle = false;
         // Finder: show the items; any other app: open them with it.
-        if (ok_bundle && bundle == "com.apple.finder") quick("open -R" + args, nullptr, 20000);
-        else if (ok_bundle) quick("open -b " + bundle + args, nullptr, 20000);
+        if (bundle == "com.apple.finder") quick("open -R" + args, nullptr, 20000);
+        else if (!bundle.empty()) quick("open -b " + bundle + args, nullptr, 20000);
         else quick("open" + args, nullptr, 20000);
     }).detach();
+    return true;
+}
+
+void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vector<std::wstring>& paths) {
+    GuestWin g;
+    if (!lookup(host_window_id, g) || paths.empty()) return;
+    open_files_in_bundle(g.bundle, paths);
 }
 
 void WindowStreamer::mount_share() {

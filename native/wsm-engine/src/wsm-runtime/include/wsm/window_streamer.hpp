@@ -186,6 +186,7 @@ public:
     // shared Windows drive are opened in place (~/Windows/C/...), so saving writes the Windows
     // file; anything else (network shares, sharing off) is copied to ~/Downloads first.
     void open_dropped_files(uint64_t host_window_id, const std::vector<std::wstring>& paths);
+    bool open_files_in_bundle(const std::string& bundle_id, const std::vector<std::wstring>& paths);
     // Finder at the Windows drives (Settings > Files).
     void reveal_windows_drives();
 private:

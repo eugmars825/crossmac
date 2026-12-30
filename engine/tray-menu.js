@@ -44,6 +44,7 @@ function buildTrayTemplate({
   const onVmAction = handlers.vmAction || noop;
   const onSetShare = handlers.setShare || noop;
   const onOpenSharedFolder = handlers.openSharedFolder || noop;
+  const onRevealInFinder = handlers.revealInFinder || noop;
   const onLaunchApp = handlers.launchApp || noop;
 
   const template = [
@@ -106,6 +107,11 @@ function buildTrayTemplate({
         label: "Open Shared Folder",
         enabled: Boolean(sharedFolderPath),
         click: () => onOpenSharedFolder(),
+      },
+      {
+        label: "Open ~/Windows in Finder",
+        enabled: shareEnabled,
+        click: () => onRevealInFinder(),
       }
     );
 

@@ -11,13 +11,13 @@
 
 <p align="center">
   <a href="https://eugmars825.github.io/crossmac/"><strong>Live Website</strong></a> ·
-  <a href="https://github.com/eugmars825/crossmac/releases/tag/v1.1.4"><strong>Download v1.1.4</strong></a> ·
+  <a href="https://github.com/eugmars825/crossmac/releases/tag/v1.2.0"><strong>Download v1.2.0</strong></a> ·
   <a href="COMPATIBILITY.md"><strong>Tested Apps</strong></a> ·
   <a href="DESIGN.md"><strong>Design System</strong></a> ·
   <a href="SECURITY.md"><strong>Security &amp; Verify</strong></a>
 </p>
 
-> **Latest Release:** `v1.1.4` · Windows 10/11 x64 · MIT + Apache-2.0 Engine · CI Verified on `windows-2022`
+> **Latest Release:** `v1.2.0` · Windows 10/11 x64 · MIT + Apache-2.0 Engine · CI Verified on `windows-2022`
 
 <p align="center">
   <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark Acrylic mode showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf" width="880"><br>
@@ -69,8 +69,8 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
       <sub><strong>Built-in macOS System Apps</strong><br /><em>Safari, Finder, App Store, System Settings, Console, and Disk Utility with 0 MB overhead until clicked.</em></sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings Mode 2 Built-in macOS Engine panel" width="100%"><br />
-      <sub><strong>Built-in macOS Engine (Mode 2)</strong><br /><em>Live WHPX, RAM, Disk, and Vulkan checks, VM controls, Mac Mode, and hardware tuning.</em></sub>
+      <img src="docs/screenshots/macos-vm-coherence.png" alt="CrossMac macOS VM Coherence view in Dark Solid mode showing Running (Coherence), Pause 0% CPU, Share Windows Drives, Open ~/Windows in Finder, Keep in System Tray, and Quick Launch Mac Apps" width="100%"><br />
+      <sub><strong>macOS VM &amp; Coherence (Mode 2)</strong><br /><em>Switch between Coherence windows and Mac Desktop, pause at 0% CPU, share <code>~/Windows</code> drives, and drag documents onto Mode 2 Bottle cards.</em></sub>
     </td>
   </tr>
 </table>
@@ -109,6 +109,13 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
       <sub><strong>1-Click Guided macOS Setup</strong><br /><em>PC check, automatic ~122 MB engine install, and Apple-direct provisioning with SLA consent.</em></sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings Mode 2 Built-in macOS Engine panel" width="100%"><br />
+      <sub><strong>Built-in macOS Engine Settings (Mode 2)</strong><br /><em>Live WHPX, RAM, Disk, and Vulkan checks, VM controls, UI scale, compact disk, and auto-start.</em></sub>
+    </td>
+    <td width="50%" align="center" valign="top"></td>
+  </tr>
 </table>
 
 </details>
@@ -117,23 +124,29 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
 
 | Version | Status | Date | Highlights |
 | :--- | :--- | :--- | :--- |
-| **[v1.1.4](https://github.com/eugmars825/crossmac/releases/tag/v1.1.4)** | Latest | 2026-12-27 | Bundled MSVC-compiled Apache-2.0 engine, 1-click fresh setup, live macOS app sync & auto-reinstall, `EPERM` update fallback |
+| **[v1.2.0](https://github.com/eugmars825/crossmac/releases/tag/v1.2.0)** | Latest | 2026-12-30 | Sidebar `macOS VM` tab (Coherence vs. Mac Desktop, Pause 0% CPU, Guide, Keyboard Shortcuts), Windows System Tray menu with optional Keep in Tray on Close, `~/Windows` drive sharing with Open `~/Windows` in Finder and drag-and-drop onto Mode 2 Bottle cards / shared drop box, UI Scale / Compact Disk / Auto-Start, and C++ path/UTF-8 hardening |
+| **[v1.1.4](https://github.com/eugmars825/crossmac/releases/tag/v1.1.4)** | Archive | 2026-12-27 | Bundled MSVC-compiled Apache-2.0 engine, 1-click fresh setup, live macOS app sync & auto-reinstall, `EPERM` update fallback |
 | **[v1.1.3](https://github.com/eugmars825/crossmac/releases/tag/v1.1.3)** | Archive | 2026-12-27 | Junction-safe updates, `vms.toml` auto-reconciliation, daemon-first `.dmg` install, cancellable Inspector |
 | **[v1.1.2](https://github.com/eugmars825/crossmac/releases/tag/v1.1.2)** | Archive | 2026-12-27 | Interactive 4-step Welcome Tutorial with live theme/material preview |
 | **[v1.1.1](https://github.com/eugmars825/crossmac/releases/tag/v1.1.1)** | Archive | 2026-12-27 | 1-click WHPX enablement and retryable engine updates |
 | **[v1.1.0](https://github.com/eugmars825/crossmac/releases/tag/v1.1.0)** | Archive | 2026-12-26 | Native Windows 11 DWM Glass (Mica, Mica Alt, Acrylic, Solid) and custom glass dropdowns |
 | **[v1.0.0](https://github.com/eugmars825/crossmac/releases/tag/v1.0.0)** | Archive | 2026-12-24 | Initial Zero-VM Mac `.dmg`/`.zip` native Windows bottles release |
 
+## Roadmap
+
+- **`v1.3.0` (Planned)**: Opt-in iPhone and iPad Developer Simulator tab inside Mode 2 macOS (`xcrun simctl` and built-in `wsm-sim-tune.sh` tuning).
+- **`v1.4.0` (Planned)**: Opt-in Android `.apk` Bottles reusing CrossMac's Bottles grid, WHPX/Vulkan setup, and rootless app windows.
+
 ## Install & Verify Checksums
 
-Download `v1.1.4` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.1.4)**:
-- `CrossMac-1.1.4-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` handler and in-place upgrades.
-- `CrossMac-1.1.4-win-x64-Portable.zip`: standalone portable build.
-- `SHA256SUMS-1.1.4.txt`: SHA-256 verification checksums.
+Download `v1.2.0` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.2.0)**:
+- `CrossMac-1.2.0-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` handler and in-place upgrades.
+- `CrossMac-1.2.0-win-x64-Portable.zip`: standalone portable build.
+- `SHA256SUMS-1.2.0.txt`: SHA-256 verification checksums.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.1.4-win-x64-Setup.exe
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.1.4-win-x64-Portable.zip
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.0-win-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.0-win-x64-Portable.zip
 ```
 
 See **[SECURITY.md](SECURITY.md)** for SmartScreen info and how to inspect or trigger reproducible Windows builds via **[CrossMac CI](.github/workflows/ci.yml)** and **[Build Windows Release](.github/workflows/release-build.yml)**.

@@ -348,6 +348,52 @@ async function openMacDesktop({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = 
   return res.data || { ok: true };
 }
 
+async function revealWindowsDrivesInFinder({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/fs/open", "", { baseUrl, timeoutMs: 30000 });
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to open ~/Windows in Finder (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: true };
+}
+
+async function openFilesInMacApp(bundleId, filePaths, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  const id = String(bundleId || "").trim();
+  if (!id || !/^[A-Za-z0-9._-]+$/.test(id)) {
+    throw new Error("A valid bundle ID is required to open files in a macOS app.");
+  }
+  const cleanPaths = (Array.isArray(filePaths) ? filePaths : [])
+    .map((p) => String(p || "").trim())
+    .filter(Boolean)
+    .slice(0, 64);
+  if (cleanPaths.some((p) => /[\r\n\0]/.test(p))) {
+    throw new Error("File path contains invalid control characters.");
+  }
+  if (cleanPaths.length === 0) {
+    throw new Error("At least one file path is required.");
+  }
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const res = await requestWsmd("POST", "/api/apps/open-file", [id, ...cleanPaths].join("\n"), {
+    baseUrl,
+    timeoutMs: 30000,
+  });
+  if (res.statusCode === 404 && res.data?.error === "not_found") {
+    return {
+      ok: false,
+      unsupportedByRunningDaemon: true,
+      error: "Restart the macOS engine to open dropped files from Bottle cards, or drop the file directly onto the open Mac app window.",
+    };
+  }
+  if (!res.ok) {
+    throw new Error(res.data?.error || `Failed to open files in macOS app (HTTP ${res.statusCode}).`);
+  }
+  return res.data || { ok: true, bundle: id, count: cleanPaths.length };
+}
+
 async function setVmResources(cpus, memoryMib, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
   const c = Math.trunc(Number(cpus));
   const m = Math.trunc(Number(memoryMib));
@@ -788,6 +834,8 @@ module.exports = {
   vmStop,
   setDesktopMode,
   openMacDesktop,
+  revealWindowsDrivesInFinder,
+  openFilesInMacApp,
   toGuestWindowsPath,
   getFileShareStatus,
   setFileShare,

@@ -215,7 +215,7 @@
               </div>
               <button class="btn btn-primary btn-compact" id="btn-vm-setup" type="button" hidden>Set up macOS Engine</button>
             </div>
-            <p class="vm-card-meta" id="vm-view-meta">Switch between Coherence separate windows and Mac Desktop, pause to 0% CPU, or share Windows files seamlessly.</p>
+            <p class="vm-card-meta" id="vm-view-meta">Switch between Coherence separate windows and Mac Desktop, pause to 0% CPU, or share files directly across Windows and macOS.</p>
 
             <div class="vm-mode-row">
               <div class="segmented" role="group" aria-label="macOS window mode">
@@ -231,7 +231,7 @@
               <button class="btn btn-secondary btn-compact" id="btn-vm-stop" type="button" disabled>Stop</button>
             </div>
 
-            <div class="wsm-share-row vm-share-box">
+            <div class="wsm-share-row vm-share-box" id="vm-share-box">
               <label class="toggle-switch" for="vm-share-drives">
                 <span class="toggle-control">
                   <input type="checkbox" role="switch" id="vm-share-drives" checked>
@@ -239,9 +239,19 @@
                 </span>
                 <span class="toggle-label">Share Windows Drives (~/Windows)</span>
               </label>
-              <button class="btn btn-secondary btn-compact" id="btn-vm-open-shared" type="button">Open Shared Folder</button>
+              <div class="vm-share-actions">
+                <button class="btn btn-secondary btn-compact" id="btn-vm-open-shared" type="button">Open Shared Folder</button>
+                <button class="btn btn-secondary btn-compact" id="btn-vm-reveal-finder" type="button">Open ~/Windows in Finder</button>
+              </div>
             </div>
-            <p class="vm-share-hint" id="vm-share-path-hint">Access C:\, D:\, and your CrossMac shared folder directly inside Mac apps at <code>~/Windows/C</code> and <code>~/Windows/D</code>.</p>
+            <p class="vm-share-hint" id="vm-share-path-hint">Drop any file onto this box to copy it into <code>~/Windows</code>, or drag any document onto a Mode 2 Bottle card (or open Mac window) to open it in that Mac app.</p>
+            <label class="toggle-switch" for="vm-keep-in-tray">
+              <span class="toggle-control">
+                <input type="checkbox" role="switch" id="vm-keep-in-tray">
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </span>
+              <span class="toggle-label">Keep CrossMac in System Tray when closing window</span>
+            </label>
           </div>
 
           <div class="vm-card vm-card-wide">
@@ -262,8 +272,8 @@
                 <span>Use <em>Coherence</em> to run Mac apps as separate windows next to Windows apps. Switch to <em>Mac Desktop</em> anytime for the full macOS desktop.</span>
               </li>
               <li>
-                <strong>Cross Files Seamlessly</strong>
-                <span>With drive sharing enabled, your Windows drives appear inside macOS at <code>~/Windows/C</code> and <code>~/Windows/D</code> with automatic <code>.DS_Store</code> cleanup.</span>
+                <strong>Share Files Directly</strong>
+                <span>With drive sharing enabled, Windows drives appear inside macOS at <code>~/Windows/C</code> and <code>~/Windows/D</code> with automatic <code>.DS_Store</code> cleanup. Drag documents onto Mode 2 Bottle cards or open Mac windows to open them directly, and share text directly via the two-way clipboard.</span>
               </li>
               <li>
                 <strong>Pause to 0% CPU</strong>

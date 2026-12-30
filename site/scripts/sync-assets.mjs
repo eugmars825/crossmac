@@ -23,6 +23,7 @@ const copies = [
   ["docs/screenshots/optional-runner.png", "optional-runner.png"],
   ["docs/screenshots/system-apps-shelf.png", "system-apps-shelf.png"],
   ["docs/screenshots/system-apps-guide.png", "system-apps-guide.png"],
+  ["docs/screenshots/macos-vm-coherence.png", "macos-vm-coherence.png"],
 ];
 
 for (const [srcRel, dstName] of copies) {

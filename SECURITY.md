@@ -7,11 +7,11 @@ CrossMac is an open-source desktop application released under the MIT License (w
 Because CrossMac is an independent open-source project without a paid EV code-signing certificate, Windows SmartScreen may show an "Unknown publisher" prompt when running the installer. Every release ships a `SHA256SUMS-<version>.txt` file alongside the installers so you can verify integrity:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.1.4-win-x64-Setup.exe
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.1.4-win-x64-Portable.zip
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.0-win-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.0-win-x64-Portable.zip
 ```
 
-Compare the lowercase output against the matching entry in `SHA256SUMS-1.1.4.txt` on the [GitHub Release page](https://github.com/eugmars825/crossmac/releases).
+Compare the lowercase output against the matching entry in `SHA256SUMS-1.2.0.txt` on the [GitHub Release page](https://github.com/eugmars825/crossmac/releases).
 
 ## Verifiable Builds from Public Source
 - **Continuous Integration**: [.github/workflows/ci.yml](.github/workflows/ci.yml) compiles the native C++ engine (`wsmd.exe`, `wsm.exe`, `wsmlaunch.exe`) from `native/wsm-engine/` and runs all C++ and JS unit tests on every push to `main` using GitHub-hosted `windows-2022` runners.

@@ -359,8 +359,9 @@ async function main() {
           tomlAfter.includes(`dir = '${path.join(destRoot, "runtime", "reims-ctl", "vms", "wsm-default")}'`),
           true
         );
+        const expectedUa = `CrossMac/${JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version}`;
         assert.ok(userAgents.length >= 2);
-        assert.ok(userAgents.every((ua) => ua === "CrossMac/1.1.4"));
+        assert.ok(userAgents.every((ua) => ua === expectedUa), `Expected ${expectedUa}, got ${userAgents.join(", ")}`);
       } finally {
         if (prevDisable === undefined) delete process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE;
         else process.env.CROSSMAC_DISABLE_BUNDLED_ENGINE = prevDisable;
@@ -1124,10 +1125,10 @@ async function main() {
       }
     });
 
-    await test("v1.1.4 wiring, User-Agent, syntax checks, and zero em dashes", async () => {
+    await test("v1.2.0 wiring, dynamic User-Agent, syntax checks, and zero em dashes", async () => {
       const root = path.resolve(__dirname, "..");
       const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-      assert.equal(pkg.version, "1.1.4");
+      assert.equal(pkg.version, "1.2.0");
 
       const mainSrc = fs.readFileSync(path.join(root, "main.js"), "utf8");
       assert.match(mainSrc, /ipcMain\.handle\("cancel-optional-runner"/);
@@ -1136,8 +1137,8 @@ async function main() {
       assert.match(preloadSrc, /cancelOptionalRunner:\s*\(\)\s*=>\s*ipcRenderer\.invoke\("cancel-optional-runner"\)/);
 
       const optSrc = fs.readFileSync(path.join(root, "engine", "optional-runner.js"), "utf8");
-      assert.equal(optSrc.includes("CrossMac/1.1.3"), false, "Found stale CrossMac/1.1.3 User-Agent");
-      assert.ok(optSrc.includes("CrossMac/1.1.4"), "Expected CrossMac/1.1.4 User-Agent");
+      assert.equal(optionalRunner.CROSSMAC_USER_AGENT, `CrossMac/${pkg.version}`);
+      assert.equal(/CrossMac\/\d+\.\d+\.\d+/.test(optSrc), false, "Found hardcoded CrossMac semver User-Agent in optional-runner.js");
 
       const owned = [
         "engine/optional-runner.js",

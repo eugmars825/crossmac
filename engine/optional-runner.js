@@ -16,6 +16,7 @@ const wsmDaemon = require("./wsm-daemon");
 
 const execFileAsync = promisify(execFile);
 
+const CROSSMAC_USER_AGENT = `CrossMac/${require("../package.json").version}`;
 const WSM_LATEST_RELEASE_API = "https://api.github.com/repos/mxhm11cr/WSM/releases/latest";
 const WSM_DOWNLOAD_PREFIX = "https://github.com/mxhm11cr/WSM/releases/download/";
 const WSM_ALLOWED_HOSTS = new Set([
@@ -911,7 +912,7 @@ async function readResponseText(rawUrl, opts) {
 async function fetchLatestWsmRelease({ apiUrl = WSM_LATEST_RELEASE_API, allowTestOrigin = false } = {}) {
   const text = await readResponseText(apiUrl, {
     headers: {
-      "User-Agent": "CrossMac/1.1.4",
+      "User-Agent": CROSSMAC_USER_AGENT,
       "Accept": "application/vnd.github+json",
     },
     timeoutMs: 15000,
@@ -1194,7 +1195,7 @@ async function installBuiltInMacOsEngine({
         throw new Error("Refusing portable engine checksum URL outside official GitHub Releases.");
       }
       const shaText = await readResponseText(meta.portableSha256Url, {
-        headers: { "User-Agent": "CrossMac/1.1.4" },
+        headers: { "User-Agent": CROSSMAC_USER_AGENT },
         timeoutMs: 15000,
         allowTestOrigin,
       });
@@ -1227,7 +1228,7 @@ async function installBuiltInMacOsEngine({
 
     if (!reusedDownload) {
       const res = await httpRequestWithRedirects(meta.portableZipUrl, {
-        headers: { "User-Agent": "CrossMac/1.1.4" },
+        headers: { "User-Agent": CROSSMAC_USER_AGENT },
         timeoutMs: 120000,
         allowTestOrigin,
       });
@@ -1428,7 +1429,7 @@ async function downloadOfficialWsmInstaller({
       throw new Error("Refusing macOS engine checksum URL outside official GitHub Releases.");
     }
     const shaText = await readResponseText(meta.sha256Url, {
-      headers: { "User-Agent": "CrossMac/1.1.4" },
+      headers: { "User-Agent": CROSSMAC_USER_AGENT },
       timeoutMs: 15000,
       allowTestOrigin,
     });
@@ -1439,7 +1440,7 @@ async function downloadOfficialWsmInstaller({
   let res;
   try {
     res = await httpRequestWithRedirects(meta.installerUrl, {
-      headers: { "User-Agent": "CrossMac/1.1.4" },
+      headers: { "User-Agent": CROSSMAC_USER_AGENT },
       timeoutMs: 60000,
       allowTestOrigin,
     });
@@ -2198,6 +2199,7 @@ async function launchSystemApp(bundleId, onLog = () => {}, extraOpts = {}) {
 }
 
 module.exports = {
+  CROSSMAC_USER_AGENT,
   UPSTREAM_LINKS,
   WSM_LATEST_RELEASE_API,
   DEFAULT_OPTIONAL_RUNNER,

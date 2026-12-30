@@ -10,6 +10,7 @@ const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "crossmac-v112-test-"));
 process.env.CROSSMAC_HOME = tmpHome;
 
 const bottles = require("../engine/bottles");
+const optionalRunner = require("../engine/optional-runner");
 const paths = require("../engine/paths");
 
 let passed = 0;
@@ -107,8 +108,8 @@ function main() {
       assert.match(preloadSrc, /isSmoke:\s*readAdditionalArg\("--crossmac-smoke=",\s*"0"\)\s*===\s*"1"/);
 
       const optSrc = fs.readFileSync(path.join(root, "engine", "optional-runner.js"), "utf8");
-      assert.equal(optSrc.includes("CrossMac/1.1.1"), false, "Found stale CrossMac/1.1.1 User-Agent");
-      assert.ok(optSrc.includes(`CrossMac/${pkg.version}`), `Expected CrossMac/${pkg.version} User-Agent`);
+      assert.equal(optionalRunner.CROSSMAC_USER_AGENT, `CrossMac/${pkg.version}`);
+      assert.equal(/CrossMac\/\d+\.\d+\.\d+/.test(optSrc), false, "Found hardcoded CrossMac semver User-Agent in optional-runner.js");
     });
 
     test("owned files contain zero em dashes", () => {

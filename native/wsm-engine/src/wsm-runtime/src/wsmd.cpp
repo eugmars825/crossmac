@@ -2280,6 +2280,43 @@ int main() {
                                      ",\"ms\":" + std::to_string(GetTickCount64() - t0) +
                                      ",\"runtime_state\":\"" + std::string(wsm::runtime::rt_state_name(runtime.status().state)) + "\"}");
             }
+        } else if (method == "POST" && path == "/api/apps/open-file") {
+            ++foreground_requests;
+            std::istringstream in(extract_http_body(req));
+            std::string app_id;
+            std::getline(in, app_id);
+            while (!app_id.empty() && (app_id.back() == '\r' || app_id.back() == '\n' || app_id.back() == ' ')) app_id.pop_back();
+            std::vector<std::wstring> wpaths;
+            for (std::string line; std::getline(in, line) && wpaths.size() < 64;) {
+                while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ')) line.pop_back();
+                if (line.empty()) continue;
+                int wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, line.data(), static_cast<int>(line.size()), nullptr, 0);
+                if (wlen <= 0) continue;
+                std::wstring wp(static_cast<size_t>(wlen), L'\0');
+                if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, line.data(), static_cast<int>(line.size()), wp.data(), wlen) <= 0) continue;
+                wpaths.push_back(std::move(wp));
+            }
+            wsm::runtime::AppBundleInfo info;
+            const bool is_finder = app_id == "com.apple.finder";
+            if (app_id.empty() || (!is_finder && !apps.find(app_id, info))) {
+                resp = http_response(404, "Not Found", "{\"ok\":false,\"error\":\"App not found\"}");
+            } else if (wpaths.empty()) {
+                resp = http_response(400, "Bad Request", "{\"ok\":false,\"error\":\"No file paths provided\"}");
+            } else {
+                std::string start_err;
+                const bool was_running = runtime.status().state == wsm::runtime::RtState::Running;
+                const bool ok_run = runtime.ensure_running(start_err);
+                if (!ok_run && !start_err.empty()) {
+                    resp = http_response(500, "Internal Server Error", "{\"ok\":false,\"error\":\"" + json_escape_str(start_err) + "\"}");
+                } else {
+                    if (!was_running || !streamer.watching()) streamer.kick();
+                    const bool queued = streamer.open_files_in_bundle(app_id, wpaths);
+                    resp = http_response(200, "OK",
+                                         "{\"ok\":" + std::string(queued ? "true" : "false") +
+                                         ",\"bundle\":\"" + json_escape_str(app_id) +
+                                         "\",\"count\":" + std::to_string(wpaths.size()) + "}");
+                }
+            }
         } else if (method == "POST" && path == "/api/apps/check") {
             // The app was opened but no window came (#155): why, in words the user can act on.
             std::string app_id = extract_http_body(req);

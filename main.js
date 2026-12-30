@@ -77,6 +77,7 @@ app.setPath("userData", path.join(paths.getHome(), "app-data"));
 
 let win = null;
 let tray = null;
+let isQuitting = false;
 let pendingOpenPath = extractOpenPath(process.argv);
 let wsmDownloadInFlight = false;
 
@@ -154,6 +155,9 @@ async function refreshTrayMenu() {
         const dir = getSharedFolderPath();
         fs.mkdirSync(dir, { recursive: true });
         await shell.openPath(dir);
+      },
+      revealInFinder: async () => {
+        await wsmDaemon.revealWindowsDrivesInFinder({ wsmInfo: optionalRunner.findOptionalWsm() }).catch(() => null);
       },
       launchApp: async (item) => {
         if (!item?.id) return;
@@ -311,6 +315,13 @@ function createWindow() {
     systemPreferences.on("accent-color-changed", onAccentColorChanged);
   }
 
+  win.on("close", (e) => {
+    if (!SMOKE && !isQuitting && tray && !tray.isDestroyed() && bottles.readSettings().keepInTrayOnClose) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
+
   win.on("closed", () => {
     if (process.platform === "win32" && typeof systemPreferences?.removeListener === "function") {
       systemPreferences.removeListener("accent-color-changed", onAccentColorChanged);
@@ -327,10 +338,7 @@ if (SMOKE) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
+    focusMainWindow();
     const target = extractOpenPath(argv);
     if (target) sendToWindow("open-file", target);
   });
@@ -341,6 +349,7 @@ if (SMOKE) {
 }
 
 app.on("before-quit", () => {
+  isQuitting = true;
   if (tray && !tray.isDestroyed()) {
     tray.destroy();
     tray = null;
@@ -627,6 +636,61 @@ ipcMain.handle("open-shared-folder", async () => {
   await shell.openPath(dir);
   return {
     ok: true,
+    windowsPath: dir,
+    guestPath: wsmDaemon.toGuestWindowsPath(dir),
+  };
+});
+
+ipcMain.handle("wsm-reveal-windows-drives", async () => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  return wsmDaemon.revealWindowsDrivesInFinder({ wsmInfo });
+});
+
+ipcMain.handle("open-files-in-bottle", async (_event, bottleId, filePaths) => {
+  const id = String(bottleId || "").trim();
+  const bottle = bottles.listBottles().find((b) => b.id === id);
+  if (!bottle) {
+    throw new Error("Bottle not found.");
+  }
+  const isExternal = bottle.launchMode === "external-runner" || bottle.preferredMode === "external";
+  if (!isExternal || !bottle.bundleId) {
+    throw new Error("Drop-to-open is supported for Mode 2 macOS bottles.");
+  }
+  const validPaths = (Array.isArray(filePaths) ? filePaths : [])
+    .map((p) => String(p || "").trim())
+    .filter((p) => p && fs.existsSync(p));
+  if (validPaths.length === 0) {
+    throw new Error("No valid local files were dropped.");
+  }
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  return wsmDaemon.openFilesInMacApp(bottle.bundleId, validPaths, { wsmInfo });
+});
+
+ipcMain.handle("copy-files-to-shared", async (_event, filePaths) => {
+  const dir = getSharedFolderPath();
+  fs.mkdirSync(dir, { recursive: true });
+  const copiedNames = [];
+  for (const raw of (Array.isArray(filePaths) ? filePaths : [])) {
+    const src = String(raw || "").trim();
+    if (!src || !fs.existsSync(src)) continue;
+    let stat;
+    try { stat = fs.statSync(src); } catch { continue; }
+    if (!stat.isFile()) continue;
+    const ext = path.extname(src);
+    const stem = path.basename(src, ext);
+    let candidate = `${stem}${ext}`;
+    let idx = 1;
+    while (fs.existsSync(path.join(dir, candidate))) {
+      candidate = `${stem}-${idx}${ext}`;
+      idx += 1;
+    }
+    fs.copyFileSync(src, path.join(dir, candidate));
+    copiedNames.push(candidate);
+  }
+  return {
+    ok: true,
+    copied: copiedNames.length,
+    files: copiedNames,
     windowsPath: dir,
     guestPath: wsmDaemon.toGuestWindowsPath(dir),
   };

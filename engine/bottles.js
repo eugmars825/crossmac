@@ -59,6 +59,7 @@ function readSettings() {
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
     welcomeCompleted: false,
+    keepInTrayOnClose: false,
     optionalRunner: { ...DEFAULT_OPTIONAL_RUNNER },
   };
   try {
@@ -70,6 +71,7 @@ function readSettings() {
       theme: normalizeTheme(data.theme),
       windowMaterial: normalizeWindowMaterial(data.windowMaterial),
       welcomeCompleted: Boolean(data.welcomeCompleted),
+      keepInTrayOnClose: Boolean(data.keepInTrayOnClose),
       optionalRunner: normalizeOptionalRunner(data.optionalRunner),
     };
   } catch {
@@ -83,6 +85,7 @@ function saveSettings(changes) {
   next.theme = normalizeTheme(next.theme);
   next.windowMaterial = normalizeWindowMaterial(next.windowMaterial);
   next.welcomeCompleted = Boolean(next.welcomeCompleted);
+  next.keepInTrayOnClose = Boolean(next.keepInTrayOnClose);
   if (changes && Object.prototype.hasOwnProperty.call(changes, "optionalRunner")) {
     next.optionalRunner = normalizeOptionalRunner({
       ...current.optionalRunner,

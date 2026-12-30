@@ -12,6 +12,7 @@ process.env.CROSSMAC_HOME = tmpHome;
 
 const wsmDaemon = require("../engine/wsm-daemon");
 const trayMenu = require("../engine/tray-menu");
+const bottles = require("../engine/bottles");
 
 let passed = 0;
 async function test(name, fn) {
@@ -125,6 +126,7 @@ async function main() {
           vmAction: (a) => events.push(`vm:${a}`),
           setShare: (on) => events.push(`share:${on}`),
           openSharedFolder: () => events.push("open-shared"),
+          revealInFinder: () => events.push("reveal-finder"),
           launchApp: (app) => events.push(`app:${app.id}`),
         },
       });
@@ -143,8 +145,11 @@ async function main() {
       pauseItem.click();
       shareItem.click({ checked: false });
       coherence.find((i) => i.label === "Open Shared Folder").click();
+      const revealItem = coherence.find((i) => i.label === "Open ~/Windows in Finder");
+      assert.equal(revealItem.enabled, true);
+      revealItem.click();
       coherence.find((i) => i.label === "Pinned Mac Apps").submenu[1].click();
-      assert.deepEqual(events, ["dm:true", "vm:sleep", "share:false", "open-shared", "app:app.vela.browser"]);
+      assert.deepEqual(events, ["dm:true", "vm:sleep", "share:false", "open-shared", "reveal-finder", "app:app.vela.browser"]);
 
       const paused = trayMenu.buildTrayTemplate({
         provisioned: true,
@@ -160,10 +165,76 @@ async function main() {
       assert.equal(paused.find((i) => i.label === "Resume / Start VM").enabled, true);
       assert.equal(paused.find((i) => i.label === "Mac Desktop Mode (Full Window)").checked, true);
       assert.equal(paused.find((i) => i.label === "Share Windows Drives (~/Windows)").checked, false);
+      assert.equal(paused.find((i) => i.label === "Open ~/Windows in Finder").enabled, false);
     });
 
-    await test("v1.2.0 UI wiring, syntax checks, and zero em dashes", async () => {
+    await test("revealWindowsDrivesInFinder, openFilesInMacApp (ok + 404 fallback), and keepInTrayOnClose setting", async () => {
+      assert.equal(bottles.readSettings().keepInTrayOnClose, false);
+      const saved = bottles.saveSettings({ keepInTrayOnClose: true });
+      assert.equal(saved.keepInTrayOnClose, true);
+      assert.equal(bottles.readSettings().keepInTrayOnClose, true);
+
+      let mode = "ok";
+      const seen = [];
+      const srv = http.createServer((req, res) => {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => {
+          const body = Buffer.concat(chunks).toString("utf8");
+          seen.push({ method: req.method, url: req.url, body });
+          if (req.url === "/api/fs/open") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true }));
+          } else if (req.url === "/api/apps/open-file") {
+            if (mode === "404") {
+              res.writeHead(404, { "Content-Type": "application/json" });
+              res.end(JSON.stringify({ error: "not_found" }));
+            } else {
+              res.writeHead(200, { "Content-Type": "application/json" });
+              res.end(JSON.stringify({ ok: true, bundle: "com.apple.Safari", count: 2 }));
+            }
+          } else {
+            res.writeHead(404, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "not_found" }));
+          }
+        });
+      });
+
+      const baseUrl = await listenOnLoopback(srv);
+      try {
+        const r1 = await wsmDaemon.revealWindowsDrivesInFinder({ baseUrl });
+        assert.equal(r1.ok, true);
+
+        const r2 = await wsmDaemon.openFilesInMacApp("com.apple.Safari", ["C:\\a.html", "D:\\b.pdf"], { baseUrl });
+        assert.deepEqual(r2, { ok: true, bundle: "com.apple.Safari", count: 2 });
+
+        await assert.rejects(() => wsmDaemon.openFilesInMacApp("com.apple.Safari\ncom.evil", ["C:\\a.html"], { baseUrl }));
+        await assert.rejects(() => wsmDaemon.openFilesInMacApp("com.apple.Safari", ["C:\\a.html\nC:\\b.pdf"], { baseUrl }));
+        await assert.rejects(() => wsmDaemon.openFilesInMacApp("com.apple.Safari", ["C:\\a.html\0"], { baseUrl }));
+
+        mode = "404";
+        const r3 = await wsmDaemon.openFilesInMacApp("com.apple.Safari", ["C:\\a.html"], { baseUrl });
+        assert.equal(r3.ok, false);
+        assert.equal(r3.unsupportedByRunningDaemon, true);
+
+        assert.equal(seen[0].url, "/api/fs/open");
+        assert.equal(seen[1].url, "/api/apps/open-file");
+        assert.equal(seen[1].body, "com.apple.Safari\nC:\\a.html\nD:\\b.pdf");
+      } finally {
+        await closeServer(srv);
+      }
+    });
+
+    await test("v1.2.0 UI wiring, .gitattributes, syntax checks, and zero em dashes", async () => {
       const root = path.resolve(__dirname, "..");
+      const gitattrsPath = path.join(root, ".gitattributes");
+      assert.equal(fs.existsSync(gitattrsPath), true, "Missing .gitattributes");
+      const gitattrs = fs.readFileSync(gitattrsPath, "utf8");
+      assert.match(gitattrs, /^\*\.ppm\s+binary\r?$/m, ".gitattributes must mark *.ppm binary");
+      assert.match(gitattrs, /^\*\.png\s+binary\r?$/m, ".gitattributes must mark *.png binary");
+
+      const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+      assert.equal(pkg.version, "1.2.0");
       const html = fs.readFileSync(path.join(root, "ui", "index.html"), "utf8");
       for (const marker of [
         'data-view="vm"',
@@ -171,7 +242,10 @@ async function main() {
         'id="nav-vm-status"',
         'id="coherence-quickbar"',
         'id="vm-share-drives"',
+        'id="vm-share-box"',
         'id="btn-vm-open-shared"',
+        'id="btn-vm-reveal-finder"',
+        'id="vm-keep-in-tray"',
         'id="vm-apps-grid"',
         'id="wsm-share-drives"',
         'id="wsm-ui-scale"',
@@ -184,16 +258,22 @@ async function main() {
       const files = [
         "main.js",
         "preload.js",
+        "package.json",
+        "engine/optional-runner.js",
         "engine/wsm-daemon.js",
+        "engine/bottles.js",
         "engine/tray-menu.js",
         "ui/app.js",
         "ui/index.html",
+        "ui/styles.css",
         "README.md",
         "COMPATIBILITY.md",
         "SECURITY.md",
         "docs/LAUNCH_POSTS.md",
         "site/src/App.tsx",
         "site/index.html",
+        "tests/test-v112-welcome.js",
+        "tests/test-v113-core-fixes.js",
         "tests/test-v120-coherence.js",
       ];
       for (const rel of files) {

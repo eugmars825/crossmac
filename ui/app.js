@@ -1052,6 +1052,70 @@ function renderBottles() {
       }, { once: true });
     }
 
+    const cardBottle = allBottles.find((b) => b.id === id);
+    const isCardExternal = Boolean(
+      cardBottle
+      && cardBottle.bundleId
+      && (cardBottle.launchMode === "external-runner" || cardBottle.preferredMode === "external")
+    );
+    if (isCardExternal) {
+      let cardDragDepth = 0;
+      card.addEventListener("dragenter", (e) => {
+        if (!isFileDrag(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cardDragDepth += 1;
+        dragDepth = 0;
+        $("drag-overlay")?.classList.remove("active");
+        $("install-dropzone")?.classList.remove("drag-target");
+        $("empty-drop")?.classList.remove("drag-target");
+        card.classList.add("drop-open-target");
+      });
+      card.addEventListener("dragover", (e) => {
+        if (!isFileDrag(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      card.addEventListener("dragleave", (e) => {
+        if (!isFileDrag(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cardDragDepth = Math.max(0, cardDragDepth - 1);
+        if (cardDragDepth === 0) card.classList.remove("drop-open-target");
+      });
+      card.addEventListener("drop", async (e) => {
+        if (!isFileDrag(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cardDragDepth = 0;
+        dragDepth = 0;
+        card.classList.remove("drop-open-target");
+        $("drag-overlay")?.classList.remove("active");
+        const droppedPaths = Array.from(e.dataTransfer?.files || [])
+          .map((f) => api.pathFor(f))
+          .filter(Boolean);
+        if (droppedPaths.length === 0) return;
+        const pkgPath = droppedPaths.find((p) => isMacPackagePath(p));
+        if (pkgPath) {
+          await openInspectorForPath(pkgPath);
+          return;
+        }
+        try {
+          const res = await api.openFilesInBottle(id, droppedPaths);
+          if (res && res.ok === false) {
+            toast(cleanErr(res.error || `Could not open files in ${cardBottle.name}.`), { isError: true });
+          } else {
+            const label = droppedPaths.length === 1
+              ? droppedPaths[0].split(/[\\/]/).pop()
+              : `${droppedPaths.length} files`;
+            toast(`Opened ${label} in ${cardBottle.name}`);
+          }
+        } catch (err) {
+          toast(`Could not open files in ${cardBottle.name}: ${cleanErr(err)}`, { isError: true });
+        }
+      });
+    }
+
     card.querySelectorAll("button").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const bottle = allBottles.find((b) => b.id === id);
@@ -3182,6 +3246,8 @@ function syncCoherenceAndVmUI(snap) {
   const vmCoh = $("btn-vm-coherence");
   const vmDesk = $("btn-vm-desktop");
   const vmShare = $("vm-share-drives");
+  const vmRevealFinder = $("btn-vm-reveal-finder");
+  const vmKeepInTray = $("vm-keep-in-tray");
   const wsmShare = $("wsm-share-drives");
   const wsmAuto = $("wsm-auto-start");
 
@@ -3196,6 +3262,8 @@ function syncCoherenceAndVmUI(snap) {
     vmShare.disabled = !provisioned;
     vmShare.checked = shareEnabled;
   }
+  if (vmRevealFinder) vmRevealFinder.disabled = !provisioned || !shareEnabled;
+  if (vmKeepInTray) vmKeepInTray.checked = Boolean(settings.keepInTrayOnClose);
   if (wsmShare) wsmShare.checked = shareEnabled;
   if (wsmAuto) wsmAuto.checked = autoStartEnabled;
 
@@ -3423,6 +3491,30 @@ $("btn-vm-setup")?.addEventListener("click", (e) => {
 });
 $("vm-share-drives")?.addEventListener("change", (e) => setWindowsDriveShare(e.currentTarget.checked));
 $("btn-vm-open-shared")?.addEventListener("click", () => openSharedFolderAction());
+$("btn-vm-reveal-finder")?.addEventListener("click", async () => {
+  const btn = $("btn-vm-reveal-finder");
+  if (!btn || !api || typeof api.revealWindowsDrivesInFinder !== "function") return;
+  btn.disabled = true;
+  try {
+    await api.revealWindowsDrivesInFinder();
+    toast("Opened ~/Windows in Finder");
+  } catch (err) {
+    toast(`Could not open ~/Windows in Finder: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    syncCoherenceAndVmUI(lastWsmDaemonSnap);
+  }
+});
+$("vm-keep-in-tray")?.addEventListener("change", async (e) => {
+  const input = e.currentTarget;
+  const next = Boolean(input.checked);
+  try {
+    settings = await api.saveSettings({ keepInTrayOnClose: next });
+    toast(next ? "Closing CrossMac will keep it in the System Tray" : "Closing CrossMac will exit the app");
+  } catch (err) {
+    input.checked = !next;
+    toast(`Could not save tray preference: ${cleanErr(err)}`, { isError: true });
+  }
+});
 $("btn-vm-open-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.currentTarget));
 $("btn-vm-open-settings")?.addEventListener("click", () => switchView("settings"));
 
@@ -3905,6 +3997,65 @@ api.onRunnerLog((chunk) => {
 // Global drag-and-drop (Files only, never triggers on text selection drags)
 let dragDepth = 0;
 const isFileDrag = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+const isMacPackagePath = (p) => /\.(dmg|zip|app)$/i.test(String(p || "").trim());
+
+const vmShareBox = $("vm-share-box");
+if (vmShareBox) {
+  let shareDragDepth = 0;
+  vmShareBox.addEventListener("dragenter", (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    shareDragDepth += 1;
+    dragDepth = 0;
+    $("drag-overlay")?.classList.remove("active");
+    $("install-dropzone")?.classList.remove("drag-target");
+    $("empty-drop")?.classList.remove("drag-target");
+    vmShareBox.classList.add("drop-open-target");
+  });
+  vmShareBox.addEventListener("dragover", (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  vmShareBox.addEventListener("dragleave", (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    shareDragDepth = Math.max(0, shareDragDepth - 1);
+    if (shareDragDepth === 0) vmShareBox.classList.remove("drop-open-target");
+  });
+  vmShareBox.addEventListener("drop", async (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    shareDragDepth = 0;
+    dragDepth = 0;
+    vmShareBox.classList.remove("drop-open-target");
+    $("drag-overlay")?.classList.remove("active");
+    const droppedPaths = Array.from(e.dataTransfer?.files || [])
+      .map((f) => api.pathFor(f))
+      .filter(Boolean);
+    if (droppedPaths.length === 0) return;
+    const pkgPath = droppedPaths.find((p) => isMacPackagePath(p));
+    if (pkgPath) {
+      await openInspectorForPath(pkgPath);
+      return;
+    }
+    try {
+      const res = await api.copyFilesToShared(droppedPaths);
+      const count = Number(res?.copied || 0);
+      if (count > 0) {
+        const dest = res?.guestPath || "~/Windows";
+        toast(`Copied ${count} file${count === 1 ? "" : "s"} to Shared Folder (${dest})`);
+      } else {
+        toast("No regular files were copied (folders can be accessed via ~/Windows directly).");
+      }
+    } catch (err) {
+      toast(`Could not copy files to Shared Folder: ${cleanErr(err)}`, { isError: true });
+    }
+  });
+}
 
 window.addEventListener("dragenter", (e) => {
   if (!isFileDrag(e)) return;
@@ -4156,6 +4307,7 @@ $("btn-empty-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.c
   applySidebarCollapsed(Boolean(settings.sidebarCollapsed));
   $("opt-desktop").checked = settings.createDesktopShortcut !== false;
   $("opt-startmenu").checked = settings.createStartMenuShortcut !== false;
+  if ($("vm-keep-in-tray")) $("vm-keep-in-tray").checked = Boolean(settings.keepInTrayOnClose);
   renderOptionalRunnerSettings();
   renderSystemApps();
   requestAnimationFrame(() => {
