@@ -12,6 +12,7 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const copies = [
   ["docs/assets/icon-rounded.png", "icon-rounded.png"],
+  ["docs/assets/social-preview.png", "social-preview.png"],
   ["docs/screenshots/bottles-dark.png", "bottles-dark.png"],
   ["docs/screenshots/bottles-light.png", "bottles-light.png"],
   ["docs/screenshots/glass-mica-dark.png", "glass-mica-dark.png"],

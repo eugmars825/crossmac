@@ -20,7 +20,7 @@
 > **Latest Release:** `v1.2.2` · Windows 10/11 x64 · MIT + Apache-2.0 Engine · CI Verified on `windows-2022`
 
 <p align="center">
-  <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark Acrylic mode showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf" width="880"><br>
+  <img src="docs/assets/social-preview.png" alt="CrossMac Windows 11 Sheer Glass banner showing Mode 1 Zero-VM native bottles, Mode 2 built-in macOS engine, Coherence windows, 1-drag file copy, and auto-updates" width="880"><br>
   <em>Two modes in one Windows 11 Sheer Glass app: instant Zero-VM native bottles by default, plus an opt-in built-in macOS engine when a compiled binary needs it.</em>
 </p>
 
@@ -31,7 +31,7 @@
 | Install time | ~2 to 3 seconds | 1-click engine (~122 MB) + Apple-direct macOS | Manual setup, hours |
 | Disk footprint | App bottle only | ~20 GB shared macOS disk | Multi-GB per VM |
 | Best for | Electron, web, Java, Python, recipes | Swift, Objective-C, AppKit, Metal apps | General OS emulation |
-| Windows integration | Native `.lnk`, `.ico`, optional `.dmg` handler | Coherence windows, Tray Pause (0% CPU), `~/Windows` drives | Separate desktop box |
+| Windows integration | Native `.lnk`, `.ico`, optional `.dmg` handler | Coherence windows, 1-drag Finder/Desktop copy, Tray Pause (0% CPU), `wsm` password controls, `~/Windows` drives | Separate desktop box |
 
 ## Tested Mac Apps
 
@@ -42,9 +42,9 @@
 | **Finder** | `26.4` | Mode 2 | Verified | Built-in macOS System Apps shelf |
 | **App Store** | `3.0` | Mode 2 | Verified | Built-in macOS System Apps shelf |
 | **System Settings** | `15.0` | Mode 2 | Verified | Built-in macOS System Apps shelf |
-| **Vela Browser** | `0.3.0` | Mode 2 | Verified | Live tested from universal `.dmg` on macOS Tahoe |
+| **Vela Browser** | `0.3.1` | Mode 2 | Verified | Live tested from universal `.dmg` on macOS Tahoe |
 | **Zigzag** | `1.0.1` | Mode 2 | Verified | Live tested from `.dmg` on macOS Tahoe |
-| **CamUP** | `0.3.0` | Mode 2 | Verified | Live tested from x86_64 `.dmg` on macOS Tahoe |
+| **CamUP** | `0.4.0` | Mode 2 | Verified | Live tested from x86_64 `.dmg` on macOS Tahoe |
 
 See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tested Mac App](https://github.com/eugmars825/crossmac/issues/new?template=tested-app.yml)**.
 
@@ -69,7 +69,7 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
       <sub><strong>Built-in macOS System Apps</strong><br /><em>Safari, Finder, App Store, System Settings, Console, and Disk Utility with 0 MB overhead until clicked.</em></sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/screenshots/macos-vm-coherence.png" alt="CrossMac MacOS VM Coherence view in Dark Solid mode showing MacOS VM &amp; Coherence, Running (Coherence), Pause 0% CPU, Share Windows Drives, Open ~/Windows in Finder, Keep in System Tray, masked wsm admin password row, and Quick Launch Mac Apps" width="100%"><br />
+      <img src="docs/screenshots/macos-vm-coherence.png" alt="CrossMac MacOS VM Coherence view in Dark Acrylic mode showing MacOS VM &amp; Coherence, Pause 0% CPU, Share Windows Drives, Open ~/Windows in Finder, Keep in System Tray, masked wsm admin password row, and Quick Launch Mac Apps" width="100%"><br />
       <sub><strong>MacOS VM &amp; Coherence (Mode 2)</strong><br /><em>One-drag Finder and Mac Desktop copy, two-way <code>Ctrl+C</code>/<code>Ctrl+V</code> file copy-paste, masked <code>wsm</code> admin password Show/Copy/Change, and <code>~/Windows</code> drive sharing.</em></sub>
     </td>
   </tr>
@@ -91,8 +91,8 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/screenshots/glass-settings-dark.png" alt="CrossMac Settings in Dark Acrylic mode" width="100%"><br />
-      <sub><strong>Dark Acrylic Settings &amp; Unified Menus</strong><br /><em>Keyboard-navigable animated glass menus across every selector.</em></sub>
+      <img src="docs/screenshots/glass-settings-dark.png" alt="CrossMac Settings in Dark Acrylic mode showing the 4-tab sidebar, CrossMac updates card with v1.2.2 Up to date status, Check for Updates button, and Check on startup toggle" width="100%"><br />
+      <sub><strong>Dark Acrylic Settings &amp; Updates</strong><br /><em>Built-in <code>CrossMac updates</code> scanner with SHA-256 verified 1-click install, 4-tab sidebar, and unified glass controls.</em></sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/screenshots/bottles-light.png" alt="CrossMac Bottles library in Light Acrylic mode" width="100%"><br />
@@ -114,7 +114,10 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
       <img src="docs/screenshots/optional-runner.png" alt="CrossMac Settings Mode 2 Built-in macOS Engine panel" width="100%"><br />
       <sub><strong>Built-in macOS Engine Settings (Mode 2)</strong><br /><em>Live WHPX, RAM, Disk, and Vulkan checks, VM controls, UI scale, compact disk, and auto-start.</em></sub>
     </td>
-    <td width="50%" align="center" valign="top"></td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark Acrylic mode showing the 4-tab sidebar with MacOS VM, installed Mac apps, and blue-glass Launch buttons" width="100%"><br />
+      <sub><strong>Dark Acrylic Bottles Library</strong><br /><em>4-tab sidebar with <code>MacOS VM</code>, sheer frosted Acrylic cards, converted <code>.ico</code> icons, and blue-glass Launch actions.</em></sub>
+    </td>
   </tr>
 </table>
 

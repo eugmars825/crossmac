@@ -103,15 +103,15 @@ const SCREENSHOTS: ShotItem[] = [
     id: "bottles-dark",
     label: "Bottles (Dark)",
     src: "./media/bottles-dark.png",
-    alt: "CrossMac Bottles library desktop capture showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf",
-    caption: "Desktop Bottles library capture: installed Mac apps launch natively on Windows with live frosted glass compositing, converted .ico icons, and translucent blue-glass actions.",
+    alt: "CrossMac Bottles library in Dark Acrylic mode showing the 4-tab sidebar with Bottles, Install App, MacOS VM, and Settings, installed Mac apps with converted icons, and translucent blue-glass Launch buttons",
+    caption: "Dark Acrylic Bottles library (v1.2.2): 4-tab sidebar with MacOS VM, live frosted Windows 11 glass compositing, converted .ico icons, and translucent blue-glass actions.",
   },
   {
     id: "glass-settings-dark",
     label: "Settings",
     src: "./media/glass-settings-dark.png",
-    alt: "CrossMac Settings desktop capture showing Built-in macOS Engine readiness checks, VM runtime controls, and the custom animated glass RAM dropdown open",
-    caption: "Settings desktop capture (v1.2.2): live host readiness cards, built-in VM lifecycle controls, and keyboard-navigable custom animated glass menus across every selector.",
+    alt: "CrossMac Settings in Dark Acrylic mode showing the 4-tab sidebar, the CrossMac updates card with v1.2.2 Up to date status, Check for Updates button, Check on startup toggle, and Built-in macOS Engine (Mode 2) controls",
+    caption: "Dark Acrylic Settings (v1.2.2): built-in CrossMac updates scanner with SHA-256 verified 1-click install, 4-tab sidebar, live host readiness checks, and custom glass controls.",
   },
   {
     id: "inspector-recipe",
@@ -152,7 +152,7 @@ const SCREENSHOTS: ShotItem[] = [
     id: "macos-vm-coherence",
     label: "MacOS VM",
     src: "./media/macos-vm-coherence.png",
-    alt: "CrossMac MacOS VM Coherence view in Dark Solid mode showing MacOS VM & Coherence, Running (Coherence), Pause 0% CPU, Share Windows Drives, Open ~/Windows in Finder, Keep in System Tray, masked wsm admin password row, and Quick Launch Mac Apps",
+    alt: "CrossMac MacOS VM Coherence view in Dark Acrylic mode showing MacOS VM & Coherence, Pause 0% CPU, Share Windows Drives, Open ~/Windows in Finder, Keep in System Tray, masked wsm admin password row, and Quick Launch Mac Apps",
     caption: "MacOS VM & Coherence tab (v1.2.2): one-drag Finder and Mac Desktop copy, two-way file copy-paste, wsm admin password Show/Copy/Change, engine auto-upgrade with Restart Engine Now, ~/Windows drive sharing, and in-app CrossMac update scanner.",
   },
   {
@@ -228,8 +228,8 @@ const BENTO_STRIP = [
     desc: "Converts Mac icons and creates Desktop and Start Menu shortcuts.",
   },
   {
-    title: "One-click upgrade prompt",
-    desc: "OK/Cancel setup dialog upgrades older installs while keeping bottles.",
+    title: "CrossMac updates & 1-click install",
+    desc: "Scans GitHub Releases on startup, verifies SHA-256 checksums, and upgrades in place while keeping your bottles.",
   },
   {
     title: "Zero idle background RAM",
@@ -246,7 +246,7 @@ const FOOTPRINT_BARS = [
   },
   {
     label: "CrossMac Setup Installer",
-    value: "~143 MB",
+    value: "~150 MB",
     width: "20%",
     highlight: false,
   },
@@ -1466,9 +1466,9 @@ export function App() {
                     />
                   </button>
                   <div className="bento-caption">
-                    <h3 className="bento-title">Unified glass controls</h3>
+                    <h3 className="bento-title">Unified glass controls &amp; updates</h3>
                     <p className="bento-desc">
-                      Zero native select popups, translucent blue-glass switches, and full 56px titlebar drag.
+                      Built-in CrossMac updates scanner with SHA-256 verified 1-click install, unified glass menus, blue-glass switches, and 56px titlebar drag.
                     </p>
                   </div>
                 </article>

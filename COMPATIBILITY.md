@@ -16,9 +16,9 @@ CrossMac supports two modes on Windows 10/11 (x64):
 | **System Settings** | `15.0` | `com.apple.systempreferences` | Mode 2 | Verified | Built-in macOS System Apps shelf |
 | **Console** | `1.1` | `com.apple.Console` | Mode 2 | Verified | Built-in macOS System Apps shelf |
 | **Disk Utility** | `22.7` | `com.apple.DiskUtility` | Mode 2 | Verified | Built-in macOS System Apps shelf |
-| **Vela Browser** | `0.3.0` | `app.vela.browser` | Mode 2 | Verified | Installed from universal `.dmg`; live tested on macOS Tahoe 26.7.5 |
+| **Vela Browser** | `0.3.1` | `app.vela.browser` | Mode 2 | Verified | Installed from universal `.dmg`; live tested on macOS Tahoe 26.7.5 |
 | **Zigzag** | `1.0.1` | `wang.zigao.zigzag` | Mode 2 | Verified | Installed from `.dmg`; live tested on macOS Tahoe 26.7.5 |
-| **CamUP** | `0.3.0` | `com.eugmars825.camup` | Mode 2 | Verified | Installed from x86_64 `.dmg`; live tested on macOS Tahoe 26.7.5 |
+| **CamUP** | `0.4.0` | `com.eugmars825.camup` | Mode 2 | Verified | Installed from x86_64 `.dmg`; live tested on macOS Tahoe 26.7.5 |
 
 ## Test Environment
 - **Host OS**: Windows 11 / Windows 10 x64 (build 26300)
