@@ -893,7 +893,7 @@ function switchView(view) {
   document.querySelectorAll(".view").forEach((s) => {
     s.classList.toggle("active", s.id === `view-${view}`);
   });
-  const titles = { bottles: "Bottles", install: "Install App", vm: "macOS VM", settings: "Settings" };
+  const titles = { bottles: "Bottles", install: "Install App", vm: "MacOS VM", settings: "Settings" };
   $("page-title").textContent = titles[view] || "CrossMac";
   const showSearch = view === "bottles";
   const searchWrap = $("search-wrap");
@@ -3140,6 +3140,9 @@ $("btn-wsm-download").addEventListener("click", async () => {
 });
 
 function formatEngineUpdateDetail(snap) {
+  if (snap && snap.engineVersion && snap.expectedEngineVersion && snap.engineVersion === snap.expectedEngineVersion) {
+    return "A background engine from another install folder is running (v" + snap.engineVersion + "). Restart the engine to switch to this copy.";
+  }
   const base = "An older background engine is still running. Restart the engine to activate one-drag Finder copy and two-way file copy-paste.";
   if (snap && snap.engineVersion) {
     const expected = snap.expectedEngineVersion ? `, bundled v${snap.expectedEngineVersion}` : "";

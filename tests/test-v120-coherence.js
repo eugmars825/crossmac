@@ -439,6 +439,33 @@ async function main() {
       const html = fs.readFileSync(path.join(root, "ui", "index.html"), "utf8");
       const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
       const mainSrc = fs.readFileSync(path.join(root, "main.js"), "utf8");
+      assert.ok(html.includes('<span class="nav-label">MacOS VM</span>'), "Missing MacOS VM nav label in ui/index.html");
+      assert.ok(html.includes('title="MacOS VM"'), "Missing MacOS VM nav button title in ui/index.html");
+      assert.ok(html.includes('aria-label="MacOS VM controls, guide, and shortcuts"'), "Missing MacOS VM view aria-label in ui/index.html");
+      assert.ok(html.includes("<h2>MacOS VM &amp; Coherence</h2>"), "Missing MacOS VM & Coherence heading in ui/index.html");
+      assert.ok(html.includes("<span>MacOS VM Runtime</span>"), "Missing MacOS VM Runtime label in ui/index.html");
+      const appSrc = fs.readFileSync(path.join(root, "ui", "app.js"), "utf8");
+      assert.ok(appSrc.includes('vm: "MacOS VM"'), 'Missing vm: "MacOS VM" in ui/app.js');
+      assert.ok(
+        appSrc.includes("A background engine from another install folder is running (v"),
+        "Missing same-version different-path banner wording in ui/app.js"
+      );
+      assert.ok(
+        appSrc.includes("). Restart the engine to switch to this copy."),
+        "Missing same-version different-path banner restart wording in ui/app.js"
+      );
+      const fnMatch = appSrc.match(/function formatEngineUpdateDetail\(snap\) \{[\s\S]*?\n\}/);
+      assert.ok(fnMatch, "Missing formatEngineUpdateDetail function in ui/app.js");
+      const formatFn = new Function(`${fnMatch[0]}\nreturn formatEngineUpdateDetail;`)();
+      assert.equal(
+        formatFn({ engineVersion: "1.2.2", expectedEngineVersion: "1.2.2" }),
+        "A background engine from another install folder is running (v1.2.2). Restart the engine to switch to this copy."
+      );
+      assert.equal(
+        formatFn({ engineVersion: "1.2.1", expectedEngineVersion: "1.2.2" }),
+        "An older background engine is still running. Restart the engine to activate one-drag Finder copy and two-way file copy-paste. Running v1.2.1, bundled v1.2.2."
+      );
+
       for (const id of [
         "vm-engine-update-banner",
         "btn-vm-restart-engine",
