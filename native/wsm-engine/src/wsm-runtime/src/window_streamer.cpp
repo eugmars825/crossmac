@@ -358,14 +358,18 @@ void WindowStreamer::set_desktop_mode(bool on) {
         host_fullscreen_.clear();
         if (on && watching_.load()) apply_desktop_window(false);
     }
+    if (on && watching_.load()) compositor_.activate_window(kIdBase | kDesktopWid);
     if (watching_.load()) std::thread([this, on] { apply_guest_desktop_profile(on); }).detach();
 }
 
 void WindowStreamer::show_desktop() {
     desktop_hidden_.store(false);
-    if (!desktop_mode_.load()) return;
-    std::lock_guard<std::mutex> lk(mu_);
-    apply_desktop_window(!watching_.load());
+    if (!desktop_mode_.load()) set_desktop_mode(true);
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        apply_desktop_window(!watching_.load());
+    }
+    if (watching_.load()) compositor_.activate_window(kIdBase | kDesktopWid);
 }
 
 std::set<std::string> WindowStreamer::desktop_app_names() const {
@@ -609,6 +613,32 @@ bool WindowStreamer::launch_app(const std::string& app, std::string& err, const 
     if (rc != 0) {
         { std::lock_guard<std::mutex> lock(mu_); pending_launches_.erase(app); }
         err = out.empty() ? ("exit " + std::to_string(rc)) : out; return false;
+    }
+    if (desktop_mode_.load()) {
+        if (watching_.load()) {
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                apply_desktop_window(false);
+            }
+            compositor_.activate_window(kIdBase | kDesktopWid);
+        }
+    } else {
+        uint32_t target_wid = 0;
+        int best_z = INT_MIN;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            for (const auto& [wid, window] : wins_) {
+                if (!app_layer(window.layer) || wid == kDesktopWid || wid == kMenuBarWid) continue;
+                if (window.bundle == app || window.owner == app ||
+                    (app.find('/') != std::string::npos && guest_app_name(app) == window.owner)) {
+                    if (target_wid == 0 || window.z >= best_z) {
+                        target_wid = wid;
+                        best_z = window.z;
+                    }
+                }
+            }
+        }
+        if (target_wid != 0) compositor_.activate_window(kIdBase | target_wid);
     }
     last_input_ms_.store(now_ms());
     if (app.find('/') == std::string::npos && app.find('.') != std::string::npos) remember_recent(app);
@@ -861,6 +891,23 @@ std::string known_folder_guest(REFKNOWNFOLDERID id) {
 void WindowStreamer::reveal_windows_drives() {
     mount_share();
     quick("mkdir -p ~/Windows; open ~/Windows", nullptr, 15000);
+    if (desktop_mode_.load()) {
+        compositor_.activate_window(kIdBase | kDesktopWid);
+    } else {
+        uint32_t finder_wid = 0;
+        int best_z = INT_MIN;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            for (const auto& [wid, window] : wins_) {
+                if (!app_layer(window.layer) || wid == kDesktopWid || wid == kMenuBarWid) continue;
+                if (window.bundle == "com.apple.finder" && (finder_wid == 0 || window.z >= best_z)) {
+                    finder_wid = wid;
+                    best_z = window.z;
+                }
+            }
+        }
+        if (finder_wid != 0) compositor_.activate_window(kIdBase | finder_wid);
+    }
 }
 
 bool WindowStreamer::open_files_in_bundle(const std::string& bundle_id, const std::vector<std::wstring>& paths) {

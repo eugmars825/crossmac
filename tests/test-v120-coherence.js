@@ -59,7 +59,7 @@ async function main() {
           const body = Buffer.concat(chunks).toString("utf8");
           if (req.method === "POST") posts.push(`${req.url}:${body}`);
           res.writeHead(200, { "Content-Type": "application/json" });
-          if (req.url === "/api/health") res.end(JSON.stringify({ status: "ok" }));
+          if (req.url === "/api/health") res.end(JSON.stringify({ status: "ok", engine_version: "1.2.2", features: [...wsmDaemon.REQUIRED_ENGINE_FEATURES] }));
           else if (req.url === "/api/vm/status") res.end(JSON.stringify({ state: "ready", working_set_mb: 7200, open_windows: 2 }));
           else if (req.url === "/api/provision/status") res.end(JSON.stringify({ vm_exists: true }));
           else if (req.url === "/api/windows") res.end(JSON.stringify([]));
@@ -236,6 +236,7 @@ async function main() {
         "finder-drop-copy",
         "desktop-drop-copy",
         "daemon-shutdown",
+        "window-activate",
       ]);
 
       const fullFeatures = [...wsmDaemon.REQUIRED_ENGINE_FEATURES];
@@ -244,6 +245,10 @@ async function main() {
       assert.equal(wsmDaemon.isEngineOutdated({ ok: true }), true);
       assert.equal(
         wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.2", features: fullFeatures.slice(0, -1) }),
+        true
+      );
+      assert.equal(
+        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.2", features: fullFeatures.filter((f) => f !== "window-activate") }),
         true
       );
       assert.equal(

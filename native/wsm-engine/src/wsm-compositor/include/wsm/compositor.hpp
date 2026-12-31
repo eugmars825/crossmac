@@ -107,6 +107,8 @@ public:
     bool window_screen_rect(uint64_t window_id, int& left, int& top, int& right, int& bottom) const;
     // Puts an app window into Windows fullscreen or takes it out (as its green button does).
     void set_fullscreen(uint64_t window_id, bool on);
+    // Brings a non-menu window to the foreground (restoring if minimized) asynchronously.
+    void activate_window(uint64_t window_id);
     // Stacks these app windows (bottom first) above WSM's other windows, as macOS stacks them,
     // without moving them above windows of other Windows apps. With `activate`, and a WSM window
     // in the foreground, the last one takes the focus. Nothing changes when WSM's top window is

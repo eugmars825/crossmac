@@ -1744,7 +1744,7 @@ int main() {
               << ",\"engine_version\":\"" << json_escape_str(CROSSMAC_ENGINE_VERSION) << "\""
               << ",\"pid\":" << GetCurrentProcessId()
               << ",\"exe_path\":\"" << json_escape_str(current_exe_utf8()) << "\""
-              << ",\"features\":[\"open-file\",\"clipboard-files\",\"finder-drop-copy\",\"desktop-drop-copy\",\"daemon-shutdown\"]}";
+              << ",\"features\":[\"open-file\",\"clipboard-files\",\"finder-drop-copy\",\"desktop-drop-copy\",\"daemon-shutdown\",\"window-activate\"]}";
             resp = http_response(200, "OK", h.str());
         } else if (method == "POST" && path == "/api/daemon/shutdown") {
             if (provisioner.busy()) {

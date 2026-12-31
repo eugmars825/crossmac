@@ -42,6 +42,25 @@ constexpr UINT WM_WSM_QUIT             = WM_APP + 3;
 constexpr UINT WM_WSM_RESCALE          = WM_APP + 4;   // UI scale changed: re-place every window
 constexpr UINT WM_WSM_FULLSCREEN       = WM_APP + 5;   // wParam window id, lParam 1 = on (set_fullscreen)
 constexpr UINT WM_WSM_RESTACK          = WM_APP + 6;   // lParam RestackPayload*, wParam 1 = activate (restack)
+constexpr UINT WM_WSM_ACTIVATE         = WM_APP + 7;   // wParam window id (activate_window)
+
+static_assert(sizeof(WPARAM) >= sizeof(uint64_t), "WPARAM must hold uint64_t window_id");
+
+void bring_hwnd_to_front(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    else ShowWindow(hwnd, SW_SHOW);
+    BringWindowToTop(hwnd);
+    SetForegroundWindow(hwnd);
+    if (GetForegroundWindow() != hwnd) {
+        // Non-sticky topmost bounce so background wsmd.exe raises the window above
+        // CrossMac or a browser on Windows 10/11 without staying always-on-top.
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+    }
+}
 
 std::wstring utf8_to_wide(const std::string& s) {
     if (s.empty()) return {};
@@ -481,6 +500,13 @@ struct RootlessCompositor::Impl {
             } else if (msg == WM_WSM_RESTACK) {
                 std::unique_ptr<RestackPayload> p(reinterpret_cast<RestackPayload*>(lParam));
                 self->handle_restack(p->ids, wParam != 0);
+                return 0;
+            } else if (msg == WM_WSM_ACTIVATE) {
+                HWND hwnd = nullptr;
+                { std::lock_guard<std::recursive_mutex> lock(self->mutex);
+                  auto it = self->windows.find(static_cast<uint64_t>(wParam));
+                  if (it != self->windows.end() && !it->second->menu) hwnd = it->second->hwnd; }
+                if (hwnd) bring_hwnd_to_front(hwnd);
                 return 0;
             } else if (msg == WM_WSM_RESCALE) {
                 // Geometry only arrives when a window changes in the runtime: apply the new
@@ -957,8 +983,8 @@ struct RootlessCompositor::Impl {
 
             hwnd_to_id[hwnd] = desc.window_id;
             if (entry->visible) {
-                ShowWindow(hwnd, menu ? SW_SHOWNOACTIVATE : SW_SHOW);
-                if (!menu) SetForegroundWindow(hwnd);
+                if (menu) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                else bring_hwnd_to_front(hwnd);
             }
             windows[desc.window_id] = std::move(entry);
         } else {
@@ -1025,6 +1051,10 @@ void RootlessCompositor::restack(std::vector<uint64_t> bottom_to_top, bool activ
 void RootlessCompositor::set_fullscreen(uint64_t window_id, bool on) {
     // On the window thread: its SetWindowPos calls come back into WM_SIZE, which takes the lock.
     if (impl_->control_hwnd) PostMessageW(impl_->control_hwnd, WM_WSM_FULLSCREEN, static_cast<WPARAM>(window_id), on ? 1 : 0);
+}
+
+void RootlessCompositor::activate_window(uint64_t window_id) {
+    if (impl_->control_hwnd) PostMessageW(impl_->control_hwnd, WM_WSM_ACTIVATE, static_cast<WPARAM>(window_id), 0);
 }
 
 bool RootlessCompositor::window_screen_rect(uint64_t window_id, int& left, int& top, int& right, int& bottom) const {

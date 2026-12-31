@@ -20,6 +20,7 @@ const REQUIRED_ENGINE_FEATURES = Object.freeze([
   "finder-drop-copy",
   "desktop-drop-copy",
   "daemon-shutdown",
+  "window-activate",
 ]);
 
 function readExpectedEngineVersion() {
