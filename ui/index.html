@@ -263,6 +263,20 @@
               </span>
               <span class="toggle-label">Keep CrossMac in System Tray when closing window</span>
             </label>
+            <div class="wsm-password-box" id="vm-password-box" hidden>
+              <div class="wsm-password-row">
+                <div class="wsm-password-meta">
+                  <span class="wsm-password-label">macOS Admin (<code>wsm</code>)</span>
+                  <code class="wsm-password-value" id="vm-password-val" data-revealed="false">••••••••••••</code>
+                </div>
+                <div class="vm-password-actions">
+                  <button class="btn btn-secondary btn-compact" id="btn-vm-password-toggle" type="button" aria-pressed="false">Show</button>
+                  <button class="btn btn-secondary btn-compact" id="btn-vm-password-copy" type="button">Copy</button>
+                  <button class="btn btn-secondary btn-compact" id="btn-vm-password-change" type="button">Change...</button>
+                </div>
+              </div>
+              <p class="vm-share-hint" id="vm-password-hint">Used when macOS asks for administrator approval (Privacy &amp; Security, installers, or System Settings). Install .dmg apps through CrossMac to skip Gatekeeper prompts automatically.</p>
+            </div>
           </div>
 
           <div class="vm-card vm-card-wide">
@@ -640,6 +654,20 @@
                     <button class="btn btn-secondary btn-compact" id="btn-wsm-open-shared" type="button">Open Shared Folder</button>
                   </div>
                   <p class="field-hint" id="wsm-share-path-hint">Access your Windows drives inside Mac apps at <code>~/Windows/C</code>, <code>~/Windows/D</code>.</p>
+
+                  <div class="wsm-password-box" id="wsm-password-box" hidden>
+                    <div class="wsm-password-row">
+                      <div class="wsm-password-meta">
+                        <span class="wsm-password-label">macOS Admin (<code>wsm</code>)</span>
+                        <code class="wsm-password-value" id="wsm-password-val" data-revealed="false">••••••••••••</code>
+                      </div>
+                      <div class="vm-password-actions">
+                        <button class="btn btn-secondary btn-compact" id="btn-wsm-password-toggle" type="button" aria-pressed="false">Show</button>
+                        <button class="btn btn-secondary btn-compact" id="btn-wsm-password-copy" type="button">Copy</button>
+                        <button class="btn btn-secondary btn-compact" id="btn-wsm-password-change" type="button">Change...</button>
+                      </div>
+                    </div>
+                  </div>
 
                   <div class="wsm-util-row">
                     <div class="field-row">
@@ -1167,6 +1195,38 @@
           <button class="btn btn-primary" id="btn-welcome-finish" type="button" hidden>Get Started</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Change macOS Administrator Password Modal -->
+  <div class="inspector-overlay modal-overlay" id="password-overlay" aria-hidden="true" hidden>
+    <div class="inspector-sheet modal-card password-modal-card" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+      <div class="modal-head">
+        <div class="modal-head-copy">
+          <h2 id="password-modal-title">Change macOS administrator password</h2>
+          <p class="modal-sub">Updates macOS user <code>wsm</code>, automatic login, and the login keychain. macOS must be running.</p>
+        </div>
+        <button class="insp-close" id="btn-password-close" type="button" aria-label="Close password dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="password-form" novalidate>
+        <div class="modal-body">
+          <div class="field-row">
+            <label class="field-label" for="password-new-input">New password</label>
+            <input id="password-new-input" class="field-input" type="password" autocomplete="new-password" maxlength="128" spellcheck="false" placeholder="8 to 128 printable ASCII characters">
+          </div>
+          <div class="field-row">
+            <label class="field-label" for="password-confirm-input">Confirm new password</label>
+            <input id="password-confirm-input" class="field-input" type="password" autocomplete="new-password" maxlength="128" spellcheck="false" placeholder="Re-enter new password">
+          </div>
+          <div class="insp-error password-modal-error" id="password-modal-error" role="alert" hidden></div>
+        </div>
+        <div class="modal-foot insp-actions">
+          <button class="btn btn-secondary" id="btn-password-cancel" type="button">Cancel</button>
+          <button class="btn btn-primary" id="btn-password-save" type="submit">Save Password</button>
+        </div>
+      </form>
     </div>
   </div>
 

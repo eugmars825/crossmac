@@ -4362,3 +4362,129 @@ html[data-motion-ready="true"] .consent-box {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* macOS Admin (wsm) password row and modal */
+.wsm-password-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wsm-password-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.wsm-password-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.wsm-password-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.wsm-password-value {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-track);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wsm-password-value[data-revealed="true"] {
+  letter-spacing: normal;
+  border-color: var(--border-control);
+  user-select: text;
+}
+
+.vm-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vm-password-actions .btn-compact {
+  min-height: 32px;
+  white-space: nowrap;
+}
+
+.password-modal-card {
+  max-width: 480px;
+  padding: 22px 24px;
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 40px;
+  margin-bottom: 14px;
+}
+
+.modal-head-copy {
+  min-width: 0;
+}
+
+.modal-head-copy h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.modal-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.password-modal-error {
+  margin: 0;
+}
+
+html[data-motion-ready="true"] .wsm-password-value {
+  transition: background-color 220ms var(--ease-out-expo), border-color 180ms ease, color 180ms ease;
+}

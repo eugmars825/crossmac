@@ -51,6 +51,15 @@ const WSM_SCALE_OPTIONS = [
 
 let lastWsmDaemonSnap = null;
 let engineRestarting = false;
+const PASSWORD_MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+const PASSWORD_AUTO_MASK_MS = 30000;
+let wsmPasswordStatus = { available: false, pending: false, username: "wsm" };
+let revealedWsmPassword = null;
+let wsmPasswordMaskTimer = null;
+let wsmPasswordRevealToken = 0;
+let wsmPasswordRevealing = false;
+let wsmPasswordCopying = false;
+let wsmPasswordSaving = false;
 
 const initialAppearance = api?.initialAppearance || {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
@@ -64,6 +73,7 @@ let welcomeStep = 0;
 let allBottles = [];
 let currentView = "bottles";
 let currentInspection = null;
+let inspectorCompletedRun = null;
 let inspectToken = 0;
 let inspectorMode = "native";
 let inspectorRunnerDet = null;
@@ -304,6 +314,7 @@ function syncSegmentedThumbsIn(root = document) {
 }
 
 function openModal(overlay, triggerEl = null) {
+  maskWsmPassword();
   closeActiveGlassSelect({ restoreFocus: false });
   if (activeModal && activeModal !== overlay) {
     closeModal(activeModal, { restoreFocus: false });
@@ -863,6 +874,7 @@ function applySidebarCollapsed(collapsed) {
 }
 
 function switchView(view) {
+  maskWsmPassword();
   closeActiveGlassSelect({ restoreFocus: false });
   currentView = view;
   document.querySelectorAll(".nav-item").forEach((b) => {
@@ -886,6 +898,7 @@ function switchView(view) {
   if (view === "settings") {
     requestAnimationFrame(() => syncSegmentedThumbsIn($("view-settings")));
     refreshSystemStatus();
+    refreshWsmPasswordStatus().catch(() => null);
     const cfg = getOptionalRunnerConfig();
     if (cfg.enabled && (cfg.provider === "auto" || cfg.provider === "wsm")) {
       probeWsmHostUI();
@@ -2326,6 +2339,8 @@ function applyInspectorMode(mode, { moveFocus = false } = {}) {
   $("insp-config-runner").textContent = isMacOnly && !runnerCfg.enabled
     ? "Activate optional VM mode"
     : "Configure optional runner";
+  inspectorCompletedRun = null;
+  if ($("insp-run-optional")) $("insp-run-optional").dataset.completedAction = "";
   $("insp-run-optional").hidden = true;
   $("insp-install").hidden = true;
   $("insp-choose-other").hidden = true;
@@ -2379,6 +2394,7 @@ async function openInspectorForPath(filePath, triggerEl = null) {
     closeDetails();
   }
   currentInspection = null;
+  inspectorCompletedRun = null;
   inspectorRunnerDet = null;
   $("insp-mode-bar").hidden = true;
   $("insp-name").textContent = "Inspecting package...";
@@ -2403,6 +2419,7 @@ async function openInspectorForPath(filePath, triggerEl = null) {
   $("insp-choose-other").hidden = true;
   $("insp-run-optional").hidden = true;
   $("insp-run-optional").disabled = false;
+  $("insp-run-optional").dataset.completedAction = "";
   $("insp-run-optional").textContent = "Run with optional runner";
   $("insp-install").hidden = false;
   $("insp-install").disabled = true;
@@ -2516,6 +2533,8 @@ function closeInspector() {
     return;
   }
   inspectToken += 1;
+  inspectorCompletedRun = null;
+  if ($("insp-run-optional")) $("insp-run-optional").dataset.completedAction = "";
   closeModal($("inspector-overlay"));
   currentInspection = null;
 }
@@ -3169,6 +3188,221 @@ async function restartMacOsEngine() {
   }
 }
 
+function syncWsmPasswordUI() {
+  const available = Boolean(wsmPasswordStatus?.available);
+  const revealed = revealedWsmPassword !== null;
+  for (const boxId of ["vm-password-box", "wsm-password-box"]) {
+    const box = $(boxId);
+    if (box) box.hidden = !available;
+  }
+  for (const valId of ["vm-password-val", "wsm-password-val"]) {
+    const valEl = $(valId);
+    if (!valEl) continue;
+    valEl.textContent = revealed ? revealedWsmPassword : PASSWORD_MASK;
+    valEl.dataset.revealed = String(revealed);
+  }
+  for (const btnId of ["btn-vm-password-toggle", "btn-wsm-password-toggle"]) {
+    const btn = $(btnId);
+    if (!btn) continue;
+    btn.disabled = !available || wsmPasswordRevealing || wsmPasswordSaving;
+    btn.textContent = wsmPasswordRevealing ? "Checking..." : (revealed ? "Hide" : "Show");
+    btn.setAttribute("aria-pressed", String(revealed));
+  }
+  for (const btnId of ["btn-vm-password-copy", "btn-wsm-password-copy"]) {
+    const btn = $(btnId);
+    if (btn) btn.disabled = !available || wsmPasswordCopying || wsmPasswordSaving;
+  }
+  for (const btnId of ["btn-vm-password-change", "btn-wsm-password-change"]) {
+    const btn = $(btnId);
+    if (btn) btn.disabled = !available || wsmPasswordSaving;
+  }
+}
+
+function maskWsmPassword() {
+  wsmPasswordRevealToken += 1;
+  if (wsmPasswordMaskTimer) {
+    clearTimeout(wsmPasswordMaskTimer);
+    wsmPasswordMaskTimer = null;
+  }
+  revealedWsmPassword = null;
+  syncWsmPasswordUI();
+}
+
+async function refreshWsmPasswordStatus() {
+  if (!api || typeof api.getWsmPasswordStatus !== "function") {
+    wsmPasswordStatus = { available: false, pending: false, username: "wsm" };
+    maskWsmPassword();
+    return wsmPasswordStatus;
+  }
+  try {
+    const st = await api.getWsmPasswordStatus();
+    wsmPasswordStatus = {
+      available: Boolean(st?.available),
+      pending: Boolean(st?.pending),
+      username: String(st?.username || "wsm"),
+    };
+    if (!wsmPasswordStatus.available) {
+      maskWsmPassword();
+    } else {
+      syncWsmPasswordUI();
+    }
+    return wsmPasswordStatus;
+  } catch {
+    wsmPasswordStatus = { available: false, pending: false, username: "wsm" };
+    maskWsmPassword();
+    return wsmPasswordStatus;
+  }
+}
+
+async function toggleRevealWsmPassword() {
+  if (!api || typeof api.revealWsmPassword !== "function" || wsmPasswordRevealing) return;
+  if (revealedWsmPassword !== null) {
+    maskWsmPassword();
+    return;
+  }
+  const tok = ++wsmPasswordRevealToken;
+  wsmPasswordRevealing = true;
+  syncWsmPasswordUI();
+  try {
+    const res = await api.revealWsmPassword();
+    if (tok !== wsmPasswordRevealToken || !res || typeof res.password !== "string") return;
+    revealedWsmPassword = res.password;
+    if (wsmPasswordMaskTimer) clearTimeout(wsmPasswordMaskTimer);
+    wsmPasswordMaskTimer = setTimeout(() => {
+      wsmPasswordMaskTimer = null;
+      maskWsmPassword();
+    }, PASSWORD_AUTO_MASK_MS);
+  } catch (err) {
+    if (tok !== wsmPasswordRevealToken) return;
+    toast(cleanErr(err), { isError: true });
+  } finally {
+    wsmPasswordRevealing = false;
+    syncWsmPasswordUI();
+  }
+}
+
+async function copyWsmPasswordAction() {
+  if (!api || typeof api.copyWsmPassword !== "function" || wsmPasswordCopying) return;
+  wsmPasswordCopying = true;
+  syncWsmPasswordUI();
+  try {
+    await api.copyWsmPassword();
+    toast("Copied macOS password for user wsm. Paste with Ctrl+V in macOS.");
+  } catch (err) {
+    toast(cleanErr(err), { isError: true });
+  } finally {
+    wsmPasswordCopying = false;
+    syncWsmPasswordUI();
+  }
+}
+
+function validatePasswordModalInput(newPassword, confirmPassword) {
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    return "Use 8 to 128 characters.";
+  }
+  for (let i = 0; i < newPassword.length; i++) {
+    const code = newPassword.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) {
+      return "Use standard printable ASCII characters without line breaks.";
+    }
+  }
+  if (newPassword !== confirmPassword) {
+    return "Passwords do not match.";
+  }
+  return "";
+}
+
+function clearPasswordModalInputs() {
+  const newInput = $("password-new-input");
+  const confirmInput = $("password-confirm-input");
+  const errEl = $("password-modal-error");
+  if (newInput) newInput.value = "";
+  if (confirmInput) confirmInput.value = "";
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+}
+
+function setPasswordModalBusy(busy) {
+  wsmPasswordSaving = Boolean(busy);
+  const newInput = $("password-new-input");
+  const confirmInput = $("password-confirm-input");
+  const cancelBtn = $("btn-password-cancel");
+  const closeBtn = $("btn-password-close");
+  const saveBtn = $("btn-password-save");
+  if (newInput) newInput.disabled = wsmPasswordSaving;
+  if (confirmInput) confirmInput.disabled = wsmPasswordSaving;
+  if (cancelBtn) cancelBtn.disabled = wsmPasswordSaving;
+  if (closeBtn) closeBtn.disabled = wsmPasswordSaving;
+  if (saveBtn) {
+    saveBtn.disabled = wsmPasswordSaving;
+    saveBtn.textContent = wsmPasswordSaving ? "Saving password..." : "Save Password";
+  }
+  syncWsmPasswordUI();
+}
+
+function openPasswordModal(triggerEl = null) {
+  maskWsmPassword();
+  clearPasswordModalInputs();
+  setPasswordModalBusy(false);
+  openModal($("password-overlay"), triggerEl);
+  requestAnimationFrame(() => {
+    $("password-new-input")?.focus();
+  });
+}
+
+function closePasswordModal() {
+  if (wsmPasswordSaving) return;
+  clearPasswordModalInputs();
+  closeModal($("password-overlay"));
+}
+
+async function submitPasswordChange(e) {
+  e.preventDefault();
+  if (wsmPasswordSaving) return;
+  const newInput = $("password-new-input");
+  const confirmInput = $("password-confirm-input");
+  const errEl = $("password-modal-error");
+  const pw = newInput ? newInput.value : "";
+  const confirm = confirmInput ? confirmInput.value : "";
+  const validationErr = validatePasswordModalInput(pw, confirm);
+  if (validationErr) {
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = validationErr;
+    }
+    return;
+  }
+  if (!api || typeof api.changeWsmPassword !== "function") {
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = "Password update is unavailable in this build.";
+    }
+    return;
+  }
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+  setPasswordModalBusy(true);
+  try {
+    await api.changeWsmPassword(pw);
+    maskWsmPassword();
+    clearPasswordModalInputs();
+    setPasswordModalBusy(false);
+    await refreshWsmPasswordStatus();
+    closeModal($("password-overlay"));
+    toast("macOS administrator password updated for user wsm.");
+  } catch (err) {
+    setPasswordModalBusy(false);
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = cleanErr(err);
+    }
+  }
+}
+
 async function refreshWsmDaemonUI() {
   const badge = $("wsm-vm-badge");
   const note = $("wsm-ctrl-note");
@@ -3177,6 +3411,7 @@ async function refreshWsmDaemonUI() {
   const stopBtn = $("btn-wsm-stop");
   const applyBtn = $("btn-wsm-apply");
   const dmToggle = $("wsm-desktop-mode");
+  refreshWsmPasswordStatus().catch(() => null);
   try {
     const snap = await api.getWsmDaemonStatus();
     lastWsmDaemonSnap = snap;
@@ -3548,6 +3783,22 @@ $("btn-vm-pause")?.addEventListener("click", () => runVmPowerAction("sleep"));
 $("btn-vm-stop")?.addEventListener("click", () => runVmPowerAction("stop"));
 $("btn-vm-restart-engine")?.addEventListener("click", () => restartMacOsEngine());
 $("btn-wsm-restart-engine")?.addEventListener("click", () => restartMacOsEngine());
+$("btn-vm-password-toggle")?.addEventListener("click", () => toggleRevealWsmPassword());
+$("btn-wsm-password-toggle")?.addEventListener("click", () => toggleRevealWsmPassword());
+$("btn-vm-password-copy")?.addEventListener("click", () => copyWsmPasswordAction());
+$("btn-wsm-password-copy")?.addEventListener("click", () => copyWsmPasswordAction());
+$("btn-vm-password-change")?.addEventListener("click", (e) => openPasswordModal(e.currentTarget));
+$("btn-wsm-password-change")?.addEventListener("click", (e) => openPasswordModal(e.currentTarget));
+$("btn-password-close")?.addEventListener("click", closePasswordModal);
+$("btn-password-cancel")?.addEventListener("click", closePasswordModal);
+$("password-overlay")?.addEventListener("click", (e) => {
+  if (e.target === $("password-overlay")) closePasswordModal();
+});
+$("password-form")?.addEventListener("submit", submitPasswordChange);
+window.addEventListener("blur", () => maskWsmPassword());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) maskWsmPassword();
+});
 $("btn-vm-setup")?.addEventListener("click", (e) => {
   const safariApp = (sysAppsState.apps || []).find((a) => a.id === "com.apple.Safari") || DEFAULT_SYSTEM_APPS[0];
   openSysAppSetupModal({
@@ -3964,12 +4215,63 @@ $("insp-config-runner").addEventListener("click", () => {
 });
 
 $("insp-run-optional").addEventListener("click", async () => {
+  const runBtn = $("insp-run-optional");
+  if (runBtn.dataset.completedAction === "open" && inspectorCompletedRun) {
+    if (runningOptional) return;
+    runningOptional = true;
+    const openLabel = runBtn.textContent;
+    const target = inspectorCompletedRun;
+    runBtn.disabled = true;
+    runBtn.textContent = "Opening...";
+    $("insp-cancel").disabled = true;
+    $("insp-close").disabled = true;
+    $("insp-error").hidden = true;
+    $("insp-error").textContent = "";
+    try {
+      const matched = !target.bottleId && target.bundleId
+        ? allBottles.find((b) =>
+          String(b.bundleId || "").trim().toLowerCase() === target.bundleId.toLowerCase()
+          && (b.launchMode === "external-runner" || b.preferredMode === "external")
+        )
+        : null;
+      const launchId = target.bottleId || matched?.id || null;
+      let launchRes = null;
+      if (launchId) {
+        launchRes = await api.launchBottle(launchId);
+      } else if (currentInspection?.sourcePath) {
+        launchRes = await api.runOptionalRunner(currentInspection.sourcePath);
+      } else {
+        throw new Error("Could not find the installed app to open.");
+      }
+      if (launchRes && launchRes.ok === false) {
+        throw new Error(launchRes.error || "Launch failed.");
+      }
+      runningOptional = false;
+      $("insp-cancel").disabled = false;
+      $("insp-close").disabled = false;
+      switchView("bottles");
+      closeInspector();
+      toast(`Opening ${target.appName || "app"}...`);
+    } catch (err) {
+      runningOptional = false;
+      $("insp-cancel").disabled = false;
+      $("insp-close").disabled = false;
+      runBtn.disabled = false;
+      runBtn.textContent = openLabel;
+      $("insp-error").hidden = false;
+      $("insp-error").textContent = cleanErr(err);
+    }
+    return;
+  }
+
   if (!currentInspection || runningOptional) return;
   runningOptional = true;
   cancelingOptional = false;
+  inspectorCompletedRun = null;
+  runBtn.dataset.completedAction = "";
   const tok = ++optionalRunToken;
-  const runBtn = $("insp-run-optional");
   const origText = runBtn.textContent;
+  let completedRun = null;
   runBtn.dataset.idleLabel = origText;
   runBtn.disabled = true;
   runBtn.textContent = "Running...";
@@ -4027,6 +4329,21 @@ $("insp-run-optional").addEventListener("click", async () => {
       }
       await refreshBottles({ silent: true });
       await refreshSystemApps();
+      if (optionalRunToken !== tok) return;
+      const firstInstalled = Array.isArray(res.apps) && res.apps.length > 0 ? res.apps[0] : null;
+      const targetBundleId = String(firstInstalled?.id || currentInspection?.bundleId || "").trim();
+      const targetName = String(firstInstalled?.name || currentInspection?.appName || "").trim();
+      const matchedExternal = allBottles.find((b) =>
+        targetBundleId
+        && String(b.bundleId || "").trim().toLowerCase() === targetBundleId.toLowerCase()
+        && (b.launchMode === "external-runner" || b.preferredMode === "external")
+      ) || null;
+      completedRun = {
+        bottleId: matchedExternal?.id || null,
+        bundleId: targetBundleId || null,
+        appName: targetName,
+      };
+      inspectorCompletedRun = completedRun;
       toast(`Completed via ${res.runner || "optional runner"}`);
     }
   } catch (err) {
@@ -4038,10 +4355,20 @@ $("insp-run-optional").addEventListener("click", async () => {
       runningOptional = false;
       cancelingOptional = false;
       $("insp-cancel").disabled = false;
-      $("insp-cancel").textContent = "Cancel";
       $("insp-close").disabled = false;
       runBtn.disabled = false;
-      runBtn.textContent = origText;
+      if (completedRun) {
+        $("insp-cancel").textContent = "Done";
+        runBtn.dataset.completedAction = "open";
+        runBtn.textContent = completedRun.appName && completedRun.appName.length <= 22
+          ? `Open ${completedRun.appName}`
+          : "Open";
+        runBtn.focus();
+      } else {
+        $("insp-cancel").textContent = currentInspection?.compatibility === "macos-only" ? "Close" : "Cancel";
+        runBtn.dataset.completedAction = "";
+        runBtn.textContent = origText;
+      }
     }
   }
 });
@@ -4216,6 +4543,8 @@ window.addEventListener("keydown", (e) => {
     if (activeGlassSelect) {
       e.preventDefault();
       closeActiveGlassSelect({ restoreFocus: true });
+    } else if (isModalOpen($("password-overlay"))) {
+      closePasswordModal();
     } else if (isModalOpen($("welcome-overlay"))) {
       closeWelcomeModal({ markComplete: true });
     } else if (isModalOpen($("sysapp-setup-overlay"))) {
@@ -4396,7 +4725,7 @@ $("btn-empty-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.c
       syncSegmentedThumbsIn(document);
     });
   });
-  await Promise.all([refreshBottles(), refreshSystemStatus(), refreshSystemApps()]);
+  await Promise.all([refreshBottles(), refreshSystemStatus(), refreshSystemApps(), refreshWsmPasswordStatus()]);
   autoSyncWsmAppsIfRunning().catch(() => null);
   if (
     !initialAppearance.isSmoke &&

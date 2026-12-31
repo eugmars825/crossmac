@@ -11,6 +11,7 @@ const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "crossmac-v120-test-"));
 process.env.CROSSMAC_HOME = tmpHome;
 
 const wsmDaemon = require("../engine/wsm-daemon");
+const wsmPassword = require("../engine/wsm-password");
 const trayMenu = require("../engine/tray-menu");
 const bottles = require("../engine/bottles");
 
@@ -457,6 +458,224 @@ async function main() {
       assert.equal(css.includes("--badge-warning-text"), false, "Use --status-warning tokens instead of undefined --badge-warning-text");
     });
 
+    await test("wsm-password validation, resolution, reconcile, stdin-only change, tray item, and UI/IPC wiring", async () => {
+      assert.equal(wsmPassword.GUEST_USERNAME, "wsm");
+      assert.equal(wsmPassword.MIN_PASSWORD_LEN, 8);
+      assert.equal(wsmPassword.MAX_PASSWORD_LEN, 128);
+
+      assert.deepEqual(wsmPassword.validateNewPassword("SynthPass123!"), { ok: true, value: "SynthPass123!" });
+      assert.deepEqual(wsmPassword.validateNewPassword("Ab cd 12"), { ok: true, value: "Ab cd 12" });
+      assert.equal(wsmPassword.validateNewPassword("short7").ok, false);
+      assert.equal(wsmPassword.validateNewPassword("a".repeat(129)).ok, false);
+      assert.equal(wsmPassword.validateNewPassword("bad\npass1").ok, false);
+      assert.equal(wsmPassword.validateNewPassword("bad\rpass1").ok, false);
+      assert.equal(wsmPassword.validateNewPassword("bad\x7fpass").ok, false);
+      assert.equal(wsmPassword.validateNewPassword("cafe\u00e9123").ok, false);
+
+      const pwRootA = fs.mkdtempSync(path.join(os.tmpdir(), "crossmac-pw-a-"));
+      const pwRootB = fs.mkdtempSync(path.join(os.tmpdir(), "crossmac-pw-b-"));
+      try {
+        const emptyFiles = wsmPassword.resolveGuestPasswordFiles({ wsmRoot: pwRootA }, { fallbackRoot: pwRootB });
+        assert.equal(emptyFiles.available, false);
+        assert.equal(emptyFiles.pending, false);
+        assert.equal(emptyFiles.wsmRoot, pwRootA);
+
+        const guestDirB = path.join(pwRootB, "runtime", "config", "guest");
+        fs.mkdirSync(guestDirB, { recursive: true });
+        const pwFileB = path.join(guestDirB, "password");
+        fs.writeFileSync(pwFileB, "SynthSecret42\r\n", "utf8");
+
+        const fallbackFound = wsmPassword.resolveGuestPasswordFiles({ wsmRoot: pwRootA }, { fallbackRoot: pwRootB });
+        assert.equal(fallbackFound.available, true);
+        assert.equal(fallbackFound.pending, false);
+        assert.equal(fallbackFound.wsmRoot, pwRootB);
+
+        const status = wsmPassword.getRuntimePasswordStatus({ wsmRoot: pwRootA }, { fallbackRoot: pwRootB });
+        assert.deepEqual(status, {
+          available: true,
+          pending: false,
+          username: "wsm",
+          wsmRoot: pwRootB,
+        });
+        assert.equal(JSON.stringify(status).includes("SynthSecret42"), false);
+
+        const calls = [];
+        const readNoPending = await wsmPassword.readRuntimePassword(
+          { wsmRoot: pwRootB },
+          {
+            fallbackRoot: "",
+            runner: async (cmd, opts) => {
+              calls.push({ cmd, opts });
+              return { ok: true, code: 0, stderr: "" };
+            },
+          }
+        );
+        assert.deepEqual(readNoPending, { ok: true, username: "wsm", password: "SynthSecret42" });
+        assert.equal(calls.length, 0, "Must not run password-reconcile when no .pending file exists");
+
+        const pendingFileB = path.join(guestDirB, "password.pending");
+        fs.writeFileSync(pendingFileB, "NewSynth99\n", "utf8");
+        const ensureCalls = [];
+        const readPendingFail = await wsmPassword.readRuntimePassword(
+          { wsmRoot: pwRootB },
+          {
+            fallbackRoot: "",
+            ensureRunning: async () => { ensureCalls.push("ensure"); },
+            runner: async (cmd, opts) => {
+              calls.push({ cmd, opts });
+              return { ok: false, code: 1, stderr: "WSM's runtime unreachable" };
+            },
+          }
+        ).then(() => null, (err) => err);
+        assert.ok(readPendingFail instanceof Error);
+        assert.equal(readPendingFail.message, "Start macOS so CrossMac can verify your saved password.");
+        assert.deepEqual(ensureCalls, ["ensure"]);
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].cmd, "password-reconcile");
+        assert.equal(calls[0].opts.stdinText, "");
+
+        calls.length = 0;
+        const readPendingOk = await wsmPassword.readRuntimePassword(
+          { wsmRoot: pwRootB },
+          {
+            fallbackRoot: "",
+            runner: async (cmd, opts) => {
+              calls.push({ cmd, opts });
+              fs.renameSync(pendingFileB, pwFileB);
+              return { ok: true, code: 0, stderr: "" };
+            },
+          }
+        );
+        assert.deepEqual(readPendingOk, { ok: true, username: "wsm", password: "NewSynth99" });
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].cmd, "password-reconcile");
+
+        const setCalls = [];
+        const changeOk = await wsmPassword.changeRuntimePassword(
+          { wsmRoot: pwRootB, wsmPath: "C:\\fake\\wsm.exe" },
+          "UpdatedSynth#7",
+          {
+            wsmBin: "C:\\fake\\wsm.exe",
+            fallbackRoot: "",
+            ensureRunning: async () => { ensureCalls.push("ensure-set"); },
+            runner: async (cmd, opts) => {
+              setCalls.push({ cmd, opts });
+              return { ok: true, code: 0, stderr: "" };
+            },
+          }
+        );
+        assert.deepEqual(changeOk, { ok: true, username: "wsm" });
+        assert.equal(setCalls.length, 1);
+        assert.equal(setCalls[0].cmd, "password-set");
+        assert.equal(setCalls[0].opts.stdinText, "UpdatedSynth#7\n");
+        assert.equal(JSON.stringify(setCalls[0].cmd).includes("UpdatedSynth#7"), false);
+
+        const changeErr = await wsmPassword.changeRuntimePassword(
+          { wsmRoot: pwRootB, wsmPath: "C:\\fake\\wsm.exe" },
+          "UpdatedSynth#8",
+          {
+            wsmBin: "C:\\fake\\wsm.exe",
+            fallbackRoot: "",
+            runner: async () => ({ ok: false, code: 1, stderr: "WSM's runtime is not responding." }),
+          }
+        ).then(() => null, (err) => err);
+        assert.ok(changeErr instanceof Error);
+        assert.equal(changeErr.message, "the macOS runtime is not responding.");
+
+        await assert.rejects(
+          () => wsmPassword.runWsmPasswordCommand("invalid-cmd", { wsmRoot: pwRootB, wsmBin: "C:\\fake\\wsm.exe" }),
+          /Unsupported password subcommand/
+        );
+        await assert.rejects(
+          () => wsmPassword.runWsmPasswordCommand("password-set", { wsmRoot: pwRootB, wsmBin: "" }),
+          /wsm\.exe/
+        );
+
+        await assert.rejects(
+          () => wsmPassword.changeRuntimePassword({ wsmRoot: pwRootB }, "short", { wsmBin: "C:\\fake\\wsm.exe", fallbackRoot: "" }),
+          /Use 8 to 128 characters/
+        );
+      } finally {
+        fs.rmSync(pwRootA, { recursive: true, force: true });
+        fs.rmSync(pwRootB, { recursive: true, force: true });
+      }
+
+      let copyClicks = 0;
+      const trayWithPw = trayMenu.buildTrayTemplate({
+        provisioned: true,
+        passwordAvailable: true,
+        snapshot: { serviceRunning: true, vm: { state: "ready" }, share: { enabled: true } },
+        handlers: { copyPassword: () => { copyClicks += 1; } },
+      });
+      const finderIdx = trayWithPw.findIndex((i) => i.label === "Open ~/Windows in Finder");
+      const copyPwIdx = trayWithPw.findIndex((i) => i.label === "Copy macOS Password (wsm)");
+      assert.ok(finderIdx >= 0 && copyPwIdx === finderIdx + 1, "Copy macOS Password (wsm) must appear right below Open ~/Windows in Finder");
+      trayWithPw[copyPwIdx].click();
+      assert.equal(copyClicks, 1);
+
+      const trayWithoutPw = trayMenu.buildTrayTemplate({
+        provisioned: true,
+        passwordAvailable: false,
+        snapshot: { serviceRunning: true, vm: { state: "ready" }, share: { enabled: true } },
+      });
+      assert.equal(trayWithoutPw.some((i) => i.label === "Copy macOS Password (wsm)"), false);
+
+      const trayUnprovWithPwFlag = trayMenu.buildTrayTemplate({
+        provisioned: false,
+        passwordAvailable: true,
+      });
+      assert.equal(trayUnprovWithPwFlag.some((i) => i.label === "Copy macOS Password (wsm)"), false);
+
+      const root = path.resolve(__dirname, "..");
+      const html = fs.readFileSync(path.join(root, "ui", "index.html"), "utf8");
+      const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
+      const mainSrc = fs.readFileSync(path.join(root, "main.js"), "utf8");
+      const appSrc = fs.readFileSync(path.join(root, "ui", "app.js"), "utf8");
+      const pwSrc = fs.readFileSync(path.join(root, "engine", "wsm-password.js"), "utf8");
+      for (const id of [
+        "vm-password-box",
+        "vm-password-val",
+        "btn-vm-password-toggle",
+        "btn-vm-password-copy",
+        "btn-vm-password-change",
+        "vm-password-hint",
+        "wsm-password-box",
+        "wsm-password-val",
+        "btn-wsm-password-toggle",
+        "btn-wsm-password-copy",
+        "btn-wsm-password-change",
+        "password-overlay",
+        "password-modal-title",
+        "password-new-input",
+        "password-confirm-input",
+        "password-modal-error",
+        "btn-password-cancel",
+        "btn-password-save",
+      ]) {
+        assert.ok(html.includes(`id="${id}"`), `Missing HTML marker id="${id}"`);
+      }
+      for (const fn of ["getWsmPasswordStatus", "revealWsmPassword", "copyWsmPassword", "changeWsmPassword"]) {
+        assert.ok(preload.includes(fn), `Missing preload API ${fn}`);
+      }
+      for (const ch of ['"wsm-password-status"', '"wsm-password-reveal"', '"wsm-password-copy"', '"wsm-password-change"']) {
+        assert.ok(mainSrc.includes(ch), `Missing IPC handler ${ch}`);
+      }
+      assert.ok(appSrc.includes("PASSWORD_AUTO_MASK_MS = 30000"), "Missing 30s auto-mask timer");
+      assert.ok(appSrc.includes("visibilitychange"), "Missing visibilitychange auto-mask");
+      assert.ok(appSrc.includes('window.addEventListener("blur"'), "Missing blur auto-mask");
+      assert.equal(pwSrc.includes("\u2014"), false, "Unexpected em dash in engine/wsm-password.js");
+      assert.equal(pwSrc.includes("http://"), false, "wsm-password.js must never use HTTP");
+      assert.equal(pwSrc.includes("requestWsmd"), false, "wsm-password.js must never call wsmd HTTP API");
+
+      // Addendum regression (#206): Inspector completed state shows Done + Open <App>
+      assert.ok(appSrc.includes("let inspectorCompletedRun = null;"), "Missing inspectorCompletedRun state");
+      assert.ok(appSrc.includes('dataset.completedAction === "open"'), "Missing completedAction open branch");
+      assert.ok(appSrc.includes('dataset.completedAction = "open"'), "Missing completedAction open assignment");
+      assert.ok(appSrc.includes('$("insp-cancel").textContent = "Done";'), "Missing Done label on completed install");
+      assert.ok(appSrc.includes("`Open ${completedRun.appName}`"), "Missing Open <App> label on completed install");
+      assert.ok(appSrc.includes(': "Open";'), "Missing fallback Open label for long app names");
+    });
+
     await test("v1.2.1+ UI wiring, shortcuts, alignment classes, .gitattributes, syntax checks, and zero em dashes", async () => {
       const root = path.resolve(__dirname, "..");
       const gitattrsPath = path.join(root, ".gitattributes");
@@ -516,6 +735,7 @@ async function main() {
         "package.json",
         "engine/optional-runner.js",
         "engine/wsm-daemon.js",
+        "engine/wsm-password.js",
         "engine/bottles.js",
         "engine/tray-menu.js",
         "ui/app.js",

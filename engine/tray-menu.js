@@ -32,6 +32,7 @@ function formatTrayStatusLabel({ snapshot, provisioned }) {
 function buildTrayTemplate({
   snapshot = null,
   provisioned = false,
+  passwordAvailable = false,
   pinnedApps = null,
   sharedFolderPath = "",
   handlers = {},
@@ -45,6 +46,7 @@ function buildTrayTemplate({
   const onSetShare = handlers.setShare || noop;
   const onOpenSharedFolder = handlers.openSharedFolder || noop;
   const onRevealInFinder = handlers.revealInFinder || noop;
+  const onCopyPassword = handlers.copyPassword || noop;
   const onLaunchApp = handlers.launchApp || noop;
   const onRestartEngine = handlers.restartEngine || noop;
 
@@ -125,6 +127,13 @@ function buildTrayTemplate({
         click: () => onRevealInFinder(),
       }
     );
+
+    if (passwordAvailable) {
+      template.push({
+        label: "Copy macOS Password (wsm)",
+        click: () => onCopyPassword(),
+      });
+    }
 
     const rawApps = Array.isArray(pinnedApps) && pinnedApps.length > 0
       ? pinnedApps

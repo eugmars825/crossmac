@@ -8,7 +8,7 @@ if (launchArg) {
   return;
 }
 
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell, systemPreferences } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -20,6 +20,7 @@ const paths = require("./engine/paths");
 const trayMenu = require("./engine/tray-menu");
 const winOs = require("./engine/windows-os");
 const wsmDaemon = require("./engine/wsm-daemon");
+const wsmPassword = require("./engine/wsm-password");
 
 const ICON_ICO = path.join(__dirname, "build", "icon.ico");
 const ICON_PNG = path.join(__dirname, "build", "icon.png");
@@ -127,6 +128,7 @@ async function refreshTrayMenu() {
   const template = trayMenu.buildTrayTemplate({
     snapshot,
     provisioned,
+    passwordAvailable: provisioned && wsmPassword.getRuntimePasswordStatus(wsmInfo).available,
     pinnedApps: getPinnedMacAppsForTray(),
     sharedFolderPath: getSharedFolderPath(),
     handlers: {
@@ -167,6 +169,17 @@ async function refreshTrayMenu() {
       },
       revealInFinder: async () => {
         await wsmDaemon.revealWindowsDrivesInFinder({ wsmInfo: optionalRunner.findOptionalWsm() }).catch(() => null);
+      },
+      copyPassword: async () => {
+        try {
+          const info = optionalRunner.findOptionalWsm();
+          const res = await wsmPassword.readRuntimePassword(info, {
+            ensureRunning: () => wsmDaemon.ensureWsmdRunning(info).catch(() => null),
+          });
+          if (res && res.password) {
+            clipboard.writeText(res.password);
+          }
+        } catch { /* silent from tray menu */ }
       },
       launchApp: async (item) => {
         if (!item?.id) return;
@@ -588,6 +601,36 @@ ipcMain.handle("wsm-restart-engine", async () => {
   const res = await wsmDaemon.restartWsmdDaemon(optionalRunner.findOptionalWsm(), { stopVmFirst: true });
   refreshTrayMenu().catch(() => null);
   return res;
+});
+
+ipcMain.handle("wsm-password-status", () => {
+  return wsmPassword.getRuntimePasswordStatus(optionalRunner.findOptionalWsm());
+});
+
+ipcMain.handle("wsm-password-reveal", async () => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  const res = await wsmPassword.readRuntimePassword(wsmInfo, {
+    ensureRunning: () => wsmDaemon.ensureWsmdRunning(wsmInfo).catch(() => null),
+  });
+  return { ok: true, username: res.username, password: res.password };
+});
+
+ipcMain.handle("wsm-password-copy", async () => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  const res = await wsmPassword.readRuntimePassword(wsmInfo, {
+    ensureRunning: () => wsmDaemon.ensureWsmdRunning(wsmInfo).catch(() => null),
+  });
+  clipboard.writeText(res.password);
+  return { ok: true, username: res.username };
+});
+
+ipcMain.handle("wsm-password-change", async (_event, newPassword) => {
+  const wsmInfo = optionalRunner.findOptionalWsm();
+  const res = await wsmPassword.changeRuntimePassword(wsmInfo, String(newPassword || ""), {
+    ensureRunning: () => wsmDaemon.ensureWsmdRunning(wsmInfo).catch(() => null),
+  });
+  refreshTrayMenu().catch(() => null);
+  return { ok: true, username: res.username };
 });
 
 ipcMain.handle("wsm-vm-action", async (_event, action) => {

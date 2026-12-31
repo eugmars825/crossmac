@@ -4,6 +4,7 @@
 #include "wsm/compositor.hpp"
 #include "wsm/services.hpp"
 #include "wsm/app_registry.hpp"
+#include "wsm/runtime_password.hpp"
 #include "wsm/shell_integration.hpp"
 #include "wsm/paths.hpp"
 
@@ -29,7 +30,9 @@ static void print_usage() {
               << "  wsm register-shell      Register .dmg, .pkg, .app double-click handlers in Windows\n"
               << "  wsm bench               Measure real DirectComposition full-frame & dirty-rect latency\n"
               << "  wsm compositor-verify   Verify hardware DirectComposition rootless surface\n"
-              << "  wsm audio-verify        Verify WASAPI low-latency audio endpoint\n";
+              << "  wsm audio-verify        Verify WASAPI low-latency audio endpoint\n"
+              << "  wsm password-reconcile  Verify any pending macOS runtime password change\n"
+              << "  wsm password-set        Change macOS runtime password (reads new password from stdin)\n";
 }
 
 int main(int argc, char** argv) {
@@ -353,6 +356,74 @@ int main(int argc, char** argv) {
         std::cout << "PCM buffer submission: " << (ok ? "OK" : "FAIL") << "\n";
         audio.shutdown();
         return ok ? 0 : 1;
+    }
+
+    if (cmd == "password-reconcile") {
+        std::string err;
+        bool ok = wsm::runtime::reconcile_runtime_password(wsm::core::resolve_wsm_root(), err);
+        if (!ok) {
+            std::cerr << err << "\n";
+            return 1;
+        }
+        return 0;
+    }
+
+    if (cmd == "password-set") {
+        if (argc > 2) {
+            std::cerr << "Pass the new password on stdin, not on the command line.\n";
+            return 2;
+        }
+        char buf[256]{};
+        size_t len = 0;
+        bool too_long = false;
+        bool io_error = false;
+        char ch = 0;
+        while (std::cin.get(ch)) {
+            if (ch == '\n') {
+                break;
+            }
+            if (len >= sizeof(buf)) {
+                too_long = true;
+                break;
+            }
+            buf[len++] = ch;
+        }
+        if (std::cin.bad()) {
+            io_error = true;
+        }
+        while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n')) {
+            buf[--len] = '\0';
+        }
+        std::string pw(buf, len);
+        SecureZeroMemory(buf, sizeof(buf));
+        SecureZeroMemory(&ch, sizeof(ch));
+
+        auto wipe_pw = [&]() {
+            if (!pw.empty()) {
+                SecureZeroMemory(pw.data(), pw.size());
+                pw.clear();
+            }
+        };
+
+        if (io_error) {
+            wipe_pw();
+            std::cerr << "Could not read the new password from stdin.\n";
+            return 1;
+        }
+        if (too_long) {
+            wipe_pw();
+            std::cerr << "Use 8 to 128 characters.\n";
+            return 1;
+        }
+        std::string err;
+        bool ok = wsm::runtime::change_runtime_password(wsm::core::resolve_wsm_root(), pw, err);
+        wipe_pw();
+        if (!ok) {
+            std::cerr << err << "\n";
+            return 1;
+        }
+        std::cout << "ok\n";
+        return 0;
     }
 
     print_usage();
