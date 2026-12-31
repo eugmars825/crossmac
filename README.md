@@ -11,13 +11,13 @@
 
 <p align="center">
   <a href="https://eugmars825.github.io/crossmac/"><strong>Live Website</strong></a> ·
-  <a href="https://github.com/eugmars825/crossmac/releases/tag/v1.2.0"><strong>Download v1.2.0</strong></a> ·
+  <a href="https://github.com/eugmars825/crossmac/releases/tag/v1.2.2"><strong>Download v1.2.2</strong></a> ·
   <a href="COMPATIBILITY.md"><strong>Tested Apps</strong></a> ·
   <a href="DESIGN.md"><strong>Design System</strong></a> ·
   <a href="SECURITY.md"><strong>Security &amp; Verify</strong></a>
 </p>
 
-> **Latest Release:** `v1.2.0` · Windows 10/11 x64 · MIT + Apache-2.0 Engine · CI Verified on `windows-2022`
+> **Latest Release:** `v1.2.2` · Windows 10/11 x64 · MIT + Apache-2.0 Engine · CI Verified on `windows-2022`
 
 <p align="center">
   <img src="docs/screenshots/bottles-dark.png" alt="CrossMac Bottles library in Dark Acrylic mode showing Freehand installed with converted icon, translucent blue-glass Launch button, and Built-in macOS System Apps shelf" width="880"><br>
@@ -69,8 +69,8 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
       <sub><strong>Built-in macOS System Apps</strong><br /><em>Safari, Finder, App Store, System Settings, Console, and Disk Utility with 0 MB overhead until clicked.</em></sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/screenshots/macos-vm-coherence.png" alt="CrossMac macOS VM Coherence view in Dark Solid mode showing Running (Coherence), Pause 0% CPU, Share Windows Drives, Open ~/Windows in Finder, Keep in System Tray, and Quick Launch Mac Apps" width="100%"><br />
-      <sub><strong>macOS VM &amp; Coherence (Mode 2)</strong><br /><em>Switch between Coherence windows and Mac Desktop, pause at 0% CPU, share <code>~/Windows</code> drives, and drag documents onto Mode 2 Bottle cards.</em></sub>
+      <img src="docs/screenshots/macos-vm-coherence.png" alt="CrossMac MacOS VM Coherence view in Dark Solid mode showing MacOS VM &amp; Coherence, Running (Coherence), Pause 0% CPU, Share Windows Drives, Open ~/Windows in Finder, Keep in System Tray, masked wsm admin password row, and Quick Launch Mac Apps" width="100%"><br />
+      <sub><strong>MacOS VM &amp; Coherence (Mode 2)</strong><br /><em>One-drag Finder and Mac Desktop copy, two-way <code>Ctrl+C</code>/<code>Ctrl+V</code> file copy-paste, masked <code>wsm</code> admin password Show/Copy/Change, and <code>~/Windows</code> drive sharing.</em></sub>
     </td>
   </tr>
 </table>
@@ -124,7 +124,8 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
 
 | Version | Status | Date | Highlights |
 | :--- | :--- | :--- | :--- |
-| **[v1.2.0](https://github.com/eugmars825/crossmac/releases/tag/v1.2.0)** | Latest | 2026-12-30 | Sidebar `macOS VM` tab (Coherence vs. Mac Desktop, Pause 0% CPU, Guide, Keyboard Shortcuts), Windows System Tray menu with optional Keep in Tray on Close, `~/Windows` drive sharing with Open `~/Windows` in Finder and drag-and-drop onto Mode 2 Bottle cards / shared drop box, UI Scale / Compact Disk / Auto-Start, and C++ path/UTF-8 hardening |
+| **[v1.2.2](https://github.com/eugmars825/crossmac/releases/tag/v1.2.2)** | Latest | 2026-12-31 | One-drag Finder and Mac Desktop copy, bidirectional `Ctrl+C`/`Ctrl+V` file copy-paste, engine auto-upgrade with 1-click **Restart Engine Now**, `MacOS VM` admin password (`wsm`) Show/Copy/Change and Tray copy, Settings **CrossMac updates** scanner with SHA-256 verified 1-click install, Inspector `Done / Open` footer, foreground window pop-out, and Coherence `layer=101` Finder fix |
+| **[v1.2.0](https://github.com/eugmars825/crossmac/releases/tag/v1.2.0)** | Prior | 2026-12-30 | Sidebar `macOS VM` tab (Coherence vs. Mac Desktop, Pause 0% CPU, Guide, Keyboard Shortcuts), Windows System Tray menu with optional Keep in Tray on Close, `~/Windows` drive sharing with Open `~/Windows` in Finder and drag-and-drop onto Mode 2 Bottle cards / shared drop box, UI Scale / Compact Disk / Auto-Start, and C++ path/UTF-8 hardening |
 | **[v1.1.4](https://github.com/eugmars825/crossmac/releases/tag/v1.1.4)** | Archive | 2026-12-27 | Bundled MSVC-compiled Apache-2.0 engine, 1-click fresh setup, live macOS app sync & auto-reinstall, `EPERM` update fallback |
 | **[v1.1.3](https://github.com/eugmars825/crossmac/releases/tag/v1.1.3)** | Archive | 2026-12-27 | Junction-safe updates, `vms.toml` auto-reconciliation, daemon-first `.dmg` install, cancellable Inspector |
 | **[v1.1.2](https://github.com/eugmars825/crossmac/releases/tag/v1.1.2)** | Archive | 2026-12-27 | Interactive 4-step Welcome Tutorial with live theme/material preview |
@@ -139,14 +140,14 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
 
 ## Install & Verify Checksums
 
-Download `v1.2.0` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.2.0)**:
-- `CrossMac-1.2.0-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` handler and in-place upgrades.
-- `CrossMac-1.2.0-win-x64-Portable.zip`: standalone portable build.
-- `SHA256SUMS-1.2.0.txt`: SHA-256 verification checksums.
+Download `v1.2.2` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.2.2)**:
+- `CrossMac-1.2.2-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` handler and in-place upgrades.
+- `CrossMac-1.2.2-win-x64-Portable.zip`: standalone portable build.
+- `SHA256SUMS-1.2.2.txt`: SHA-256 verification checksums.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.0-win-x64-Setup.exe
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.0-win-x64-Portable.zip
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.2-win-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.2-win-x64-Portable.zip
 ```
 
 See **[SECURITY.md](SECURITY.md)** for SmartScreen info and how to inspect or trigger reproducible Windows builds via **[CrossMac CI](.github/workflows/ci.yml)** and **[Build Windows Release](.github/workflows/release-build.yml)**.
@@ -167,7 +168,7 @@ Prerequisites: Windows 10/11 (x64), Node.js 22.12+, and 7-Zip (`7z.exe` on `PATH
 - **`main.js`**: Electron shell, `--launch-bottle=<dir>` shared runtime pivot, Windows System Tray companion, and IPC bridge.
 - **`engine/`**: Pure-Node `.dmg`/`.zip` inspector (`inspector.js`), plist parser (`plist.js`), `.icns` to `.ico` converter (`icns.js`), ASAR extractor (`asar.js`), bottle manager (`bottles.js`), loopback runtime client (`wsm-daemon.js`), and tray menu builder (`tray-menu.js`).
 - **`native/wsm-engine/`**: Vendored Apache-2.0 macOS runtime engine source compiled via `scripts/build-native-engine.js`.
-- **`ui/`**: Dark and Light Windows 11 Sheer Glass UI with Bottles, Install App, macOS VM (Coherence controls, Guide, Shortcuts), and Settings.
+- **`ui/`**: Dark and Light Windows 11 Sheer Glass UI with Bottles, Install App, MacOS VM (Coherence controls, `wsm` admin password, Guide, Shortcuts), and Settings (including CrossMac updates scanner).
 
 ## License, Credits, and Third-Party Notices
 

@@ -2000,8 +2000,7 @@ void WindowStreamer::apply_window_list(const std::string& list) {
             if (s.layer == 0 && !wins_[wid].menubar_child) {
                 for (const auto& [ow, o] : wins_) {
                     if (ow == wid || ow == kMenuBarWid || o.pid != s.pid || o.layer != 0 || o.toolbar_popup) continue;
-                    const bool inside = s.x >= o.x - 2 && s.y >= o.y && s.x + s.w <= o.x + o.w + 2 && s.y + s.h <= o.y + o.h + 2;
-                    if (inside && s.y - o.y <= 140 && 2ll * s.w * s.h < 1ll * o.w * o.h) {
+                    if (is_toolbar_popup_candidate({s.x, s.y, s.w, s.h, s.z}, {o.x, o.y, o.w, o.h, o.z}, s.bundle)) {
                         wins_[wid].toolbar_popup = true;
                         wins_[wid].layer = kPopupLayer;
                         break;

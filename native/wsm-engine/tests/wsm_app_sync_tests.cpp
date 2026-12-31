@@ -72,6 +72,14 @@ int main() {
     CHECK(!visible_title_point(focus_target, {{0,0,1920,1080,1}},1920,1080));
     const auto exposed = visible_title_point(focus_target, {{300,100,200,400,1}},1920,1080);
     CHECK(exposed && !guest_point_covered(exposed->first, exposed->second,0,{{300,100,200,400,1}}));
+    {   // Toolbar popover heuristic must never promote Finder windows, cascaded titlebars, or full-size windows.
+        const FocusBounds finder_desktop{151, 144, 1249, 684, 1};
+        CHECK(!is_toolbar_popup_candidate({180, 173, 920, 436, 2}, finder_desktop, "com.apple.finder"));
+        CHECK(!is_toolbar_popup_candidate({200, 192, 500, 260, 2}, finder_desktop, "com.apple.finder"));
+        CHECK(!is_toolbar_popup_candidate({180, 173, 560, 320, 2}, finder_desktop, "com.example.App"));
+        CHECK(!is_toolbar_popup_candidate({200, 194, 700, 400, 2}, finder_desktop, "com.example.App"));
+        CHECK(is_toolbar_popup_candidate({240, 196, 520, 260, 2}, finder_desktop, "com.apple.Safari"));
+    }
     CHECK(gui_open_command("com.apple.Safari").find("asuser") != std::string::npos);
     // Finder without a window is given a folder; with one it only comes to the front.
     CHECK(app_launch_command("com.apple.finder", "/System/Library/CoreServices/Finder.app", false).find("open \"$HOME\"") != std::string::npos);

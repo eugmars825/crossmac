@@ -1,11 +1,23 @@
 #pragma once
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace wsm::runtime {
 struct FocusBounds { int x, y, w, h, z; };
+inline bool is_toolbar_popup_candidate(const FocusBounds& child, const FocusBounds& parent, const std::string& bundle) {
+    if (bundle == "com.apple.finder") return false;
+    if (child.w <= 0 || child.h <= 0 || parent.w <= 0 || parent.h <= 0) return false;
+    const bool inside = child.x >= parent.x - 2 && child.y >= parent.y &&
+        child.x + child.w <= parent.x + parent.w + 2 && child.y + child.h <= parent.y + parent.h + 2;
+    if (!inside) return false;
+    const int dy = child.y - parent.y;
+    if (dy < 40 || dy > 140) return false;
+    if (child.w >= 640 && child.h >= 360) return false;
+    return 2ll * child.w * child.h < 1ll * parent.w * parent.h;
+}
 inline bool guest_point_covered(int x, int y, int z, const std::vector<FocusBounds>& windows) {
     for (const auto& w : windows)
         if (w.z > z && x >= w.x && y >= w.y && x < w.x + w.w && y < w.y + w.h) return true;
