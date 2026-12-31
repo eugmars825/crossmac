@@ -1090,7 +1090,7 @@ async function main() {
               { id: "app.vela.browser", name: "Vela Browser", version: "0.3.0", bundle_path: "/Applications/Vela.app" },
               { id: "com.example.ghost", name: "Ghost App", version: "1.0.0", bundle_path: "/Applications/Ghost.app" },
             ]));
-          } else if (req.url === "/api/apps/check") {
+          } else if (req.url === "/api/apps/check?quiet=1") {
             if (body === "com.example.ghost") {
               res.end(JSON.stringify({ ok: true, reason: "missing", message: "Ghost App is no longer installed in macOS." }));
             } else {

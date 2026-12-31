@@ -64,7 +64,22 @@
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "comdlg32.lib")
 
+#ifndef CROSSMAC_ENGINE_VERSION
+#define CROSSMAC_ENGINE_VERSION "0.0.0"
+#endif
+
 namespace {
+
+std::string current_exe_utf8() {
+    std::wstring buf(32768, L'\0');
+    DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+    if (len == 0 || len >= buf.size()) return {};
+    int needed = WideCharToMultiByte(CP_UTF8, 0, buf.data(), static_cast<int>(len), nullptr, 0, nullptr, nullptr);
+    if (needed <= 0) return {};
+    std::string out(static_cast<size_t>(needed), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, buf.data(), static_cast<int>(len), out.data(), needed, nullptr, nullptr);
+    return out;
+}
 
 // Settings > macOS 27: whether this runtime is macOS 27 with macOS 26 still on its disk, and the
 // removal of 26 (macos27.hpp). One job at a time; its last result is kept in
@@ -1724,7 +1739,40 @@ int main() {
         } else if (method == "GET" && (path == "/ui/app.js" || path == "/ui/i18n.js")) {
             resp = http_response(200, "OK", read_file_text(ui_dir + (path == "/ui/i18n.js" ? "\\i18n.js" : "\\app.js")), "application/javascript; charset=utf-8");
         } else if (method == "GET" && path == "/api/health") {
-            resp = http_response(200, "OK", "{\"status\":\"ok\",\"version\":\"0.1.0\",\"service\":\"wsmd\"}");
+            std::ostringstream h;
+            h << "{\"status\":\"ok\",\"version\":\"0.1.0\",\"service\":\"wsmd\""
+              << ",\"engine_version\":\"" << json_escape_str(CROSSMAC_ENGINE_VERSION) << "\""
+              << ",\"pid\":" << GetCurrentProcessId()
+              << ",\"exe_path\":\"" << json_escape_str(current_exe_utf8()) << "\""
+              << ",\"features\":[\"open-file\",\"clipboard-files\",\"finder-drop-copy\",\"desktop-drop-copy\",\"daemon-shutdown\"]}";
+            resp = http_response(200, "OK", h.str());
+        } else if (method == "POST" && path == "/api/daemon/shutdown") {
+            if (provisioner.busy()) {
+                resp = http_response(409, "Conflict", "{\"ok\":false,\"error\":\"macOS setup is in progress. Wait for setup to finish before restarting the engine.\"}");
+            } else {
+                const bool keep_vm = query.find("keep_vm=1") != std::string::npos;
+                const auto rt_state = runtime.status().state;
+                if (!keep_vm && rt_state != wsm::runtime::RtState::Off && rt_state != wsm::runtime::RtState::NotInstalled) {
+                    if (streamer.watching()) streamer.quick("sudo shutdown -h now", nullptr, 5000);
+                    std::string stop_err;
+                    runtime.shutdown(stop_err);
+                }
+                resp = http_response(200, "OK", "{\"ok\":true,\"stopping\":true}");
+                size_t sent = 0;
+                while (sent < resp.size()) {
+                    int n = send(client, resp.c_str() + sent, static_cast<int>(resp.size() - sent), 0);
+                    if (n <= 0) break;
+                    sent += static_cast<size_t>(n);
+                }
+                shutdown(client, SD_SEND);
+                closesocket(client);
+                Sleep(20);
+                tray.stop();
+                closesocket(listen_sock);
+                wsm::runtime::stop_child_processes();
+                wsm::core::log_event(wsm_root, wsm::core::LogLevel::Info, "wsm", "WSM stopped via /api/daemon/shutdown");
+                ExitProcess(0);
+            }
         } else if (method == "GET" && path == "/api/share") {
             resp = http_response(200, "OK", std::string("{\"enabled\":") + (share.enabled() ? "true" : "false") +
                                  ",\"mac_path\":\"~/Windows\"}");
@@ -2323,6 +2371,7 @@ int main() {
         } else if (method == "POST" && path == "/api/apps/check") {
             // The app was opened but no window came (#155): why, in words the user can act on.
             std::string app_id = extract_http_body(req);
+            const bool quiet = query.find("quiet=1") != std::string::npos || query.find("quiet=true") != std::string::npos;
             wsm::runtime::AppBundleInfo info;
             if (!apps.find(app_id, info)) {
                 resp = http_response(404, "Not Found", "{\"ok\":false,\"error\":\"App not found\"}");
@@ -2342,7 +2391,7 @@ int main() {
                         ? info.name + " isn't in macOS 27 yet. CrossMac is bringing your apps over from macOS 26; Settings > macOS shows how far it is."
                         : info.name + " is no longer installed in macOS. Add it again.";
                 else if (reason == "unknown") msg = info.name + " didn't open a window. It may still be starting; try opening it again.";
-                if (!msg.empty() && reason != "running")
+                if (!msg.empty() && reason != "running" && !(quiet && reason == "unknown"))
                     wsm::core::log_event(wsm_root, wsm::core::LogLevel::Warn, "apps", reason + ": " + msg + (detail.empty() ? "" : " [" + detail + "]"));
                 resp = http_response(200, "OK", "{\"ok\":true,\"reason\":\"" + json_escape_str(reason) + "\",\"message\":\"" + json_escape_str(msg) + "\"}");
             }
@@ -2415,7 +2464,7 @@ int main() {
             for (size_t i = 0; i < wins.size(); ++i) {
                 body << "{\"id\":" << wins[i].window_id
                      << ",\"pid\":" << wins[i].pid
-                     << ",\"title\":\"" << wins[i].title << "\""
+                     << ",\"title\":\"" << json_escape_str(wins[i].title) << "\""
                      << ",\"width\":" << wins[i].width
                      << ",\"height\":" << wins[i].height
                      << ",\"frames\":" << wins[i].frames_presented << "}"

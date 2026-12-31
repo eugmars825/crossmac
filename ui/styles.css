@@ -3766,6 +3766,7 @@ html[data-motion-ready="true"] .segmented,
 html[data-motion-ready="true"] .wsm-guided-panel,
 html[data-motion-ready="true"] .wsm-check-item,
 html[data-motion-ready="true"] .whpx-help-card,
+html[data-motion-ready="true"] .engine-update-banner,
 html[data-motion-ready="true"] .provision-blocker,
 html[data-motion-ready="true"] .det-item,
 html[data-motion-ready="true"] .mode-switch-row,
@@ -4076,15 +4077,15 @@ html[data-motion-ready="true"] .consent-box {
 }
 
 .nav-vm-pill[data-state="ready"] {
-  color: var(--badge-success-text, #4ade80);
-  background: var(--badge-success-bg, rgba(34, 197, 94, 0.14));
-  border-color: var(--badge-success-border, rgba(34, 197, 94, 0.3));
+  color: var(--status-success);
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
 }
 
 .nav-vm-pill[data-state="paused"] {
-  color: var(--badge-warning-text, #fbbf24);
-  background: var(--badge-warning-bg, rgba(245, 158, 11, 0.14));
-  border-color: var(--badge-warning-border, rgba(245, 158, 11, 0.3));
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
 }
 
 .coherence-quickbar {
@@ -4294,6 +4295,64 @@ html[data-motion-ready="true"] .consent-box {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.engine-update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--status-warning-bg), var(--status-warning-bg)), var(--surface-popover);
+  border: 1px solid var(--status-warning-border);
+  box-shadow: inset 0 1px 0 var(--glass-edge-highlight), var(--shadow-card);
+  color: var(--text-primary);
+}
+
+.engine-update-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  color: var(--status-warning);
+  flex-shrink: 0;
+}
+
+.engine-update-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.engine-update-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.engine-update-copy strong {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.engine-update-copy span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.engine-update-banner .btn {
+  flex-shrink: 0;
   white-space: nowrap;
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "crossmac",
   "productName": "CrossMac",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Run Mac .dmg and .zip apps on Windows 10/11: instant Zero-VM native bottles for compatible apps, plus a built-in 1-click macOS engine for Swift, AppKit, and Metal apps.",
   "author": "CrossMac Contributors",
   "homepage": "https://github.com/eugmars825/crossmac",

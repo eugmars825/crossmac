@@ -14,6 +14,25 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_WSMD_BASE = "http://127.0.0.1:17421";
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const VALID_GRAPHICS_MODES = new Set(["reims-vgpu", "vmware-svga"]);
+const REQUIRED_ENGINE_FEATURES = Object.freeze([
+  "open-file",
+  "clipboard-files",
+  "finder-drop-copy",
+  "desktop-drop-copy",
+  "daemon-shutdown",
+]);
+
+function readExpectedEngineVersion() {
+  try {
+    const pkgPath = path.join(__dirname, "..", "package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    return String(pkg?.version || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+const EXPECTED_ENGINE_VERSION = readExpectedEngineVersion();
 
 function toGuestWindowsPath(winPath) {
   const raw = String(winPath || "").trim();
@@ -115,17 +134,154 @@ function findWsmdExecutable(wsmInfo) {
   return fs.existsSync(cand) ? cand : null;
 }
 
-async function isWsmdHealthy({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+async function getHealthInfo({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   try {
     const res = await requestWsmd("GET", "/api/health", null, { baseUrl, timeoutMs: 1200 });
-    return res.ok;
+    return {
+      ok: Boolean(res.ok),
+      data: res.ok && res.data && typeof res.data === "object" ? res.data : null,
+    };
   } catch {
-    return false;
+    return { ok: false, data: null };
   }
 }
 
-async function ensureWsmdRunning(wsmInfo, { baseUrl = DEFAULT_WSMD_BASE, maxWaitMs = 8000 } = {}) {
-  if (await isWsmdHealthy({ baseUrl })) return true;
+function isEngineOutdated(healthData, { expectedVersion = EXPECTED_ENGINE_VERSION, expectedWsmdPath = null } = {}) {
+  if (!healthData || typeof healthData !== "object") return true;
+  if (!Array.isArray(healthData.features)) return true;
+  const featureSet = new Set(healthData.features.map((f) => String(f || "").trim()));
+  for (const reqFeature of REQUIRED_ENGINE_FEATURES) {
+    if (!featureSet.has(reqFeature)) return true;
+  }
+  const wantVer = String(expectedVersion || "").trim();
+  if (wantVer) {
+    const gotVer = String(healthData.engine_version || "").trim();
+    if (gotVer !== wantVer) return true;
+  }
+  if (expectedWsmdPath) {
+    const exePath = typeof healthData.exe_path === "string" ? healthData.exe_path.trim() : "";
+    if (exePath && path.resolve(exePath).toLowerCase() !== path.resolve(expectedWsmdPath).toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function isWsmdHealthy({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+  const health = await getHealthInfo({ baseUrl });
+  return health.ok;
+}
+
+async function waitUntilWsmdDown({ baseUrl = DEFAULT_WSMD_BASE, maxWaitMs = 10000 } = {}) {
+  const deadline = Date.now() + Math.max(0, maxWaitMs);
+  while (Date.now() < deadline) {
+    if (!(await isWsmdHealthy({ baseUrl }))) return true;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return !(await isWsmdHealthy({ baseUrl }));
+}
+
+async function shutdownWsmdDaemon({
+  baseUrl = DEFAULT_WSMD_BASE,
+  wsmInfo = null,
+  stopVmFirst = true,
+  maxWaitMs = 10000,
+} = {}) {
+  const isDefaultBase = baseUrl === DEFAULT_WSMD_BASE;
+  if (isDefaultBase && paths.isIsolatedTestMode()) {
+    return { ok: true, stopped: true, skippedIsolatedHost: true, usedLegacyKill: false };
+  }
+
+  const setupRes = await requestWsmd("GET", "/api/setup/progress", null, { baseUrl, timeoutMs: 2000 }).catch(() => null);
+  if (setupRes && setupRes.ok) {
+    const setupState = String(setupRes.data?.state || "idle").toLowerCase();
+    const isProvisioning = Boolean(
+      setupState && setupState !== "idle" && setupState !== "ready" && setupState !== "failed"
+    );
+    if (isProvisioning) {
+      return {
+        ok: false,
+        stopped: false,
+        conflict: true,
+        usedLegacyKill: false,
+        error: "macOS setup is in progress. Wait for setup to finish before restarting the engine.",
+      };
+    }
+  }
+
+  if (stopVmFirst) {
+    await requestWsmd("POST", "/api/vm/stop", "", { baseUrl, timeoutMs: 20000 }).catch(() => null);
+  }
+  const shutRes = await requestWsmd("POST", "/api/daemon/shutdown", "", { baseUrl, timeoutMs: 10000 }).catch(() => null);
+  if (shutRes && shutRes.statusCode === 409) {
+    return {
+      ok: false,
+      stopped: false,
+      conflict: true,
+      usedLegacyKill: false,
+      error: sanitizeRuntimeText(shutRes.data?.error || "macOS setup is in progress. Wait for setup to finish before restarting the engine."),
+    };
+  }
+
+  let down = await waitUntilWsmdDown({ baseUrl, maxWaitMs });
+  let usedLegacyKill = false;
+
+  if (!down && isDefaultBase && !paths.isIsolatedTestMode() && process.platform === "win32") {
+    usedLegacyKill = true;
+    await execFileAsync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", "Get-Process -Name wsmd -ErrorAction SilentlyContinue | Stop-Process -Force"],
+      { windowsHide: true, timeout: 8000 }
+    ).catch(() => null);
+    down = await waitUntilWsmdDown({ baseUrl, maxWaitMs: 4000 });
+  }
+
+  return { ok: down, stopped: down, usedLegacyKill, wsmInfoPresent: Boolean(wsmInfo) };
+}
+
+async function ensureWsmdRunning(wsmInfo, {
+  baseUrl = DEFAULT_WSMD_BASE,
+  maxWaitMs = 8000,
+  autoUpgradeIfStopped = true,
+} = {}) {
+  const health = await getHealthInfo({ baseUrl });
+  if (health.ok) {
+    if (autoUpgradeIfStopped && baseUrl === DEFAULT_WSMD_BASE && !paths.isIsolatedTestMode()) {
+      const expectedWsmdPath = findWsmdExecutable(wsmInfo);
+      if (expectedWsmdPath && isEngineOutdated(health.data, { expectedWsmdPath })) {
+        const [vmRes, setupRes] = await Promise.allSettled([
+          requestWsmd("GET", "/api/vm/status", null, { baseUrl, timeoutMs: 2000 }),
+          requestWsmd("GET", "/api/setup/progress", null, { baseUrl, timeoutMs: 2000 }),
+        ]);
+        const vmOk = vmRes.status === "fulfilled" && vmRes.value.ok;
+        const setupKnown = setupRes.status === "fulfilled" && (setupRes.value.ok || setupRes.value.statusCode === 404);
+        if (vmOk && setupKnown) {
+          const vmData = vmRes.value.data || {};
+          const vmState = String(vmData.state || "").toLowerCase();
+          const vmPid = Number(vmData.pid || 0);
+          const setupState = setupRes.value.ok
+            ? String(setupRes.value.data?.state || "idle").toLowerCase()
+            : "idle";
+          const isProvisioning = Boolean(
+            setupState && setupState !== "idle" && setupState !== "ready" && setupState !== "failed"
+          );
+          const isVmStopped = vmState === "stopped" || ((vmState === "idle" || vmState === "") && vmPid === 0);
+          if (isVmStopped && !isProvisioning) {
+            const shut = await shutdownWsmdDaemon({ baseUrl, wsmInfo, stopVmFirst: false });
+            if (!shut.stopped) return true;
+          } else {
+            return true;
+          }
+        } else {
+          return true;
+        }
+      } else {
+        return true;
+      }
+    } else {
+      return true;
+    }
+  }
   if (baseUrl !== DEFAULT_WSMD_BASE) {
     throw new Error("Mock macOS runtime service is not reachable.");
   }
@@ -151,11 +307,65 @@ async function ensureWsmdRunning(wsmInfo, { baseUrl = DEFAULT_WSMD_BASE, maxWait
   throw new Error("macOS runtime service did not start in time.");
 }
 
-async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
-  const healthy = await isWsmdHealthy({ baseUrl });
-  if (!healthy) {
+async function restartWsmdDaemon(wsmInfo, {
+  baseUrl = DEFAULT_WSMD_BASE,
+  stopVmFirst = true,
+  restartVmIfRunning = false,
+} = {}) {
+  let prevVmState = "";
+  if (restartVmIfRunning) {
+    const vmRes = await requestWsmd("GET", "/api/vm/status", null, { baseUrl, timeoutMs: 2500 }).catch(() => null);
+    prevVmState = String(vmRes?.data?.state || "").toLowerCase();
+  }
+
+  const shut = await shutdownWsmdDaemon({ baseUrl, wsmInfo, stopVmFirst });
+  if (!shut.stopped) {
+    return {
+      ok: false,
+      restarted: false,
+      conflict: Boolean(shut.conflict),
+      error: shut.error || "Could not stop the running macOS engine.",
+      health: null,
+      engineVersion: "",
+      expectedEngineVersion: EXPECTED_ENGINE_VERSION,
+      engineOutdated: true,
+    };
+  }
+
+  if (baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl, autoUpgradeIfStopped: false });
+  }
+
+  const shouldRestartVm = restartVmIfRunning && (
+    prevVmState === "running" ||
+    prevVmState === "ready" ||
+    prevVmState === "paused"
+  );
+  if (shouldRestartVm) {
+    await vmStart({ baseUrl, wsmInfo });
+  }
+
+  const health = await getHealthInfo({ baseUrl });
+  const expectedWsmdPath = baseUrl === DEFAULT_WSMD_BASE ? findWsmdExecutable(wsmInfo) : null;
+  return {
+    ok: true,
+    restarted: true,
+    health: health.data || null,
+    engineVersion: String(health.data?.engine_version || ""),
+    expectedEngineVersion: EXPECTED_ENGINE_VERSION,
+    engineOutdated: isEngineOutdated(health.data, { expectedWsmdPath }),
+  };
+}
+
+async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
+  const health = await getHealthInfo({ baseUrl });
+  if (!health.ok) {
     return {
       serviceRunning: false,
+      health: null,
+      engineVersion: "",
+      expectedEngineVersion: EXPECTED_ENGINE_VERSION,
+      engineOutdated: false,
       vm: null,
       provisionStatus: null,
       windows: [],
@@ -170,6 +380,9 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
       setupProgress: null,
     };
   }
+
+  const expectedWsmdPath = baseUrl === DEFAULT_WSMD_BASE ? findWsmdExecutable(wsmInfo) : null;
+  const engineOutdated = isEngineOutdated(health.data, { expectedWsmdPath });
 
   const [
     vmRes,
@@ -204,6 +417,10 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   const winsRaw = val(winsRes);
   return {
     serviceRunning: true,
+    health: health.data || null,
+    engineVersion: String(health.data?.engine_version || ""),
+    expectedEngineVersion: EXPECTED_ENGINE_VERSION,
+    engineOutdated,
     vm: val(vmRes),
     provisionStatus: val(provRes),
     windows: Array.isArray(winsRaw) ? winsRaw : Array.isArray(winsRaw?.windows) ? winsRaw.windows : [],
@@ -238,10 +455,22 @@ async function vmSleep({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   return res.data || { ok: true };
 }
 
-async function vmStop({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
+async function vmStop({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null } = {}) {
   const res = await requestWsmd("POST", "/api/vm/stop", "", { baseUrl, timeoutMs: 25000 });
   if (!res.ok) {
     throw new Error(res.data?.error || `Failed to stop macOS VM (HTTP ${res.statusCode}).`);
+  }
+  if (baseUrl === DEFAULT_WSMD_BASE && !paths.isIsolatedTestMode()) {
+    try {
+      const health = await getHealthInfo({ baseUrl });
+      const expectedWsmdPath = findWsmdExecutable(wsmInfo);
+      if (health.ok && expectedWsmdPath && isEngineOutdated(health.data, { expectedWsmdPath })) {
+        const shut = await shutdownWsmdDaemon({ baseUrl, wsmInfo, stopVmFirst: false });
+        if (shut.stopped) {
+          await ensureWsmdRunning(wsmInfo, { baseUrl, autoUpgradeIfStopped: false });
+        }
+      }
+    } catch { /* keep successful stop result if background swap fails */ }
   }
   return res.data || { ok: true };
 }
@@ -297,8 +526,8 @@ async function setUiScale(value, { baseUrl = DEFAULT_WSMD_BASE, wsmInfo = null }
     body = "auto";
   } else {
     const pct = Math.trunc(Number(raw));
-    if (!Number.isFinite(pct) || pct < 100 || pct > 200) {
-      throw new Error("UI scale must be 'auto' or an integer between 100 and 200.");
+    if (!Number.isFinite(pct) || pct < 100 || pct > 200 || pct % 25 !== 0) {
+      throw new Error("UI scale must be 'auto' or a multiple of 25 between 100 and 200.");
     }
     body = String(pct);
   }
@@ -636,10 +865,11 @@ async function getProvisionStatus({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   }
 }
 
-async function checkAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE } = {}) {
+async function checkAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE, quiet = false } = {}) {
   const id = String(bundleId || "").trim();
   if (!id) throw new Error("Bundle ID is required to check a macOS app.");
-  const res = await requestWsmd("POST", "/api/apps/check", id, { baseUrl, timeoutMs: 15000 });
+  const apiPath = `/api/apps/check${quiet ? "?quiet=1" : ""}`;
+  const res = await requestWsmd("POST", apiPath, id, { baseUrl, timeoutMs: 15000 });
   if (!res.ok) {
     return {
       ok: false,
@@ -823,9 +1053,15 @@ async function stopRuntimeProcessesInDir(targetDir, { baseUrl = DEFAULT_WSMD_BAS
 
 module.exports = {
   DEFAULT_WSMD_BASE,
+  EXPECTED_ENGINE_VERSION,
+  REQUIRED_ENGINE_FEATURES,
   requestWsmd,
   findWsmdExecutable,
+  getHealthInfo,
+  isEngineOutdated,
   isWsmdHealthy,
+  shutdownWsmdDaemon,
+  restartWsmdDaemon,
   ensureWsmdRunning,
   stopRuntimeProcessesInDir,
   getWsmDaemonSnapshot,

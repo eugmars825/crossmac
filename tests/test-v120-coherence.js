@@ -225,6 +225,238 @@ async function main() {
       }
     });
 
+    await test("v1.2.2 isEngineOutdated, getWsmDaemonSnapshot, shutdownWsmdDaemon, restartWsmdDaemon, checkAppViaWsmd quiet, tray & UI wiring", async () => {
+      assert.equal(wsmDaemon.EXPECTED_ENGINE_VERSION, "1.2.2");
+      assert.deepEqual([...wsmDaemon.REQUIRED_ENGINE_FEATURES], [
+        "open-file",
+        "clipboard-files",
+        "finder-drop-copy",
+        "desktop-drop-copy",
+        "daemon-shutdown",
+      ]);
+
+      const fullFeatures = [...wsmDaemon.REQUIRED_ENGINE_FEATURES];
+      const expectedExe = path.resolve("C:\\CrossMac\\resources\\tools\\macos-engine\\wsmd.exe");
+      assert.equal(wsmDaemon.isEngineOutdated(null), true);
+      assert.equal(wsmDaemon.isEngineOutdated({ ok: true }), true);
+      assert.equal(
+        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.2", features: fullFeatures.slice(0, -1) }),
+        true
+      );
+      assert.equal(
+        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.1", features: fullFeatures }),
+        true
+      );
+      assert.equal(
+        wsmDaemon.isEngineOutdated(
+          { ok: true, engine_version: "1.2.2", features: fullFeatures, exe_path: "C:\\Old\\wsmd.exe" },
+          { expectedWsmdPath: expectedExe }
+        ),
+        true
+      );
+      assert.equal(
+        wsmDaemon.isEngineOutdated(
+          { ok: true, engine_version: "1.2.2", features: fullFeatures, exe_path: expectedExe },
+          { expectedWsmdPath: expectedExe }
+        ),
+        false
+      );
+
+      let healthy = true;
+      let healthPayload = { ok: true, engine_version: "1.2.1", features: ["open-file"] };
+      const callSeq = [];
+      const srv = http.createServer((req, res) => {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => {
+          const body = Buffer.concat(chunks).toString("utf8");
+          callSeq.push(`${req.method} ${req.url}${body ? `:${body}` : ""}`);
+          if (req.url === "/api/health") {
+            if (!healthy) {
+              res.writeHead(503, { "Content-Type": "application/json" });
+              res.end(JSON.stringify({ ok: false }));
+              return;
+            }
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(healthPayload));
+            return;
+          }
+          if (req.url === "/api/vm/status") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ state: "ready" }));
+            return;
+          }
+          if (req.url === "/api/vm/stop") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
+          if (req.url === "/api/daemon/shutdown") {
+            healthy = false;
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
+          if (req.url === "/api/apps/check?quiet=1") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true, reason: "running", message: "" }));
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true }));
+        });
+      });
+
+      const baseUrl = await listenOnLoopback(srv);
+      try {
+        const outdatedSnap = await wsmDaemon.getWsmDaemonSnapshot({ baseUrl });
+        assert.equal(outdatedSnap.serviceRunning, true);
+        assert.equal(outdatedSnap.engineOutdated, true);
+        assert.equal(outdatedSnap.engineVersion, "1.2.1");
+        assert.equal(outdatedSnap.expectedEngineVersion, "1.2.2");
+
+        healthPayload = { ok: true, engine_version: "1.2.2", features: fullFeatures };
+        const freshSnap = await wsmDaemon.getWsmDaemonSnapshot({ baseUrl });
+        assert.equal(freshSnap.engineOutdated, false);
+        assert.equal(freshSnap.engineVersion, "1.2.2");
+
+        const chk = await wsmDaemon.checkAppViaWsmd("com.example.App", { baseUrl, quiet: true });
+        assert.equal(chk.ok, true);
+        assert.ok(callSeq.includes("POST /api/apps/check?quiet=1:com.example.App"));
+
+        const restartSeqStart = callSeq.length;
+        const restarted = await wsmDaemon.restartWsmdDaemon(null, { baseUrl, stopVmFirst: true });
+        assert.equal(restarted.ok, true);
+        assert.equal(restarted.restarted, true);
+        const seqAfter = callSeq.slice(restartSeqStart);
+        const stopIdx = seqAfter.indexOf("POST /api/vm/stop");
+        const shutIdx = seqAfter.indexOf("POST /api/daemon/shutdown");
+        assert.ok(stopIdx >= 0 && shutIdx > stopIdx, `Expected vm/stop before daemon/shutdown, got ${seqAfter.join(" -> ")}`);
+
+        const downSnap = await wsmDaemon.getWsmDaemonSnapshot({ baseUrl });
+        assert.equal(downSnap.serviceRunning, false);
+        assert.equal(downSnap.engineOutdated, false);
+        assert.equal(downSnap.health, null);
+        assert.equal(downSnap.expectedEngineVersion, "1.2.2");
+      } finally {
+        await closeServer(srv);
+      }
+
+      // Round 2 audit regression: 409 Conflict & active provisioning guard in shutdown/restart
+      const conflictCalls = [];
+      let conflictMode = "409";
+      const conflictSrv = http.createServer((req, res) => {
+        conflictCalls.push(`${req.method} ${req.url}`);
+        res.setHeader("Content-Type", "application/json");
+        if (req.url === "/api/health") {
+          res.writeHead(200);
+          res.end(JSON.stringify({ ok: true, engine_version: "1.2.1", features: fullFeatures }));
+          return;
+        }
+        if (req.url === "/api/setup/progress") {
+          res.writeHead(200);
+          res.end(JSON.stringify({ state: conflictMode === "provisioning" ? "downloading" : "idle" }));
+          return;
+        }
+        if (req.url === "/api/daemon/shutdown") {
+          res.writeHead(409);
+          res.end(JSON.stringify({ error: "Setup is busy" }));
+          return;
+        }
+        res.writeHead(200);
+        res.end(JSON.stringify({ ok: true }));
+      });
+      const conflictBase = await listenOnLoopback(conflictSrv);
+      try {
+        const shut409 = await wsmDaemon.shutdownWsmdDaemon({ baseUrl: conflictBase, stopVmFirst: true });
+        assert.equal(shut409.ok, false);
+        assert.equal(shut409.stopped, false);
+        assert.equal(shut409.conflict, true);
+        assert.equal(shut409.usedLegacyKill, false);
+        assert.equal(shut409.error, "Setup is busy");
+
+        const restart409 = await wsmDaemon.restartWsmdDaemon(null, { baseUrl: conflictBase, stopVmFirst: true });
+        assert.equal(restart409.ok, false);
+        assert.equal(restart409.restarted, false);
+        assert.equal(restart409.conflict, true);
+        assert.equal(restart409.error, "Setup is busy");
+
+        conflictCalls.length = 0;
+        conflictMode = "provisioning";
+        const shutProv = await wsmDaemon.shutdownWsmdDaemon({ baseUrl: conflictBase, stopVmFirst: true });
+        assert.equal(shutProv.ok, false);
+        assert.equal(shutProv.stopped, false);
+        assert.equal(shutProv.conflict, true);
+        assert.equal(conflictCalls.includes("POST /api/vm/stop"), false, "Must not stop VM while provisioning");
+        assert.equal(conflictCalls.includes("POST /api/daemon/shutdown"), false, "Must not shutdown daemon while provisioning");
+
+        const restartProv = await wsmDaemon.restartWsmdDaemon(null, { baseUrl: conflictBase, stopVmFirst: true });
+        assert.equal(restartProv.ok, false);
+        assert.equal(restartProv.restarted, false);
+        assert.equal(restartProv.conflict, true);
+      } finally {
+        await closeServer(conflictSrv);
+      }
+
+      let restartClicks = 0;
+      const trayOutdated = trayMenu.buildTrayTemplate({
+        provisioned: true,
+        snapshot: { serviceRunning: true, engineOutdated: true, vm: { state: "ready" } },
+        handlers: { restartEngine: () => { restartClicks += 1; } },
+      });
+      const restartItem = trayOutdated.find((i) => i.label === "Restart Engine (Update Available)");
+      assert.ok(restartItem, "Expected Restart Engine (Update Available) tray item when outdated");
+      restartItem.click();
+      assert.equal(restartClicks, 1);
+
+      const trayFresh = trayMenu.buildTrayTemplate({
+        provisioned: true,
+        snapshot: { serviceRunning: true, engineOutdated: false, vm: { state: "ready" } },
+      });
+      assert.equal(
+        trayFresh.some((i) => i.label === "Restart Engine (Update Available)"),
+        false
+      );
+
+      const trayStopped = trayMenu.buildTrayTemplate({
+        provisioned: true,
+        snapshot: { serviceRunning: false, engineOutdated: true, vm: { state: "stopped" } },
+      });
+      assert.equal(
+        trayStopped.some((i) => i.label === "Restart Engine (Update Available)"),
+        false
+      );
+
+      const root = path.resolve(__dirname, "..");
+      const html = fs.readFileSync(path.join(root, "ui", "index.html"), "utf8");
+      const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
+      const mainSrc = fs.readFileSync(path.join(root, "main.js"), "utf8");
+      for (const id of [
+        "vm-engine-update-banner",
+        "btn-vm-restart-engine",
+        "wsm-engine-update-banner",
+        "btn-wsm-restart-engine",
+      ]) {
+        assert.ok(html.includes(`id="${id}"`), `Missing HTML marker id="${id}"`);
+      }
+      assert.ok(preload.includes("restartWsmEngine"), "Missing restartWsmEngine in preload.js");
+      assert.ok(mainSrc.includes('"wsm-restart-engine"'), "Missing wsm-restart-engine handler in main.js");
+      assert.equal(mainSrc.includes('"system-theme"'), false, "Dead system-theme IPC handler should be removed");
+
+      // Round 1 audit regressions: path traversal guard & UI scale step check
+      assert.throws(() => bottles.resolveBottleDir(""));
+      assert.throws(() => bottles.resolveBottleDir(".."));
+      assert.throws(() => bottles.resolveBottleDir("../outside"));
+      assert.throws(() => bottles.resolveBottleDir("a\\b"));
+      assert.throws(() => bottles.resolveTrashDir("..\\evil"));
+      assert.doesNotThrow(() => bottles.resolveBottleDir("com.example.safe"));
+      await assert.rejects(() => wsmDaemon.setUiScale(130, { baseUrl: "http://127.0.0.1:1" }));
+
+      const css = fs.readFileSync(path.join(root, "ui", "styles.css"), "utf8");
+      assert.equal(css.includes("--badge-success-text"), false, "Use --status-success tokens instead of undefined --badge-success-text");
+      assert.equal(css.includes("--badge-warning-text"), false, "Use --status-warning tokens instead of undefined --badge-warning-text");
+    });
+
     await test("v1.2.1+ UI wiring, shortcuts, alignment classes, .gitattributes, syntax checks, and zero em dashes", async () => {
       const root = path.resolve(__dirname, "..");
       const gitattrsPath = path.join(root, ".gitattributes");

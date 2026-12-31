@@ -50,6 +50,7 @@ const WSM_SCALE_OPTIONS = [
 ];
 
 let lastWsmDaemonSnap = null;
+let engineRestarting = false;
 
 const initialAppearance = api?.initialAppearance || {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
@@ -63,6 +64,7 @@ let welcomeStep = 0;
 let allBottles = [];
 let currentView = "bottles";
 let currentInspection = null;
+let inspectToken = 0;
 let inspectorMode = "native";
 let inspectorRunnerDet = null;
 let currentDetailsBottle = null;
@@ -2372,6 +2374,7 @@ function applyInspectorMode(mode, { moveFocus = false } = {}) {
 
 async function openInspectorForPath(filePath, triggerEl = null) {
   if (!filePath || installing || runningOptional) return;
+  const tok = ++inspectToken;
   if (isModalOpen($("details-overlay"))) {
     closeDetails();
   }
@@ -2412,6 +2415,7 @@ async function openInspectorForPath(filePath, triggerEl = null) {
 
   try {
     const info = await api.inspectDmg(filePath);
+    if (tok !== inspectToken || !isModalOpen($("inspector-overlay"))) return;
     currentInspection = info;
     $("insp-name").textContent = info.appName;
     $("insp-version").textContent = `v${info.version}`;
@@ -2443,13 +2447,16 @@ async function openInspectorForPath(filePath, triggerEl = null) {
     $("insp-details").innerHTML = (info.details || []).map((d) => `<li>${escapeHtml(d)}</li>`).join("");
 
     if (getOptionalRunnerConfig().enabled) {
-      inspectorRunnerDet = await api.detectOptionalRunners().catch(() => null);
+      const det = await api.detectOptionalRunners().catch(() => null);
+      if (tok !== inspectToken || !isModalOpen($("inspector-overlay"))) return;
+      inspectorRunnerDet = det;
     }
     const defaultMode = info.compatibility === "macos-only" && getOptionalRunnerConfig().enabled
       ? "external"
       : "native";
     applyInspectorMode(defaultMode, { moveFocus: true });
   } catch (err) {
+    if (tok !== inspectToken || !isModalOpen($("inspector-overlay"))) return;
     $("insp-mode-bar").hidden = true;
     $("insp-name").textContent = "Could not inspect package";
     $("insp-summary").textContent = "";
@@ -2508,6 +2515,7 @@ function closeInspector() {
     cancelActiveOptionalRunner();
     return;
   }
+  inspectToken += 1;
   closeModal($("inspector-overlay"));
   currentInspection = null;
 }
@@ -3104,6 +3112,63 @@ $("btn-wsm-download").addEventListener("click", async () => {
   }
 });
 
+function formatEngineUpdateDetail(snap) {
+  const base = "An older background engine is still running. Restart the engine to activate one-drag Finder copy and two-way file copy-paste.";
+  if (snap && snap.engineVersion) {
+    const expected = snap.expectedEngineVersion ? `, bundled v${snap.expectedEngineVersion}` : "";
+    return `${base} Running v${snap.engineVersion}${expected}.`;
+  }
+  return base;
+}
+
+function applyWsmDaemonSnapshot(snap) {
+  const showBanner = Boolean(snap?.serviceRunning && snap?.engineOutdated);
+  const detailText = formatEngineUpdateDetail(snap);
+  for (const [bannerId, detailId] of [
+    ["vm-engine-update-banner", "vm-engine-update-detail"],
+    ["wsm-engine-update-banner", "wsm-engine-update-detail"],
+  ]) {
+    const banner = $(bannerId);
+    const detail = $(detailId);
+    if (banner) banner.hidden = !showBanner;
+    if (detail) detail.textContent = detailText;
+  }
+}
+
+async function restartMacOsEngine() {
+  if (engineRestarting) return;
+  if (!api || typeof api.restartWsmEngine !== "function") {
+    toast("Engine restart is unavailable in this build.", { isError: true });
+    return;
+  }
+  engineRestarting = true;
+  const btns = [$("btn-vm-restart-engine"), $("btn-wsm-restart-engine")].filter(Boolean);
+  for (const btn of btns) {
+    btn.disabled = true;
+    btn.textContent = "Restarting engine...";
+  }
+  try {
+    const res = await api.restartWsmEngine();
+    await refreshWsmDaemonUI();
+    if (res && res.ok === false) {
+      toast(`Could not restart engine: ${cleanErr(res.error || "Unknown error")}`, { isError: true });
+    } else {
+      const ver = res?.engineVersion || res?.expectedEngineVersion || "";
+      const verSuffix = ver ? ` (v${ver})` : "";
+      toast(`macOS engine restarted${verSuffix}. Start macOS or launch an app to use one-drag Finder copy.`);
+    }
+  } catch (err) {
+    toast(`Could not restart engine: ${cleanErr(err)}`, { isError: true });
+    await refreshWsmDaemonUI().catch(() => null);
+  } finally {
+    engineRestarting = false;
+    for (const btn of btns) {
+      btn.disabled = false;
+      btn.textContent = "Restart Engine Now";
+    }
+  }
+}
+
 async function refreshWsmDaemonUI() {
   const badge = $("wsm-vm-badge");
   const note = $("wsm-ctrl-note");
@@ -3115,6 +3180,7 @@ async function refreshWsmDaemonUI() {
   try {
     const snap = await api.getWsmDaemonStatus();
     lastWsmDaemonSnap = snap;
+    applyWsmDaemonSnapshot(snap);
     if (!snap || !snap.serviceRunning) {
       badge.className = "badge badge-neutral";
       badge.textContent = "Service idle";
@@ -3186,6 +3252,7 @@ async function refreshWsmDaemonUI() {
 }
 
 function syncCoherenceAndVmUI(snap) {
+  applyWsmDaemonSnapshot(snap);
   const provisioned = Boolean(sysAppsState?.provisioned && !sysAppsState?.engineIncomplete && !sysAppsState?.runtimeMissingVm);
   const serviceRunning = Boolean(snap?.serviceRunning);
   const st = String(snap?.vm?.state || "stopped").toLowerCase();
@@ -3479,6 +3546,8 @@ $("btn-vm-open-desktop")?.addEventListener("click", async () => {
 $("btn-vm-start")?.addEventListener("click", () => runVmPowerAction("start"));
 $("btn-vm-pause")?.addEventListener("click", () => runVmPowerAction("sleep"));
 $("btn-vm-stop")?.addEventListener("click", () => runVmPowerAction("stop"));
+$("btn-vm-restart-engine")?.addEventListener("click", () => restartMacOsEngine());
+$("btn-wsm-restart-engine")?.addEventListener("click", () => restartMacOsEngine());
 $("btn-vm-setup")?.addEventListener("click", (e) => {
   const safariApp = (sysAppsState.apps || []).find((a) => a.id === "com.apple.Safari") || DEFAULT_SYSTEM_APPS[0];
   openSysAppSetupModal({
@@ -3985,6 +4054,17 @@ api.onInstallProgress(({ percent, message }) => {
 
 api.onOpenFile((filePath) => {
   openInspectorForPath(filePath);
+});
+
+api.onWsmEngineRestarted?.((res) => {
+  refreshWsmDaemonUI().catch(() => null);
+  if (res && res.ok === false) {
+    toast(`Could not restart engine: ${cleanErr(res.error || "Unknown error")}`, { isError: true });
+  } else if (res && res.restarted) {
+    const ver = res.engineVersion || res.expectedEngineVersion || "";
+    const verSuffix = ver ? ` (v${ver})` : "";
+    toast(`macOS engine restarted${verSuffix}. Start macOS or launch an app to use one-drag Finder copy.`);
+  }
 });
 
 api.onRunnerLog((chunk) => {

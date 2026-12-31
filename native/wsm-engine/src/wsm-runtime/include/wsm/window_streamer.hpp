@@ -183,6 +183,7 @@ private:
     void restack_host_windows();   // (mu_ held)
     bool lookup(uint64_t host_id, GuestWin& out) const;
     bool focus_guest_window(const GuestWin& window, bool pointer_click = false, int x = 0, int y = 0);
+    bool focus_window_for_drop(uint64_t host_window_id, const GuestWin& fallback, std::string& focus_method);
     void queue_events(const std::string& events_json, bool urgent = true);
 public:
     // Files dropped from File Explorer onto a Mac app's window open in that app. Files on a

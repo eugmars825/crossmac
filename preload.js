@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld("crossmac", {
   getWsmSetupProgress: () => ipcRenderer.invoke("wsm-setup-progress"),
   syncWsmApps: (opts) => ipcRenderer.invoke("sync-wsm-apps", opts || {}),
   getWsmDaemonStatus: () => ipcRenderer.invoke("wsm-daemon-status"),
+  restartWsmEngine: () => ipcRenderer.invoke("wsm-restart-engine"),
   runWsmVmAction: (action) => ipcRenderer.invoke("wsm-vm-action", String(action)),
   setWsmDesktopMode: (opts) => ipcRenderer.invoke("wsm-desktop-mode", opts || {}),
   saveWsmResources: (opts) => ipcRenderer.invoke("wsm-save-resources", opts || {}),
@@ -73,4 +74,5 @@ contextBridge.exposeInMainWorld("crossmac", {
   onOpenFile: (listener) => ipcRenderer.on("open-file", (_e, filePath) => listener(filePath)),
   onRunnerLog: (listener) => ipcRenderer.on("runner-log", (_e, chunk) => listener(chunk)),
   onWsmDownloadProgress: (listener) => ipcRenderer.on("wsm-download-progress", (_e, data) => listener(data)),
+  onWsmEngineRestarted: (listener) => ipcRenderer.on("wsm-engine-restarted", (_e, data) => listener(data)),
 });

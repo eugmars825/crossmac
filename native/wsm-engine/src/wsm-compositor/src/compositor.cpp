@@ -525,14 +525,26 @@ struct RootlessCompositor::Impl {
         switch (msg) {
             case WM_DROPFILES: {
                 HDROP drop = reinterpret_cast<HDROP>(wParam);
+                struct DropGuard {
+                    HDROP h;
+                    ~DropGuard() { if (h) DragFinish(h); }
+                } drop_guard{drop};
                 std::vector<std::wstring> paths;
-                const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
-                for (UINT i = 0; i < count && i < 64; ++i) {
-                    const UINT len = DragQueryFileW(drop, i, nullptr, 0);
-                    std::wstring path(len, L'\0');
-                    if (len && DragQueryFileW(drop, i, path.data(), len + 1)) paths.push_back(path);
+                if (drop) {
+                    const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+                    for (UINT i = 0; i < count && i < 64; ++i) {
+                        const UINT len = DragQueryFileW(drop, i, nullptr, 0);
+                        if (!len || len > 32767) continue;
+                        std::wstring path(len + 1, L'\0');
+                        const UINT got = DragQueryFileW(drop, i, path.data(), len + 1);
+                        if (got > 0 && got <= len) {
+                            path.resize(got);
+                            paths.push_back(std::move(path));
+                        }
+                    }
+                    DragFinish(drop);
+                    drop_guard.h = nullptr;
                 }
-                DragFinish(drop);
                 if (!paths.empty() && self->callbacks.on_files_dropped) self->callbacks.on_files_dropped(wid, paths);
                 return 0;
             }
@@ -937,6 +949,8 @@ struct RootlessCompositor::Impl {
                 DWORD border = 0xFFFFFFFE /*DWMWA_COLOR_NONE*/;
                 DwmSetWindowAttribute(hwnd, 34 /*DWMWA_BORDER_COLOR*/, &border, sizeof(border));
             }
+            ChangeWindowMessageFilterEx(hwnd, WM_DROPFILES, MSGFLT_ALLOW, nullptr);
+            ChangeWindowMessageFilterEx(hwnd, 0x0049, MSGFLT_ALLOW, nullptr);
             DragAcceptFiles(hwnd, TRUE);
             entry->hwnd = hwnd;
             ensure_swapchain(*entry, static_cast<uint32_t>(w), static_cast<uint32_t>(h));

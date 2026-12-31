@@ -46,6 +46,7 @@ function buildTrayTemplate({
   const onOpenSharedFolder = handlers.openSharedFolder || noop;
   const onRevealInFinder = handlers.revealInFinder || noop;
   const onLaunchApp = handlers.launchApp || noop;
+  const onRestartEngine = handlers.restartEngine || noop;
 
   const template = [
     {
@@ -53,6 +54,16 @@ function buildTrayTemplate({
       enabled: false,
     },
   ];
+
+  if (provisioned && snapshot?.serviceRunning && snapshot?.engineOutdated) {
+    template.push(
+      { type: "separator" },
+      {
+        label: "Restart Engine (Update Available)",
+        click: () => onRestartEngine(),
+      }
+    );
+  }
 
   if (provisioned) {
     const running = Boolean(snapshot?.serviceRunning);

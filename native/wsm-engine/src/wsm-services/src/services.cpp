@@ -178,6 +178,11 @@ bool ClipboardBridge::set_host_text(const std::string& utf8_text) {
         return false;
     }
     void* dst = GlobalLock(hMem);
+    if (!dst) {
+        GlobalFree(hMem);
+        CloseClipboard();
+        return false;
+    }
     std::memcpy(dst, w.c_str(), bytes);
     GlobalUnlock(hMem);
     impl_->suppress_next.store(true);

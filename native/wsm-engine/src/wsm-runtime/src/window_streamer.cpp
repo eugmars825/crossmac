@@ -832,12 +832,17 @@ std::string guest_path_of_windows(const std::wstring& path) {
     return "$HOME/Windows/" + std::string(1, static_cast<char>(drive)) + (utf8_rest.empty() ? "" : "/" + utf8_rest);
 }
 
-// A double-quoted zsh word that keeps $HOME live and everything else literal.
+// A double-quoted zsh word that keeps a leading $HOME live and everything else literal.
 std::string dq_home(const std::string& p) {
     std::string o = "\"";
     for (size_t i = 0; i < p.size(); ++i) {
         const char c = p[i];
-        if (c == '$' && p.compare(i, 5, "$HOME") == 0) { o += "$HOME"; i += 4; continue; }
+        if (i == 0 && c == '$' && p.compare(0, 5, "$HOME") == 0 &&
+            (p.size() == 5 || p[5] == '/')) {
+            o += "$HOME";
+            i += 4;
+            continue;
+        }
         if (c == '"' || c == '\\' || c == '$' || c == '`') o += '\\';
         o += c;
     }
@@ -996,19 +1001,23 @@ bool WindowStreamer::write_guest_pasteboard_files(const std::vector<std::string>
         "  var pb = $.NSPasteboard.generalPasteboard;\n"
         "  pb.clearContents();\n"
         "  if (!pb.writeObjects(arr)) return 'ERR:write';\n"
-        "  return 'OK\\n' + home + '\\n' + added.join('\\n');\n"
+        "  return '__WSM_PB_OK__\\n' + home + '\\n' + added.join('\\n');\n"
         "})();\n";
 
     std::string out;
-    const int rc = quick("printf %s '" + b64_encode(jxa) + "' | base64 -D | osascript -l JavaScript -", &out, 20000);
-    if (rc != 0 || out.rfind("OK\n", 0) != 0) {
+    const int rc = quick("printf %s '" + b64_encode(jxa) + "' | base64 -D | osascript -l JavaScript - 2>/dev/null", &out, 20000);
+    const std::string marker = "__WSM_PB_OK__\n";
+    const size_t pos = out.find(marker);
+    if (rc != 0 || pos == std::string::npos) {
+        wsm::core::log_event(root_, wsm::core::LogLevel::Warn, "drop",
+                             "write_guest_pasteboard_files failed (rc=" + std::to_string(rc) + "): " + out.substr(0, 160));
         std::lock_guard<std::mutex> lk(clip_mu_);
         if (last_clip_files_ == expected_clip_files) last_clip_files_ = prev_clip_files;
         return false;
     }
 
     std::vector<std::string> lines;
-    std::istringstream iss(out.substr(3));
+    std::istringstream iss(out.substr(pos + marker.size()));
     for (std::string line; std::getline(iss, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (!line.empty()) lines.push_back(std::move(line));
@@ -1062,7 +1071,11 @@ void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vect
             if (!watching()) return;
             if (share_on) mount_share();
             auto guest_paths = stage_windows_paths_for_guest(list, share_on, "Dropped");
-            if (guest_paths.empty()) return;
+            if (guest_paths.empty()) {
+                wsm::core::log_event(root_, wsm::core::LogLevel::Warn, "drop",
+                                     "desktop drop staging failed for " + std::to_string(list.size()) + " item(s)");
+                return;
+            }
             std::string args;
             for (const auto& p : guest_paths) args += " " + dq_home(p);
             const std::string cmd =
@@ -1086,7 +1099,15 @@ void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vect
                 "fi; "
                 "cp -R -- \"$src\" \"$dst\"; "
                 "done";
-            quick(cmd, nullptr, 120000);
+            const int rc = quick(cmd, nullptr, 120000);
+            if (rc != 0) {
+                wsm::core::log_event(root_, wsm::core::LogLevel::Warn, "drop",
+                                     "desktop drop copy failed (rc=" + std::to_string(rc) + ") for " +
+                                     std::to_string(guest_paths.size()) + " item(s)");
+            } else {
+                wsm::core::log_event(root_, wsm::core::LogLevel::Info, "drop",
+                                     "desktop drop copied " + std::to_string(guest_paths.size()) + " item(s)");
+            }
         }).detach();
         return;
     }
@@ -1100,16 +1121,29 @@ void WindowStreamer::open_dropped_files(uint64_t host_window_id, const std::vect
             if (!watching()) return;
             if (share_on) mount_share();
             auto guest_paths = stage_windows_paths_for_guest(list, share_on, "Dropped");
-            if (guest_paths.empty()) return;
-            if (!write_guest_pasteboard_files(guest_paths)) return;
-            GuestWin target = g;
-            lookup(host_window_id, target);
-            const bool raised = focus_guest_window(target, false);
-            Sleep(raised ? 140 : 280);
+            if (guest_paths.empty()) {
+                wsm::core::log_event(root_, wsm::core::LogLevel::Warn, "drop",
+                                     "finder drop staging failed for " + std::to_string(list.size()) + " item(s)");
+                return;
+            }
+            if (!write_guest_pasteboard_files(guest_paths)) {
+                wsm::core::log_event(root_, wsm::core::LogLevel::Warn, "drop",
+                                     "finder drop pasteboard write failed for " + std::to_string(guest_paths.size()) + " item(s)");
+                return;
+            }
+            std::string focus_method = "none";
+            focus_window_for_drop(host_window_id, g, focus_method);
+            Sleep(180);
             queue_events("E{\"type\":\"key\",\"data\":{\"down\":true,\"key\":{\"type\":\"qcode\",\"data\":\"meta_l\"}}}");
+            Sleep(35);
             queue_events("E{\"type\":\"key\",\"data\":{\"down\":true,\"key\":{\"type\":\"qcode\",\"data\":\"v\"}}}");
+            Sleep(35);
             queue_events("E{\"type\":\"key\",\"data\":{\"down\":false,\"key\":{\"type\":\"qcode\",\"data\":\"v\"}}}");
+            Sleep(25);
             queue_events("E{\"type\":\"key\",\"data\":{\"down\":false,\"key\":{\"type\":\"qcode\",\"data\":\"meta_l\"}}}");
+            wsm::core::log_event(root_, wsm::core::LogLevel::Info, "drop",
+                                 "finder drop pasted " + std::to_string(guest_paths.size()) +
+                                 " item(s) (focus=" + focus_method + ")");
         }).detach();
         return;
     }
@@ -1273,6 +1307,21 @@ void WindowStreamer::stop() {
 }
 
 std::string WindowStreamer::debug_json() const {
+    auto json_esc = [](const std::string& s) {
+        std::string out;
+        out.reserve(s.size() + 8);
+        for (unsigned char c : s) {
+            switch (c) {
+                case '"': out += "\\\""; break;
+                case '\\': out += "\\\\"; break;
+                case '\n': out += "\\n"; break;
+                case '\r': break;
+                case '\t': out += "\\t"; break;
+                default: if (c >= 0x20) out.push_back(static_cast<char>(c)); break;
+            }
+        }
+        return out;
+    };
     std::lock_guard<std::mutex> lk(mu_);
     std::ostringstream o;
     o << "[";
@@ -1280,7 +1329,7 @@ std::string WindowStreamer::debug_json() const {
     for (auto& [wid, g] : wins_) {
         o << (first ? "" : ",") << "{\"wid\":" << wid << ",\"pid\":" << g.pid << ",\"layer\":" << g.layer << ",\"z\":" << g.z
           << ",\"x\":" << g.x << ",\"y\":" << g.y << ",\"w\":" << g.w << ",\"h\":" << g.h << ",\"missing\":" << g.missing << ",\"covered\":" << g.covered_rects
-          << ",\"menu\":" << (g.menubar_child ? 1 : 0) << ",\"trim\":" << g.trim_l << ",\"bundle\":\"" << g.bundle << "\",\"identity_sent\":" << (g.created ? "true" : "false") << "}";
+          << ",\"menu\":" << (g.menubar_child ? 1 : 0) << ",\"trim\":" << g.trim_l << ",\"bundle\":\"" << json_esc(g.bundle) << "\",\"identity_sent\":" << (g.created ? "true" : "false") << "}";
         first = false;
     }
     o << "]";
@@ -1590,8 +1639,18 @@ void WindowStreamer::watch_loop() {
                                     fs::remove(local_tar, rec);
                                     continue;
                                 }
+                                const fs::path extract_dir = slot_dir / (L".extract-" + std::to_wstring(idx));
+                                std::error_code edc;
+                                fs::remove_all(extract_dir, edc);
+                                edc.clear();
+                                fs::create_directories(extract_dir, edc);
+                                if (edc) {
+                                    std::error_code rec;
+                                    fs::remove(local_tar, rec);
+                                    continue;
+                                }
                                 std::wstring cmd = L"C:\\Windows\\System32\\tar.exe -xf \"" + local_tar.wstring() +
-                                                   L"\" -C \"" + slot_dir.wstring() + L"\"";
+                                                   L"\" -C \"" + extract_dir.wstring() + L"\"";
                                 STARTUPINFOW si{}; si.cb = sizeof(si);
                                 PROCESS_INFORMATION pi{};
                                 bool tar_ok = false;
@@ -1610,10 +1669,22 @@ void WindowStreamer::watch_loop() {
                                 }
                                 std::error_code rec;
                                 fs::remove(local_tar, rec);
-                                if (!tar_ok) continue;
-                                const fs::path extracted = slot_dir / w_base;
+                                if (!tar_ok) {
+                                    fs::remove_all(extract_dir, rec);
+                                    continue;
+                                }
+                                const fs::path raw_extracted = extract_dir / w_base;
                                 std::error_code eec;
-                                if (fs::exists(extracted, eec) && !eec) win_paths.push_back(extracted.wstring());
+                                if (fs::exists(raw_extracted, eec) && !eec) {
+                                    const std::wstring final_leaf = collision_safe_child(slot_dir, safe_leaf);
+                                    const fs::path dst_dir = slot_dir / final_leaf;
+                                    std::error_code mec;
+                                    fs::rename(raw_extracted, dst_dir, mec);
+                                    if (!mec && fs::exists(dst_dir, eec) && !eec) {
+                                        win_paths.push_back(dst_dir.wstring());
+                                    }
+                                }
+                                fs::remove_all(extract_dir, rec);
                             }
                         }
                         if (!win_paths.empty()) {
@@ -2046,6 +2117,52 @@ bool WindowStreamer::focus_guest_window(const GuestWin& g, bool pointer_click, i
         last_raise_pid_ = 0; last_raise_ms_ = now;
         std::thread([this, bundle = g.bundle] { quick(gui_open_command(bundle), nullptr, 15000); }).detach();
     }
+    return false;
+}
+
+bool WindowStreamer::focus_window_for_drop(uint64_t host_window_id, const GuestWin& fallback, std::string& focus_method) {
+    GuestWin target = fallback;
+    lookup(host_window_id, target);
+    std::vector<FocusBounds> windows;
+    int sw = 0, sh = 0;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        for (const auto& [wid, w] : wins_) {
+            if (wid != kMenuBarWid) windows.push_back({w.x, w.y, w.w, w.h, w.z});
+        }
+        sw = screen_w_;
+        sh = screen_h_;
+    }
+    auto pt = visible_title_point({target.x, target.y, target.w, target.h, target.z}, windows, sw, sh);
+    bool raised_via_open = false;
+    if (!pt && !target.bundle.empty()) {
+        quick(gui_open_command(target.bundle), nullptr, 15000);
+        raised_via_open = true;
+        Sleep(220);
+        target = fallback;
+        lookup(host_window_id, target);
+        windows.clear();
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            for (const auto& [wid, w] : wins_) {
+                if (wid != kMenuBarWid) windows.push_back({w.x, w.y, w.w, w.h, w.z});
+            }
+            sw = screen_w_;
+            sh = screen_h_;
+        }
+        pt = visible_title_point({target.x, target.y, target.w, target.h, target.z}, windows, sw, sh);
+    }
+    if (pt) {
+        last_raise_pid_ = target.pid;
+        last_raise_ms_ = now_ms();
+        queue_abs(pt->first, pt->second);
+        queue_events("E{\"type\":\"btn\",\"data\":{\"down\":true,\"button\":\"left\"}}");
+        Sleep(25);
+        queue_events("E{\"type\":\"btn\",\"data\":{\"down\":false,\"button\":\"left\"}}");
+        focus_method = raised_via_open ? "open-then-title-click" : "title-click";
+        return true;
+    }
+    focus_method = raised_via_open ? "open-only" : "none";
     return false;
 }
 

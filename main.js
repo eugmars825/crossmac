@@ -121,7 +121,7 @@ async function refreshTrayMenu() {
   const wsmInfo = optionalRunner.findOptionalWsm();
   const provisioned = Boolean(wsmInfo?.provisioned);
   const snapshot = provisioned
-    ? await wsmDaemon.getWsmDaemonSnapshot().catch(() => null)
+    ? await wsmDaemon.getWsmDaemonSnapshot({ wsmInfo }).catch(() => null)
     : null;
   if (!tray || tray.isDestroyed()) return;
   const template = trayMenu.buildTrayTemplate({
@@ -132,6 +132,15 @@ async function refreshTrayMenu() {
     handlers: {
       showWindow: () => focusMainWindow(),
       quit: () => app.quit(),
+      restartEngine: async () => {
+        const info = optionalRunner.findOptionalWsm();
+        const res = await wsmDaemon.restartWsmdDaemon(info, { stopVmFirst: true }).catch((err) => ({
+          ok: false,
+          error: err?.message || String(err),
+        }));
+        refreshTrayMenu().catch(() => null);
+        sendToWindow("wsm-engine-restarted", res);
+      },
       setDesktopMode: async (enabled) => {
         await wsmDaemon.setDesktopMode(Boolean(enabled), { wsmInfo: optionalRunner.findOptionalWsm() }).catch(() => null);
         refreshTrayMenu().catch(() => null);
@@ -144,7 +153,7 @@ async function refreshTrayMenu() {
         const info = optionalRunner.findOptionalWsm();
         if (action === "start") await wsmDaemon.vmStart({ wsmInfo: info }).catch(() => null);
         else if (action === "sleep") await wsmDaemon.vmSleep().catch(() => null);
-        else if (action === "stop") await wsmDaemon.vmStop().catch(() => null);
+        else if (action === "stop") await wsmDaemon.vmStop({ wsmInfo: info }).catch(() => null);
         refreshTrayMenu().catch(() => null);
       },
       setShare: async (enabled) => {
@@ -419,7 +428,7 @@ ipcMain.handle("toggle-shortcuts", (_event, bottleId, flags) => {
 });
 
 ipcMain.handle("open-bottle-folder", async (_event, bottleId) => {
-  const target = path.join(paths.bottlesDir(), String(bottleId));
+  const target = bottles.resolveBottleDir(String(bottleId));
   if (fs.existsSync(target)) await shell.openPath(target);
   return { ok: true };
 });
@@ -467,8 +476,6 @@ ipcMain.handle("save-settings", (_event, changes) => {
   }
   return saved;
 });
-
-ipcMain.handle("system-theme", () => nativeTheme.shouldUseDarkColors ? "dark" : "light");
 
 ipcMain.handle("detect-optional-runners", async () => {
   const cfg = bottles.readSettings().optionalRunner;
@@ -574,7 +581,13 @@ ipcMain.handle("sync-wsm-apps", async (_event, opts) => {
 });
 
 ipcMain.handle("wsm-daemon-status", async () => {
-  return wsmDaemon.getWsmDaemonSnapshot();
+  return wsmDaemon.getWsmDaemonSnapshot({ wsmInfo: optionalRunner.findOptionalWsm() });
+});
+
+ipcMain.handle("wsm-restart-engine", async () => {
+  const res = await wsmDaemon.restartWsmdDaemon(optionalRunner.findOptionalWsm(), { stopVmFirst: true });
+  refreshTrayMenu().catch(() => null);
+  return res;
 });
 
 ipcMain.handle("wsm-vm-action", async (_event, action) => {
@@ -583,7 +596,7 @@ ipcMain.handle("wsm-vm-action", async (_event, action) => {
   let res;
   if (act === "start") res = await wsmDaemon.vmStart({ wsmInfo });
   else if (act === "sleep") res = await wsmDaemon.vmSleep();
-  else if (act === "stop") res = await wsmDaemon.vmStop();
+  else if (act === "stop") res = await wsmDaemon.vmStop({ wsmInfo });
   else throw new Error(`Unknown macOS VM action: ${act}`);
   refreshTrayMenu().catch(() => null);
   return res;

@@ -217,6 +217,17 @@
             </div>
             <p class="vm-card-meta" id="vm-view-meta">Switch between Coherence separate windows and Mac Desktop, pause to 0% CPU, or share files directly across Windows and macOS.</p>
 
+            <div class="engine-update-banner" id="vm-engine-update-banner" role="region" aria-label="macOS engine update" hidden>
+              <span class="engine-update-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+              </span>
+              <div class="engine-update-copy">
+                <strong>Newer macOS engine ready</strong>
+                <span id="vm-engine-update-detail">An older background engine is still running. Restart the engine to activate one-drag Finder copy and two-way file copy-paste.</span>
+              </div>
+              <button class="btn btn-primary btn-compact" id="btn-vm-restart-engine" type="button">Restart Engine Now</button>
+            </div>
+
             <div class="vm-mode-row">
               <div class="segmented" role="group" aria-label="macOS window mode">
                 <button class="seg-btn active" id="btn-vm-coherence" type="button" aria-pressed="true">Coherence</button>
@@ -598,6 +609,17 @@
                     </div>
                   </div>
                   <p class="wsm-ctrl-note" id="wsm-ctrl-note">macOS runtime service is idle (zero background RAM). Click Start VM or launch a macOS app to wake it.</p>
+
+                  <div class="engine-update-banner" id="wsm-engine-update-banner" role="region" aria-label="macOS engine update" hidden>
+                    <span class="engine-update-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9 0 4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                    </span>
+                    <div class="engine-update-copy">
+                      <strong>Newer macOS engine ready</strong>
+                      <span id="wsm-engine-update-detail">An older background engine is still running. Restart the engine to activate one-drag Finder copy and two-way file copy-paste.</span>
+                    </div>
+                    <button class="btn btn-primary btn-compact" id="btn-wsm-restart-engine" type="button">Restart Engine Now</button>
+                  </div>
 
                   <label class="toggle-switch" for="wsm-desktop-mode">
                     <span class="toggle-control">

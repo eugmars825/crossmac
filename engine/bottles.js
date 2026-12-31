@@ -27,6 +27,31 @@ function sanitizeId(raw) {
     .slice(0, 80) || "mac-app";
 }
 
+function resolveChildDir(rootDir, rawId, label = "ID") {
+  const id = String(rawId ?? "").trim();
+  if (!id || id === "." || id === ".." || /[\\/:*\0]/.test(id)) {
+    throw new Error(`Invalid ${label}: ${id || "empty"}`);
+  }
+  const rootResolved = path.resolve(rootDir);
+  const childResolved = path.resolve(rootResolved, id);
+  const prefix = rootResolved.endsWith(path.sep) ? rootResolved : `${rootResolved}${path.sep}`;
+  const inside = process.platform === "win32"
+    ? childResolved.toLowerCase().startsWith(prefix.toLowerCase())
+    : childResolved.startsWith(prefix);
+  if (!inside || path.dirname(childResolved).toLowerCase() !== rootResolved.toLowerCase()) {
+    throw new Error(`Invalid ${label}: path escapes storage directory.`);
+  }
+  return childResolved;
+}
+
+function resolveBottleDir(bottleId) {
+  return resolveChildDir(paths.bottlesDir(), bottleId, "bottle ID");
+}
+
+function resolveTrashDir(trashId) {
+  return resolveChildDir(paths.trashDir(), trashId, "trash ID");
+}
+
 function dirSizeBytes(dir) {
   let total = 0;
   try {
@@ -299,7 +324,7 @@ async function installFromDmg(dmgPath, options = {}, onProgress = () => {}, nati
 }
 
 function launchBottle(bottleId, extraEnv = {}, onRunnerLog = () => {}) {
-  const bottleDir = path.join(paths.bottlesDir(), bottleId);
+  const bottleDir = resolveBottleDir(bottleId);
   const manifestPath = path.join(bottleDir, "bottle.json");
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Bottle not found: ${bottleId}`);
@@ -493,7 +518,7 @@ function setBottleMode(bottleId, mode) {
   if (mode !== "native" && mode !== "external") {
     throw new Error(`Invalid launch mode: ${mode}`);
   }
-  const bottleDir = path.join(paths.bottlesDir(), bottleId);
+  const bottleDir = resolveBottleDir(bottleId);
   const manifestPath = path.join(bottleDir, "bottle.json");
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Bottle not found: ${bottleId}`);
@@ -509,14 +534,14 @@ function setBottleMode(bottleId, mode) {
 }
 
 function uninstallBottle(bottleId) {
-  const bottleDir = path.join(paths.bottlesDir(), bottleId);
+  const bottleDir = resolveBottleDir(bottleId);
   const manifestPath = path.join(bottleDir, "bottle.json");
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Bottle not found: ${bottleId}`);
   }
   const meta = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  const trashId = `${bottleId}-${Date.now()}`;
-  const trashPath = path.join(paths.trashDir(), trashId);
+  const trashId = `${path.basename(bottleDir)}-${Date.now()}`;
+  const trashPath = resolveTrashDir(trashId);
   fs.mkdirSync(paths.trashDir(), { recursive: true });
   try {
     fs.renameSync(bottleDir, trashPath);
@@ -536,13 +561,13 @@ function uninstallBottle(bottleId) {
 }
 
 async function restoreBottle(trashId, restoreShortcuts = { desktop: true, startMenu: true }) {
-  const trashPath = path.join(paths.trashDir(), trashId);
+  const trashPath = resolveTrashDir(trashId);
   const manifestPath = path.join(trashPath, "bottle.json");
   if (!fs.existsSync(manifestPath)) {
     throw new Error("Trashed bottle is no longer available.");
   }
   const meta = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  const targetDir = path.join(paths.bottlesDir(), meta.id);
+  const targetDir = resolveBottleDir(meta.id);
   fs.mkdirSync(paths.bottlesDir(), { recursive: true });
   if (fs.existsSync(targetDir)) {
     try {
@@ -560,7 +585,7 @@ async function restoreBottle(trashId, restoreShortcuts = { desktop: true, startM
 }
 
 async function toggleShortcuts(bottleId, flags) {
-  const bottleDir = path.join(paths.bottlesDir(), bottleId);
+  const bottleDir = resolveBottleDir(bottleId);
   const bottle = hydrateBottle(bottleDir);
   if (!bottle) throw new Error(`Bottle not found: ${bottleId}`);
   await applyShortcutsForBottle(bottle, {
@@ -622,7 +647,7 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
           if (!app || typeof app !== "object") continue;
           const appId = String(app.id || "").trim();
           if (appId && !appId.toLowerCase().startsWith("com.apple.")) {
-            const chk = await wsmDaemon.checkAppViaWsmd(appId, { baseUrl: daemonBaseUrl }).catch(() => null);
+            const chk = await wsmDaemon.checkAppViaWsmd(appId, { baseUrl: daemonBaseUrl, quiet: true }).catch(() => null);
             if (chk && chk.reason === "missing") {
               missingIds.push(appId);
               await wsmDaemon.removeAppViaWsmd(appId, { baseUrl: daemonBaseUrl }).catch(() => null);
@@ -738,7 +763,7 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
     let entries = [];
     try { entries = fs.readdirSync(paths.bottlesDir(), { withFileTypes: true }); } catch { entries = []; }
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || entry.name.startsWith(".staging-") || entry.name.startsWith(".prev-")) continue;
       const manifestPath = path.join(paths.bottlesDir(), entry.name, "bottle.json");
       if (!fs.existsSync(manifestPath)) continue;
       let meta;
@@ -769,6 +794,8 @@ async function syncWsmAppsToBottles(options = {}, nativeImage = null, injectedAp
 module.exports = {
   VALID_WINDOW_MATERIALS,
   normalizeWindowMaterial,
+  resolveBottleDir,
+  resolveTrashDir,
   readSettings,
   saveSettings,
   listBottles,

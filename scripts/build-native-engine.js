@@ -163,6 +163,13 @@ function main() {
     fs.mkdirSync(d, { recursive: true });
   }
 
+  const pkgPath = path.join(REPO_ROOT, "package.json");
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+  const pkgVersion = String(pkg.version || "0.0.0").trim();
+  if (!/^[0-9A-Za-z.+-]+$/.test(pkgVersion)) {
+    throw new Error(`Invalid package.json version: ${pkgVersion}`);
+  }
+
   const incFlags = INCLUDE_DIRS.map((d) => `/I${q(d)}`).join(" ");
   const clBase = [
     "/nologo",
@@ -178,6 +185,7 @@ function main() {
     "/DWIN32_LEAN_AND_MEAN",
     "/DUNICODE",
     "/D_UNICODE",
+    `/DCROSSMAC_ENGINE_VERSION=\\"${pkgVersion}\\"`,
     incFlags,
   ].join(" ");
 
@@ -310,6 +318,7 @@ function main() {
   const upstream = readUpstreamMeta();
   const manifest = {
     name: "CrossMac bundled native macOS runtime engine",
+    engineVersion: pkgVersion,
     ...upstream,
     compiler,
     builtAt: new Date().toISOString(),
