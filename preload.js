@@ -68,6 +68,10 @@ contextBridge.exposeInMainWorld("crossmac", {
   revealWindowsDrivesInFinder: () => ipcRenderer.invoke("wsm-reveal-windows-drives"),
   openFilesInBottle: (bottleId, filePaths) => ipcRenderer.invoke("open-files-in-bottle", String(bottleId), Array.isArray(filePaths) ? filePaths.map(String) : []),
   copyFilesToShared: (filePaths) => ipcRenderer.invoke("copy-files-to-shared", Array.isArray(filePaths) ? filePaths.map(String) : []),
+  getAppUpdateState: () => ipcRenderer.invoke("app-get-update-state"),
+  checkAppUpdate: () => ipcRenderer.invoke("app-check-update"),
+  downloadAndInstallAppUpdate: (opts) => ipcRenderer.invoke("app-download-install-update", opts || {}),
+  cancelAppUpdateDownload: () => ipcRenderer.invoke("app-cancel-update-download"),
   openExternalUrl: (url) => ipcRenderer.invoke("open-external-url", String(url)),
   getSettings: () => ipcRenderer.invoke("get-settings"),
   saveSettings: (changes) => ipcRenderer.invoke("save-settings", changes),
@@ -79,4 +83,6 @@ contextBridge.exposeInMainWorld("crossmac", {
   onRunnerLog: (listener) => ipcRenderer.on("runner-log", (_e, chunk) => listener(chunk)),
   onWsmDownloadProgress: (listener) => ipcRenderer.on("wsm-download-progress", (_e, data) => listener(data)),
   onWsmEngineRestarted: (listener) => ipcRenderer.on("wsm-engine-restarted", (_e, data) => listener(data)),
+  onAppUpdateProgress: (listener) => ipcRenderer.on("app-update-progress", (_e, data) => listener(data)),
+  onAppUpdateAvailable: (listener) => ipcRenderer.on("app-update-available", (_e, data) => listener(data)),
 });

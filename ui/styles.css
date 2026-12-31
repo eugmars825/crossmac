@@ -4488,3 +4488,70 @@ html[data-motion-ready="true"] .consent-box {
 html[data-motion-ready="true"] .wsm-password-value {
   transition: background-color 220ms var(--ease-out-expo), border-color 180ms ease, color 180ms ease;
 }
+
+/* v1.2.2: In-App CrossMac Updates */
+.nav-update-pill {
+  font-size: 10.5px;
+  font-weight: 620;
+  padding: 1px 6px;
+  color: var(--action-primary-text);
+  background: var(--action-glass-soft-bg);
+  border-color: var(--action-glass-soft-border);
+}
+
+#setting-card-updates .setting-head-row {
+  align-items: center;
+}
+
+#setting-card-updates .toggle-switch {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.app-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-update-actions .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.app-update-notes {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-track);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.app-update-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--status-error-bg), var(--status-error-bg)), var(--surface-popover);
+  border: 1px solid var(--status-error-border);
+  color: var(--status-error);
+  font-size: 12.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+@media (max-width: 900px) {
+  #setting-card-updates .setting-head-row {
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+}
+
+html[data-motion-ready="true"] .app-update-notes,
+html[data-motion-ready="true"] .app-update-error,
+html[data-motion-ready="true"] .nav-update-pill {
+  transition: background-color 220ms var(--ease-out-expo), border-color 180ms ease, color 180ms ease;
+}

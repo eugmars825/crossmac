@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
+const appUpdater = require("./engine/app-updater");
 const bottles = require("./engine/bottles");
 const { inspectMacPackage } = require("./engine/inspector");
 const optionalRunner = require("./engine/optional-runner");
@@ -81,6 +82,28 @@ let tray = null;
 let isQuitting = false;
 let pendingOpenPath = extractOpenPath(process.argv);
 let wsmDownloadInFlight = false;
+let appUpdateInFlight = false;
+let appUpdateAbort = null;
+let lastAppUpdateInfo = null;
+let appUpdateStartupScheduled = false;
+
+function scheduleStartupUpdateCheck() {
+  if (appUpdateStartupScheduled || SMOKE || paths.isIsolatedTestMode()) return;
+  appUpdateStartupScheduled = true;
+  const timer = setTimeout(async () => {
+    try {
+      if (bottles.readSettings().autoCheckUpdates !== true) return;
+      const info = await appUpdater.checkForCrossMacUpdate().catch(() => null);
+      if (info && info.ok) {
+        lastAppUpdateInfo = info;
+        if (info.updateAvailable) {
+          sendToWindow("app-update-available", info);
+        }
+      }
+    } catch { /* ignore background update check errors */ }
+  }, 4000);
+  timer.unref?.();
+}
 
 function getSharedFolderPath() {
   return path.join(paths.getHome(), "shared");
@@ -278,6 +301,7 @@ function createWindow() {
       if (shown || !win || win.isDestroyed()) return;
       shown = true;
       win.show();
+      scheduleStartupUpdateCheck();
     };
     win.once("ready-to-show", reveal);
     win.webContents.once("did-finish-load", reveal);
@@ -509,11 +533,83 @@ ipcMain.handle("cancel-optional-runner", () => optionalRunner.cancelOptionalRunn
 ipcMain.handle("open-external-url", async (_event, rawUrl) => {
   const allowed = new Set(Object.values(optionalRunner.UPSTREAM_LINKS));
   const url = String(rawUrl || "");
-  if (!allowed.has(url)) {
+  if (!allowed.has(url) && !appUpdater.isAllowedReleaseUrl(url)) {
     throw new Error("External link is not allowed.");
   }
   await shell.openExternal(url);
   return { ok: true };
+});
+
+ipcMain.handle("app-get-update-state", () => ({
+  currentVersion: appUpdater.CURRENT_VERSION,
+  lastCheck: lastAppUpdateInfo,
+  downloading: appUpdateInFlight,
+}));
+
+ipcMain.handle("app-check-update", async () => {
+  try {
+    const info = await appUpdater.checkForCrossMacUpdate();
+    if (info && info.ok) {
+      lastAppUpdateInfo = info;
+    }
+    return info;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err?.message || String(err),
+      currentVersion: appUpdater.CURRENT_VERSION,
+      checkedAt: Date.now(),
+    };
+  }
+});
+
+ipcMain.handle("app-download-install-update", async (_event, opts) => {
+  if (appUpdateInFlight) {
+    throw new Error("A CrossMac update download is already in progress.");
+  }
+  appUpdateInFlight = true;
+  const controller = new AbortController();
+  appUpdateAbort = controller;
+  try {
+    let releaseInfo = lastAppUpdateInfo;
+    if (!releaseInfo || !releaseInfo.setupAsset) {
+      releaseInfo = await appUpdater.checkForCrossMacUpdate({ signal: controller.signal });
+      if (releaseInfo && releaseInfo.ok) {
+        lastAppUpdateInfo = releaseInfo;
+      }
+    }
+    if (!releaseInfo?.setupAsset?.url) {
+      throw new Error("No Windows installer asset was found on the latest release.");
+    }
+    const res = await appUpdater.downloadCrossMacUpdate({
+      releaseInfo,
+      onProgress: (p) => sendToWindow("app-update-progress", p),
+      signal: controller.signal,
+    });
+    if (opts?.launch === false) {
+      return { ...res, launched: false };
+    }
+    const launchRes = appUpdater.launchCrossMacInstaller(res.filePath);
+    if (launchRes.launched) {
+      const quitTimer = setTimeout(() => {
+        isQuitting = true;
+        app.quit();
+      }, 450);
+      quitTimer.unref?.();
+    }
+    return { ...res, launched: Boolean(launchRes.launched) };
+  } finally {
+    appUpdateInFlight = false;
+    appUpdateAbort = null;
+  }
+});
+
+ipcMain.handle("app-cancel-update-download", () => {
+  if (appUpdateAbort) {
+    appUpdateAbort.abort();
+    return { ok: true, canceled: true };
+  }
+  return { ok: true, canceled: false };
 });
 
 ipcMain.handle("get-system-apps", () => optionalRunner.getSystemAppsCatalog());

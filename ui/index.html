@@ -56,9 +56,10 @@
 
         <div class="nav-group">
           <span class="nav-group-label" id="nav-lbl-system">System</span>
-          <button class="nav-item" data-view="settings" type="button" title="Settings">
+          <button class="nav-item" id="nav-settings" data-view="settings" type="button" title="Settings">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
             <span class="nav-label">Settings</span>
+            <span class="nav-count nav-update-pill" id="nav-settings-update-pill" hidden>Update</span>
           </button>
         </div>
       </nav>
@@ -485,6 +486,38 @@
               <p>Replay the 4-step quick tour of Zero-VM bottles, optional macOS mode, and glass settings.</p>
             </div>
             <button class="btn btn-secondary" id="btn-open-welcome" type="button">Open tutorial</button>
+          </div>
+
+          <div class="setting-card setting-card-stack" id="setting-card-updates">
+            <div class="setting-head-row">
+              <div class="setting-info">
+                <div class="setting-title-row">
+                  <h2>CrossMac updates</h2>
+                  <span class="badge badge-neutral" id="app-update-badge">v1.2.2</span>
+                </div>
+                <p id="app-update-status">Check GitHub Releases for new CrossMac versions and install in one click.</p>
+              </div>
+              <label class="toggle-switch" for="opt-auto-update">
+                <span class="toggle-control">
+                  <input type="checkbox" role="switch" id="opt-auto-update" checked>
+                  <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                </span>
+                <span class="toggle-label">Check on startup</span>
+              </label>
+            </div>
+
+            <div class="app-update-actions">
+              <button class="btn btn-secondary" id="btn-app-check-update" type="button">Check for Updates</button>
+              <button class="btn btn-primary btn-progress" id="btn-app-install-update" type="button" hidden>
+                <span class="btn-fill" id="app-update-fill" aria-hidden="true"></span>
+                <span class="btn-label" id="app-update-install-label">Download &amp; Install</span>
+              </button>
+              <button class="btn btn-secondary" id="btn-app-cancel-update" type="button" hidden>Cancel</button>
+              <button class="btn btn-secondary" id="btn-app-release-notes" type="button" hidden>Release Notes</button>
+            </div>
+
+            <div class="app-update-notes" id="app-update-notes" hidden></div>
+            <div class="app-update-error" id="app-update-error" role="alert" hidden></div>
           </div>
 
           <div class="setting-card setting-card-stack" id="opt-runner-card">

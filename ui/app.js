@@ -60,6 +60,12 @@ let wsmPasswordRevealToken = 0;
 let wsmPasswordRevealing = false;
 let wsmPasswordCopying = false;
 let wsmPasswordSaving = false;
+let lastAppUpdateInfo = null;
+let appUpdateCurrentVersion = "";
+let appUpdateChecking = false;
+let appUpdateDownloading = false;
+let appUpdateCanceling = false;
+let appUpdateNotifiedVersion = "";
 
 const initialAppearance = api?.initialAppearance || {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
@@ -114,6 +120,7 @@ let settings = {
   createStartMenuShortcut: true,
   sidebarCollapsed: false,
   welcomeCompleted: false,
+  autoCheckUpdates: true,
   optionalRunner: { enabled: false, provider: "auto", customCommand: "" },
 };
 
@@ -899,6 +906,7 @@ function switchView(view) {
     requestAnimationFrame(() => syncSegmentedThumbsIn($("view-settings")));
     refreshSystemStatus();
     refreshWsmPasswordStatus().catch(() => null);
+    refreshAppUpdateState().catch(() => null);
     const cfg = getOptionalRunnerConfig();
     if (cfg.enabled && (cfg.provider === "auto" || cfg.provider === "wsm")) {
       probeWsmHostUI();
@@ -4394,6 +4402,280 @@ api.onWsmEngineRestarted?.((res) => {
   }
 });
 
+/* v1.2.2: In-App CrossMac Updates */
+function setAppUpdateControlsState() {
+  const checkBtn = $("btn-app-check-update");
+  const installBtn = $("btn-app-install-update");
+  const cancelBtn = $("btn-app-cancel-update");
+  if (checkBtn) {
+    checkBtn.disabled = appUpdateChecking || appUpdateDownloading;
+    checkBtn.textContent = appUpdateChecking ? "Checking..." : "Check for Updates";
+  }
+  if (installBtn) {
+    installBtn.disabled = appUpdateChecking || appUpdateDownloading;
+  }
+  if (cancelBtn) {
+    cancelBtn.hidden = !appUpdateDownloading;
+    cancelBtn.disabled = appUpdateCanceling;
+    cancelBtn.textContent = appUpdateCanceling ? "Canceling..." : "Cancel";
+  }
+}
+
+function applyAppUpdateInfo(info, { announce = false } = {}) {
+  const badge = $("app-update-badge");
+  const statusEl = $("app-update-status");
+  const pill = $("nav-settings-update-pill");
+  const installBtn = $("btn-app-install-update");
+  const installFill = $("app-update-fill");
+  const installLabel = $("app-update-install-label");
+  const notesBtn = $("btn-app-release-notes");
+  const notesEl = $("app-update-notes");
+  const errEl = $("app-update-error");
+
+  if (!info || typeof info !== "object") {
+    if (badge && appUpdateCurrentVersion) {
+      badge.className = "badge badge-neutral";
+      badge.textContent = `v${appUpdateCurrentVersion}`;
+    }
+    setAppUpdateControlsState();
+    return;
+  }
+
+  if (info.currentVersion) {
+    appUpdateCurrentVersion = String(info.currentVersion);
+  }
+
+  if (info.ok === false) {
+    const msg = cleanErr(info.error || "Could not check for updates.");
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = msg;
+    }
+    if (badge) {
+      badge.className = "badge badge-warning";
+      badge.innerHTML = `${ICONS.warn}Check failed`;
+    }
+    if (statusEl) {
+      statusEl.textContent = "Could not reach GitHub Releases. Try again later.";
+    }
+    setAppUpdateControlsState();
+    return;
+  }
+
+  lastAppUpdateInfo = info;
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+
+  const hasUpdate = Boolean(info.updateAvailable);
+  if (pill) {
+    pill.hidden = !hasUpdate;
+  }
+
+  if (notesBtn) {
+    notesBtn.hidden = !info.releaseUrl;
+  }
+
+  if (hasUpdate) {
+    const verLabel = info.latestVersion ? `v${info.latestVersion}` : "New version";
+    if (badge) {
+      badge.className = "badge badge-success";
+      badge.innerHTML = `${ICONS.check}${escapeHtml(verLabel)} available`;
+    }
+    if (statusEl) {
+      const currentTxt = info.currentVersion ? ` (you have v${info.currentVersion})` : "";
+      statusEl.textContent = `CrossMac ${verLabel} is ready to download and install${currentTxt}.`;
+    }
+    if (installBtn) {
+      installBtn.hidden = !info.setupAsset?.url;
+      if (!appUpdateDownloading && installFill && installLabel) {
+        installFill.style.width = "0%";
+        installLabel.textContent = `Download & Install ${verLabel}`;
+      }
+    }
+    if (notesEl) {
+      if (info.notes) {
+        notesEl.hidden = false;
+        notesEl.textContent = info.notes;
+      } else {
+        notesEl.hidden = true;
+        notesEl.textContent = "";
+      }
+    }
+    if (announce && info.latestVersion && appUpdateNotifiedVersion !== info.latestVersion) {
+      appUpdateNotifiedVersion = info.latestVersion;
+      toast(`CrossMac v${info.latestVersion} is available in Settings.`);
+    }
+  } else {
+    const verLabel = info.currentVersion ? `v${info.currentVersion}` : (appUpdateCurrentVersion ? `v${appUpdateCurrentVersion}` : "Current");
+    if (badge) {
+      badge.className = "badge badge-neutral";
+      badge.textContent = `${verLabel} · Up to date`;
+    }
+    if (statusEl) {
+      const checkedTxt = info.checkedAt ? ` Last checked ${fmtRel(info.checkedAt).toLowerCase()}.` : "";
+      statusEl.textContent = `You are running the latest version of CrossMac.${checkedTxt}`;
+    }
+    if (installBtn) {
+      installBtn.hidden = true;
+    }
+    if (notesEl) {
+      notesEl.hidden = true;
+      notesEl.textContent = "";
+    }
+  }
+
+  setAppUpdateControlsState();
+}
+
+async function refreshAppUpdateState() {
+  if (!api || typeof api.getAppUpdateState !== "function") return null;
+  try {
+    const state = await api.getAppUpdateState();
+    if (!state || typeof state !== "object") return null;
+    if (state.currentVersion) {
+      appUpdateCurrentVersion = String(state.currentVersion);
+    }
+    appUpdateDownloading = Boolean(state.downloading);
+    if (state.lastCheck) {
+      applyAppUpdateInfo(state.lastCheck, { announce: false });
+    } else {
+      applyAppUpdateInfo(null, { announce: false });
+    }
+    return state;
+  } catch {
+    return null;
+  }
+}
+
+$("opt-auto-update")?.addEventListener("change", async (e) => {
+  const input = e.currentTarget;
+  const next = Boolean(input.checked);
+  try {
+    settings = await api.saveSettings({ autoCheckUpdates: next });
+    toast(next ? "CrossMac will check for updates on startup" : "Startup update checks disabled");
+  } catch (err) {
+    input.checked = !next;
+    toast(`Could not save update preference: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+$("btn-app-check-update")?.addEventListener("click", async () => {
+  if (appUpdateChecking || appUpdateDownloading || !api?.checkAppUpdate) return;
+  appUpdateChecking = true;
+  const errEl = $("app-update-error");
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+  setAppUpdateControlsState();
+  try {
+    const info = await api.checkAppUpdate();
+    applyAppUpdateInfo(info, { announce: false });
+    if (info?.ok && info.updateAvailable) {
+      toast(`CrossMac v${info.latestVersion} is available.`);
+    } else if (info?.ok) {
+      toast("CrossMac is up to date.");
+    } else if (info?.error) {
+      toast(`Update check failed: ${cleanErr(info.error)}`, { isError: true });
+    }
+  } catch (err) {
+    applyAppUpdateInfo({ ok: false, error: cleanErr(err) }, { announce: false });
+    toast(`Update check failed: ${cleanErr(err)}`, { isError: true });
+  } finally {
+    appUpdateChecking = false;
+    setAppUpdateControlsState();
+  }
+});
+
+$("btn-app-install-update")?.addEventListener("click", async () => {
+  if (appUpdateDownloading || !api?.downloadAndInstallAppUpdate) return;
+  appUpdateDownloading = true;
+  appUpdateCanceling = false;
+  const installFill = $("app-update-fill");
+  const installLabel = $("app-update-install-label");
+  const errEl = $("app-update-error");
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+  if (installFill) installFill.style.width = "2%";
+  if (installLabel) installLabel.textContent = "Preparing download...";
+  setAppUpdateControlsState();
+  try {
+    const res = await api.downloadAndInstallAppUpdate();
+    if (installFill) installFill.style.width = "100%";
+    if (res?.launched) {
+      if (installLabel) installLabel.textContent = "Launching installer...";
+      toast(`CrossMac v${res.version || ""} downloaded. Launching installer...`);
+    } else {
+      if (installLabel) installLabel.textContent = `Ready (v${res?.version || ""})`;
+      toast(`CrossMac v${res?.version || ""} downloaded and verified.`);
+    }
+  } catch (err) {
+    const msg = cleanErr(err);
+    if (installFill) installFill.style.width = "0%";
+    const verLabel = lastAppUpdateInfo?.latestVersion ? ` v${lastAppUpdateInfo.latestVersion}` : "";
+    if (installLabel) installLabel.textContent = `Download & Install${verLabel}`;
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = msg;
+    }
+    toast(appUpdateCanceling || /canceled/i.test(msg) ? "Update download canceled." : `Update failed: ${msg}`, {
+      isError: !(appUpdateCanceling || /canceled/i.test(msg)),
+    });
+  } finally {
+    appUpdateDownloading = false;
+    appUpdateCanceling = false;
+    setAppUpdateControlsState();
+  }
+});
+
+$("btn-app-cancel-update")?.addEventListener("click", async () => {
+  if (!appUpdateDownloading || appUpdateCanceling || !api?.cancelAppUpdateDownload) return;
+  appUpdateCanceling = true;
+  setAppUpdateControlsState();
+  try {
+    await api.cancelAppUpdateDownload();
+  } catch { /* ignore cancel errors */ }
+});
+
+$("btn-app-release-notes")?.addEventListener("click", async () => {
+  const url = lastAppUpdateInfo?.releaseUrl;
+  if (!url || !api?.openExternalUrl) return;
+  try {
+    await api.openExternalUrl(url);
+  } catch (err) {
+    toast(`Could not open release notes: ${cleanErr(err)}`, { isError: true });
+  }
+});
+
+api.onAppUpdateProgress?.((p) => {
+  if (!p || typeof p !== "object") return;
+  const installBtn = $("btn-app-install-update");
+  const installFill = $("app-update-fill");
+  const installLabel = $("app-update-install-label");
+  if (installBtn && installBtn.hidden) installBtn.hidden = false;
+  const pct = Math.min(100, Math.max(0, Number(p.percent || 0)));
+  if (installFill) installFill.style.width = `${pct}%`;
+  if (installLabel) {
+    if (p.phase === "verifying") {
+      installLabel.textContent = "Verifying SHA-256...";
+    } else if (p.phase === "ready") {
+      installLabel.textContent = `Installer ready (v${p.version || ""})`;
+    } else {
+      installLabel.textContent = `Downloading ${pct}%...`;
+    }
+  }
+});
+
+api.onAppUpdateAvailable?.((info) => {
+  if (info && info.ok) {
+    applyAppUpdateInfo(info, { announce: true });
+  }
+});
+
 api.onRunnerLog((chunk) => {
   const el = $("insp-runner-log");
   el.hidden = false;
@@ -4716,6 +4998,7 @@ $("btn-empty-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.c
   applySidebarCollapsed(Boolean(settings.sidebarCollapsed));
   $("opt-desktop").checked = settings.createDesktopShortcut !== false;
   $("opt-startmenu").checked = settings.createStartMenuShortcut !== false;
+  if ($("opt-auto-update")) $("opt-auto-update").checked = settings.autoCheckUpdates !== false;
   if ($("vm-keep-in-tray")) $("vm-keep-in-tray").checked = Boolean(settings.keepInTrayOnClose);
   renderOptionalRunnerSettings();
   renderSystemApps();
@@ -4725,7 +5008,7 @@ $("btn-empty-welcome")?.addEventListener("click", (e) => openWelcomeModal(0, e.c
       syncSegmentedThumbsIn(document);
     });
   });
-  await Promise.all([refreshBottles(), refreshSystemStatus(), refreshSystemApps(), refreshWsmPasswordStatus()]);
+  await Promise.all([refreshBottles(), refreshSystemStatus(), refreshSystemApps(), refreshWsmPasswordStatus(), refreshAppUpdateState()]);
   autoSyncWsmAppsIfRunning().catch(() => null);
   if (
     !initialAppearance.isSmoke &&

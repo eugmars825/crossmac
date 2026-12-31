@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
@@ -10,6 +11,7 @@ const path = require("node:path");
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "crossmac-v120-test-"));
 process.env.CROSSMAC_HOME = tmpHome;
 
+const appUpdater = require("../engine/app-updater");
 const wsmDaemon = require("../engine/wsm-daemon");
 const wsmPassword = require("../engine/wsm-password");
 const trayMenu = require("../engine/tray-menu");
@@ -733,6 +735,7 @@ async function main() {
         "main.js",
         "preload.js",
         "package.json",
+        "engine/app-updater.js",
         "engine/optional-runner.js",
         "engine/wsm-daemon.js",
         "engine/wsm-password.js",
@@ -759,6 +762,342 @@ async function main() {
         const text = fs.readFileSync(full, "utf8");
         assert.equal(text.includes("\u2014"), false, `Unexpected em dash in ${rel}`);
       }
+    });
+
+    await test("app-updater SemVer, SHA256 parsing, URL allowlist, mock HTTP check/download/verify/reuse/cancel, launcher, autoCheckUpdates, and UI/IPC wiring", async () => {
+      assert.equal(appUpdater.normalizeVersion("v1.2.3"), "1.2.3");
+      assert.equal(appUpdater.normalizeVersion(" V2.0.0-rc.1 "), "2.0.0-rc.1");
+
+      assert.equal(appUpdater.compareVersions("1.2.2", "1.2.2"), 0);
+      assert.equal(appUpdater.compareVersions("v1.2.3", "1.2.2"), 1);
+      assert.equal(appUpdater.compareVersions("1.2.2", "1.2.3"), -1);
+      assert.equal(appUpdater.compareVersions("1.2.3-rc.1", "1.2.3"), -1);
+      assert.equal(appUpdater.compareVersions("1.2.3", "1.2.3-rc.1"), 1);
+      assert.equal(appUpdater.compareVersions("1.2.3-rc.2", "1.2.3-rc.10"), -1);
+      assert.equal(appUpdater.compareVersions("1.2.3-alpha", "1.2.3-1"), 1);
+      assert.equal(appUpdater.compareVersions("1.2.3+build.1", "1.2.3+build.2"), 0);
+
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://github.com/eugmars825/crossmac/releases"), true);
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://github.com/eugmars825/crossmac/releases/tag/v1.2.3-rc.1"), true);
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://github.com/other/repo/releases/tag/v1.2.3"), false);
+      assert.equal(appUpdater.isAllowedReleaseUrl("http://github.com/eugmars825/crossmac/releases"), false);
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://github.com/eugmars825/crossmac/releases/tag/v1.2.3?x=1"), false);
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://github.com/eugmars825/crossmac/releases/tag/."), false);
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://github.com/eugmars825/crossmac/releases/tag/.."), false);
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://github.com/eugmars825/crossmac/releases/tag/v1..2"), false);
+      assert.equal(appUpdater.isAllowedReleaseUrl("https://evil.example/releases"), false);
+
+      // BUG-1 regression: traversal and credentialed URLs must fail locally before any network I/O
+      await assert.rejects(() => appUpdater.downloadCrossMacUpdate({
+        releaseInfo: {
+          latestVersion: "1.2.3",
+          setupAsset: {
+            name: "CrossMac-1.2.3-win-x64-Setup.exe",
+            url: "https://github.com/eugmars825/crossmac/releases/download/../../other/repo/raw/main/evil.exe",
+            size: 100,
+          },
+        },
+        destDir: path.join(tmpHome, "updates-traversal"),
+        allowTestOrigin: false,
+      }), /outside official GitHub Releases/i);
+      await assert.rejects(() => appUpdater.downloadCrossMacUpdate({
+        releaseInfo: {
+          latestVersion: "1.2.3",
+          setupAsset: {
+            name: "CrossMac-1.2.3-win-x64-Setup.exe",
+            url: "https://user:pass@github.com/eugmars825/crossmac/releases/download/v1.2.3/CrossMac-1.2.3-win-x64-Setup.exe",
+            size: 100,
+          },
+        },
+        destDir: path.join(tmpHome, "updates-creds"),
+        allowTestOrigin: false,
+      }), /embedded credentials/i);
+      await assert.rejects(() => appUpdater.checkForCrossMacUpdate({
+        currentVersion: "1.2.2",
+        apiUrl: "https://user:pass@api.github.com/repos/eugmars825/crossmac/releases/latest",
+        allowTestOrigin: false,
+      }), /embedded credentials/i);
+
+      const sampleHash = "a".repeat(64);
+      const upperHash = "B".repeat(64);
+      const sums = [
+        "# comment line",
+        `${sampleHash}  CrossMac-1.2.3-win-x64-Setup.exe`,
+        `${upperHash} *CrossMac-1.2.3-win-x64-Portable.zip`,
+        `${"c".repeat(64)}  evil/Other.exe`,
+      ].join("\n");
+      assert.equal(appUpdater.parseSha256ForFile(sums, "crossmac-1.2.3-win-x64-setup.exe"), sampleHash);
+      assert.equal(appUpdater.parseSha256ForFile(sums, "CrossMac-1.2.3-win-x64-Portable.zip"), "b".repeat(64));
+      assert.equal(appUpdater.parseSha256ForFile(sums, "Other.exe"), null);
+      assert.equal(appUpdater.parseSha256ForFile(sums, "Missing.exe"), null);
+
+      // Existing settings.json without autoCheckUpdates must default to true
+      const cfgPath = path.join(tmpHome, "settings.json");
+      fs.writeFileSync(cfgPath, JSON.stringify({ theme: "dark" }), "utf8");
+      assert.equal(bottles.readSettings().autoCheckUpdates, true);
+      assert.equal(bottles.saveSettings({ autoCheckUpdates: false }).autoCheckUpdates, false);
+      assert.equal(bottles.readSettings().autoCheckUpdates, false);
+      assert.equal(bottles.saveSettings({ theme: "dark" }).autoCheckUpdates, false);
+      assert.equal(bottles.saveSettings({ autoCheckUpdates: true }).autoCheckUpdates, true);
+
+      const installerBytes = Buffer.from("MZ-fake-crossmac-installer-payload-v123");
+      const installerSha = crypto.createHash("sha256").update(installerBytes).digest("hex");
+      const setupName = "CrossMac-1.2.3-win-x64-Setup.exe";
+      const portableName = "CrossMac-1.2.3-win-x64-Portable.zip";
+      let releaseMode = "available";
+      let checksumMode = "valid";
+      let downloadHits = 0;
+
+      const srv = http.createServer((req, res) => {
+        const base = `http://127.0.0.1:${srv.address().port}`;
+        if (req.url === "/api/releases/latest") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          if (releaseMode === "draft") {
+            res.end(JSON.stringify({ draft: true, tag_name: "v1.2.3", assets: [] }));
+            return;
+          }
+          const tag = releaseMode === "uptodate" ? "v1.2.2" : "v1.2.3";
+          res.end(JSON.stringify({
+            draft: false,
+            tag_name: tag,
+            name: `CrossMac ${tag}`,
+            html_url: releaseMode === "badurl"
+              ? "https://evil.example/release"
+              : `https://github.com/eugmars825/crossmac/releases/tag/${tag}`,
+            published_at: "2026-12-31T12:00:00Z",
+            body: "## What's New\n- Faster updates\u2014safe SHA-256 check\n- [Notes](https://example.com)",
+            assets: [
+              { name: setupName, browser_download_url: `${base}/dl/${setupName}`, size: installerBytes.length },
+              { name: portableName, browser_download_url: `${base}/dl/${portableName}`, size: 1234 },
+              { name: "SHA256SUMS.txt", browser_download_url: `${base}/dl/SHA256SUMS.txt`, size: 128 },
+            ],
+          }));
+          return;
+        }
+        if (req.url === "/dl/SHA256SUMS.txt") {
+          res.writeHead(200, { "Content-Type": "text/plain" });
+          if (checksumMode === "mismatch") {
+            res.end(`${"0".repeat(64)}  ${setupName}\n`);
+          } else if (checksumMode === "missing") {
+            res.end(`${installerSha}  OtherFile.exe\n`);
+          } else {
+            res.end(`${installerSha}  ${setupName}\n`);
+          }
+          return;
+        }
+        if (req.url === `/dl/${setupName}`) {
+          downloadHits += 1;
+          res.writeHead(200, {
+            "Content-Type": "application/octet-stream",
+            "Content-Length": String(installerBytes.length),
+          });
+          res.end(installerBytes);
+          return;
+        }
+        res.writeHead(404);
+        res.end("not found");
+      });
+
+      const baseUrl = await listenOnLoopback(srv);
+      const updatesDir = path.join(tmpHome, "updates-test");
+      try {
+        // Security check: disallow loopback without allowTestOrigin
+        await assert.rejects(() => appUpdater.checkForCrossMacUpdate({
+          currentVersion: "1.2.2",
+          apiUrl: `${baseUrl}/api/releases/latest`,
+          allowTestOrigin: false,
+        }));
+
+        // Update available
+        const info = await appUpdater.checkForCrossMacUpdate({
+          currentVersion: "1.2.2",
+          apiUrl: `${baseUrl}/api/releases/latest`,
+          allowTestOrigin: true,
+        });
+        assert.equal(info.ok, true);
+        assert.equal(info.updateAvailable, true);
+        assert.equal(info.latestVersion, "1.2.3");
+        assert.equal(info.setupAsset.name, setupName);
+        assert.equal(info.portableAsset.name, portableName);
+        assert.equal(info.checksumAsset.name, "SHA256SUMS.txt");
+        assert.equal(info.notes.includes("\u2014"), false);
+        assert.ok(info.notes.includes("Faster updates"));
+        assert.equal(info.releaseUrl, "https://github.com/eugmars825/crossmac/releases/tag/v1.2.3");
+
+        // Bad html_url falls back to CROSSMAC_RELEASES_PAGE
+        releaseMode = "badurl";
+        const badUrlInfo = await appUpdater.checkForCrossMacUpdate({
+          currentVersion: "1.2.2",
+          apiUrl: `${baseUrl}/api/releases/latest`,
+          allowTestOrigin: true,
+        });
+        assert.equal(badUrlInfo.releaseUrl, appUpdater.CROSSMAC_RELEASES_PAGE);
+
+        // Up to date
+        releaseMode = "uptodate";
+        const upToDate = await appUpdater.checkForCrossMacUpdate({
+          currentVersion: "1.2.2",
+          apiUrl: `${baseUrl}/api/releases/latest`,
+          allowTestOrigin: true,
+        });
+        assert.equal(upToDate.updateAvailable, false);
+
+        // Draft rejected
+        releaseMode = "draft";
+        await assert.rejects(() => appUpdater.checkForCrossMacUpdate({
+          currentVersion: "1.2.2",
+          apiUrl: `${baseUrl}/api/releases/latest`,
+          allowTestOrigin: true,
+        }), /draft/i);
+
+        // Download + SHA-256 verify
+        const phases = [];
+        const dl1 = await appUpdater.downloadCrossMacUpdate({
+          releaseInfo: info,
+          destDir: updatesDir,
+          allowTestOrigin: true,
+          onProgress: (p) => phases.push(p.phase),
+        });
+        assert.equal(dl1.ok, true);
+        assert.equal(dl1.verifiedSha256, true);
+        assert.equal(dl1.sha256, installerSha);
+        assert.equal(dl1.reusedDownload, false);
+        assert.equal(downloadHits, 1);
+        assert.ok(phases.includes("downloading"));
+        assert.ok(phases.includes("verifying"));
+        assert.ok(phases.includes("ready"));
+        assert.equal(fs.existsSync(dl1.filePath), true);
+        assert.equal(fs.existsSync(`${dl1.filePath}.part`), false);
+
+        // Reuse verified download
+        const dl2 = await appUpdater.downloadCrossMacUpdate({
+          releaseInfo: info,
+          destDir: updatesDir,
+          allowTestOrigin: true,
+        });
+        assert.equal(dl2.ok, true);
+        assert.equal(dl2.reusedDownload, true);
+        assert.equal(downloadHits, 1);
+
+        // Missing checksum entry rejected
+        checksumMode = "missing";
+        await assert.rejects(() => appUpdater.downloadCrossMacUpdate({
+          releaseInfo: info,
+          destDir: updatesDir,
+          allowTestOrigin: true,
+        }), /Release checksum file does not list this installer\./);
+
+        // Mismatch deletes .part
+        checksumMode = "mismatch";
+        const mismatchDir = path.join(tmpHome, "updates-mismatch");
+        await assert.rejects(() => appUpdater.downloadCrossMacUpdate({
+          releaseInfo: info,
+          destDir: mismatchDir,
+          allowTestOrigin: true,
+        }), /SHA-256 verification failed/);
+        assert.equal(fs.existsSync(path.join(mismatchDir, setupName)), false);
+        assert.equal(fs.existsSync(path.join(mismatchDir, `${setupName}.part`)), false);
+
+        // Traversal / non-exe filenames rejected
+        await assert.rejects(() => appUpdater.downloadCrossMacUpdate({
+          releaseInfo: { ...info, setupAsset: { ...info.setupAsset, name: "../evil.exe" } },
+          destDir: updatesDir,
+          allowTestOrigin: true,
+        }));
+        await assert.rejects(() => appUpdater.downloadCrossMacUpdate({
+          releaseInfo: { ...info, setupAsset: { ...info.setupAsset, name: "Setup.msi" } },
+          destDir: updatesDir,
+          allowTestOrigin: true,
+        }));
+
+        // Launcher guards + detached spawn
+        assert.throws(() => appUpdater.launchCrossMacInstaller(path.join(updatesDir, "..", "outside.exe"), { updatesDir }));
+        const nonExe = path.join(updatesDir, "notes.txt");
+        fs.writeFileSync(nonExe, "hi", "utf8");
+        assert.throws(() => appUpdater.launchCrossMacInstaller(nonExe, { updatesDir }));
+        assert.throws(() => appUpdater.launchCrossMacInstaller(path.join(updatesDir, "missing.exe"), { updatesDir }));
+
+        let spawnCall = null;
+        let unreffed = false;
+        let errHandlerBound = false;
+        const launchRes = appUpdater.launchCrossMacInstaller(dl1.filePath, {
+          updatesDir,
+          spawnFn: (cmd, args, opts) => {
+            spawnCall = { cmd, args, opts };
+            return {
+              on: (evt) => { if (evt === "error") errHandlerBound = true; },
+              unref: () => { unreffed = true; },
+            };
+          },
+        });
+        assert.equal(launchRes.ok, true);
+        assert.equal(launchRes.launched, true);
+        assert.equal(spawnCall.cmd, path.resolve(dl1.filePath));
+        assert.deepEqual(spawnCall.args, []);
+        assert.equal(spawnCall.opts.detached, true);
+        assert.equal(spawnCall.opts.stdio, "ignore");
+        assert.equal(errHandlerBound, true);
+        assert.equal(unreffed, true);
+      } finally {
+        await closeServer(srv);
+      }
+
+      // UI / IPC / Preload markers
+      const root = path.resolve(__dirname, "..");
+      const html = fs.readFileSync(path.join(root, "ui", "index.html"), "utf8");
+      const css = fs.readFileSync(path.join(root, "ui", "styles.css"), "utf8");
+      const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
+      const mainSrc = fs.readFileSync(path.join(root, "main.js"), "utf8");
+      const appSrc = fs.readFileSync(path.join(root, "ui", "app.js"), "utf8");
+
+      for (const id of [
+        "nav-settings",
+        "nav-settings-update-pill",
+        "setting-card-updates",
+        "app-update-badge",
+        "app-update-status",
+        "opt-auto-update",
+        "btn-app-check-update",
+        "btn-app-install-update",
+        "app-update-fill",
+        "app-update-install-label",
+        "btn-app-cancel-update",
+        "btn-app-release-notes",
+        "app-update-notes",
+        "app-update-error",
+      ]) {
+        assert.ok(html.includes(`id="${id}"`), `Missing HTML marker id="${id}"`);
+      }
+      for (const cls of [".nav-update-pill", ".app-update-actions", ".app-update-notes", ".app-update-error"]) {
+        assert.ok(css.includes(cls), `Missing CSS selector ${cls}`);
+      }
+      for (const fn of [
+        "getAppUpdateState",
+        "checkAppUpdate",
+        "downloadAndInstallAppUpdate",
+        "cancelAppUpdateDownload",
+        "onAppUpdateProgress",
+        "onAppUpdateAvailable",
+      ]) {
+        assert.ok(preload.includes(fn), `Missing preload API ${fn}`);
+      }
+      for (const ch of [
+        '"app-check-update"',
+        '"app-get-update-state"',
+        '"app-download-install-update"',
+        '"app-cancel-update-download"',
+        '"app-update-available"',
+        '"app-update-progress"',
+        "isAllowedReleaseUrl",
+      ]) {
+        assert.ok(mainSrc.includes(ch), `Missing main.js marker ${ch}`);
+      }
+      assert.ok(appSrc.includes("applyAppUpdateInfo"), "Missing applyAppUpdateInfo in ui/app.js");
+      assert.ok(appSrc.includes("onAppUpdateProgress"), "Missing onAppUpdateProgress wiring in ui/app.js");
+      assert.ok(appSrc.includes("onAppUpdateAvailable"), "Missing onAppUpdateAvailable wiring in ui/app.js");
+      assert.ok(appSrc.includes("getAppUpdateState"), "Missing getAppUpdateState wiring in ui/app.js");
+      assert.equal(mainSrc.includes("opts?.releaseInfo"), false, "main.js must not trust renderer-supplied opts?.releaseInfo");
+      assert.equal(appSrc.includes("downloadAndInstallAppUpdate({ releaseInfo"), false, "ui/app.js must not pass untrusted releaseInfo");
     });
 
     console.log(`\nALL ${passed} TESTS PASSED`);
