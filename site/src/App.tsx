@@ -1159,22 +1159,34 @@ export function App() {
               </div>
 
               <div className="hero-window-stage">
-                <button
-                  type="button"
-                  className="hero-shot-btn"
-                  data-hero-lightbox
-                  aria-label={`Inspect full-size CrossMac window: ${heroShot.label}`}
-                  onClick={(e) => openLightbox(heroShot.id, e.currentTarget)}
-                >
-                  <img
-                    src={heroShot.src}
-                    alt={heroShot.alt}
-                    width={1120}
-                    height={740}
-                    fetchPriority="high"
-                    className="hero-shot-img"
+                <div className="hero-reel-card">
+                  <video
+                    className="hero-reel-video"
+                    src="./media/crossmac-demo-16x9.mp4"
+                    poster={heroShot.src}
+                    autoPlay={!prefersReducedMotion}
+                    loop
+                    muted
+                    playsInline
+                    controls
+                    preload="metadata"
+                    aria-label="CrossMac v1.2.2 16:9 3D showcase reel demonstrating Mode 1 Zero-VM native bottles, Mode 2 built-in macOS engine, and Windows 11 Sheer Glass"
                   />
-                </button>
+                  <div className="hero-reel-bar">
+                    <span className="hero-reel-caption">
+                      15s 16:9 Showcase Reel | Mode 1 Zero-VM Native Bottles &amp; Mode 2 Built-in macOS Engine
+                    </span>
+                    <button
+                      type="button"
+                      className="hero-reel-inspect-btn"
+                      data-hero-lightbox
+                      aria-label={`Inspect full-size CrossMac window: ${heroShot.label}`}
+                      onClick={(e) => openLightbox(heroShot.id, e.currentTarget)}
+                    >
+                      Inspect Static Capture
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -1876,7 +1888,8 @@ export function App() {
                     <li><a className="footer-col-link" href="https://github.com/eugmars825/crossmac/releases">Releases</a></li>
                     <li><a className="footer-col-link" href="https://github.com/eugmars825/crossmac/blob/main/DESIGN.md">DESIGN.md</a></li>
                     <li><a className="footer-col-link" href="https://github.com/eugmars825/crossmac/blob/main/docs/WSM_INTEGRATION.md">WSM Architecture</a></li>
-                    <li><a className="footer-col-link" href="https://eugmars825.github.io/">All Projects</a></li>
+                    <li><a className="footer-col-link" href="https://eugmars.pages.dev/">All Projects</a></li>
+                    <li><a className="footer-col-link" href="/robots.txt">robots.txt</a></li>
                   </ul>
                 </div>
 

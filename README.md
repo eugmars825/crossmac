@@ -10,7 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://eugmars825.github.io/crossmac/"><strong>Live Website</strong></a> ·
+  <a href="https://crossmac.pages.dev/"><strong>Live Website</strong></a> ·
+  <a href="https://crossmac.pages.dev/#overview"><strong>Demo Reel</strong></a> ·
   <a href="https://github.com/eugmars825/crossmac/releases/tag/v1.2.2"><strong>Download v1.2.2</strong></a> ·
   <a href="COMPATIBILITY.md"><strong>Tested Apps</strong></a> ·
   <a href="DESIGN.md"><strong>Design System</strong></a> ·
@@ -21,7 +22,8 @@
 
 <p align="center">
   <img src="docs/assets/social-preview.png" alt="CrossMac Windows 11 Sheer Glass banner showing Mode 1 Zero-VM native bottles, Mode 2 built-in macOS engine, Coherence windows, 1-drag file copy, and auto-updates" width="880"><br>
-  <em>Two modes in one Windows 11 Sheer Glass app: instant Zero-VM native bottles by default, plus an opt-in built-in macOS engine when a compiled binary needs it.</em>
+  <em>Two modes in one Windows 11 Sheer Glass app: instant Zero-VM native bottles by default, plus an opt-in built-in macOS engine when a compiled binary needs it.</em><br>
+  <sub>Watch the 15s 16:9 showcase reel on the <a href="https://crossmac.pages.dev/#overview">live website</a> or open <a href="docs/assets/crossmac-demo-16x9.mp4">crossmac-demo-16x9.mp4</a>.</sub>
 </p>
 
 ## Two Modes at a Glance
