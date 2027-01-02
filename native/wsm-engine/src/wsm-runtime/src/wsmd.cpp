@@ -9,6 +9,7 @@
 #include "wsm/compositor.hpp"
 #include "wsm/services.hpp"
 #include "wsm/app_registry.hpp"
+#include "wsm/app_removal.hpp"
 #include "wsm/guest_bridge.hpp"
 #include "wsm/shell_integration.hpp"
 #include "wsm/protocol.hpp"
@@ -965,6 +966,7 @@ int main() {
     // Mac app windows on the Windows desktop (window list over SSH, pixels and input over QMP).
     wsm::runtime::WindowStreamer streamer(compositor, wsm_root);
     std::mutex apps_mu;  // the registry is shared by HTTP requests and the installer thread
+    std::mutex pending_remove_mu;  // guards pending-remove-apps.txt and hidden-apps.txt
     wsm::runtime::AppInstaller installer(wsm_root, runtime, streamer, apps, apps_mu);
     wsm::runtime::Updater updater(wsm_root);
     // Settings > macOS 27 > Build: hours of work inside macOS with restarts in between; nothing
@@ -1311,11 +1313,29 @@ int main() {
     // took off the library (hidden-apps.txt) stay off.
     std::thread([&] {
         const std::string hidden_file = wsm_root + "\\runtime\\config\\hidden-apps.txt";
+        const std::string pending_remove_file = wsm_root + "\\runtime\\config\\pending-remove-apps.txt";
         for (;;) {
             Sleep(20000);
             if (!streamer.watching() || streamer.setup_active() || installer.busy() ||
                 !std::filesystem::exists(wsm_root + "\\runtime\\config\\runtime-ready.json"))
                 continue;
+            {
+                std::vector<wsm::runtime::PendingGuestRemoval> queued;
+                {
+                    std::lock_guard<std::mutex> lk(pending_remove_mu);
+                    queued = wsm::runtime::load_pending_guest_removals(pending_remove_file);
+                }
+                for (const auto& item : queued) {
+                    if (!wsm::runtime::is_removable_guest_bundle(item.id, item.bundle_path)) continue;
+                    if (streamer.quick(wsm::runtime::build_guest_remove_command(item.bundle_path), nullptr, 30000, false) == 0) {
+                        std::lock_guard<std::mutex> lk(pending_remove_mu);
+                        wsm::runtime::clear_pending_guest_removal(pending_remove_file, item.id, item.bundle_path);
+                        wsm::runtime::remove_hidden_app_id(hidden_file, item.id);
+                        wsm::core::log_event(wsm_root, wsm::core::LogLevel::Info, "apps",
+                                             "removed queued app from macOS: " + item.bundle_path);
+                    }
+                }
+            }
             {
                 bool checking;
                 { std::lock_guard<std::mutex> l(macos27_job().m); checking = macos27_job().busy; }
@@ -1333,6 +1353,7 @@ int main() {
                 continue;
             std::set<std::string> hidden;
             {
+                std::lock_guard<std::mutex> lk(pending_remove_mu);
                 std::ifstream in(hidden_file);
                 for (std::string l; std::getline(in, l);) if (!l.empty()) hidden.insert(l);
             }
@@ -1347,6 +1368,7 @@ int main() {
                 }
                 for (auto& h : hidden) if (h.rfind("com.apple.", 0) == 0 || present.count(h)) keep.insert(h);
                 if (keep.size() != hidden.size()) {
+                    std::lock_guard<std::mutex> lk(pending_remove_mu);
                     std::ofstream o(hidden_file, std::ios::trunc);
                     for (auto& h : keep) o << h << "\n";
                     hidden.swap(keep);
@@ -1558,7 +1580,7 @@ int main() {
         if (auto q = path.find('?'); q != std::string::npos) { query = path.substr(q + 1); path = path.substr(0, q); }
 
         std::string resp;
-        std::lock_guard<std::mutex> lock(api_mutex);
+        std::unique_lock<std::mutex> lock(api_mutex);
 
         if (!request_allowed(req)) {
             resp = http_response(403, "Forbidden", "{\"ok\":false,\"error\":\"forbidden\"}");
@@ -1744,7 +1766,8 @@ int main() {
               << ",\"engine_version\":\"" << json_escape_str(CROSSMAC_ENGINE_VERSION) << "\""
               << ",\"pid\":" << GetCurrentProcessId()
               << ",\"exe_path\":\"" << json_escape_str(current_exe_utf8()) << "\""
-              << ",\"features\":[\"open-file\",\"clipboard-files\",\"finder-drop-copy\",\"desktop-drop-copy\",\"daemon-shutdown\",\"window-activate\"]}";
+              << ",\"wsm_root\":\"" << json_escape_str(wsm_root) << "\""
+              << ",\"features\":[\"open-file\",\"clipboard-files\",\"finder-drop-copy\",\"desktop-drop-copy\",\"daemon-shutdown\",\"window-activate\",\"app-remove-sync\"]}";
             resp = http_response(200, "OK", h.str());
         } else if (method == "POST" && path == "/api/daemon/shutdown") {
             if (provisioner.busy()) {
@@ -2396,29 +2419,67 @@ int main() {
                 resp = http_response(200, "OK", "{\"ok\":true,\"reason\":\"" + json_escape_str(reason) + "\",\"message\":\"" + json_escape_str(msg) + "\"}");
             }
         } else if (method == "POST" && path == "/api/apps/remove") {
-            std::string app_id = extract_http_body(req);
+            const std::string body = extract_http_body(req);
+            const size_t nl = body.find('\n');
+            std::string app_id = wsm::runtime::detail::trim_copy(nl == std::string::npos ? body : body.substr(0, nl));
+            std::string fallback_bundle_path = nl == std::string::npos ? "" : wsm::runtime::detail::trim_copy(body.substr(nl + 1));
+            if (auto nl2 = fallback_bundle_path.find('\n'); nl2 != std::string::npos) {
+                fallback_bundle_path = wsm::runtime::detail::trim_copy(fallback_bundle_path.substr(0, nl2));
+            }
+            const std::string hidden_file = wsm_root + "\\runtime\\config\\hidden-apps.txt";
+            const std::string pending_remove_file = wsm_root + "\\runtime\\config\\pending-remove-apps.txt";
+
             wsm::runtime::AppBundleInfo gone;
-            if (apps.find(app_id, gone)) {
+            const bool found = !app_id.empty() && apps.find(app_id, gone);
+            std::string bundle_path = found && !gone.bundle_path.empty() ? gone.bundle_path : fallback_bundle_path;
+            if (found) {
                 wsm::runtime::remove_app_shortcuts(gone.name, gone.id);
-                // Remove the app from the runtime too (only bundles WSM installed in /Applications).
-                // Apps that ship with macOS (Safari, …) are only taken off the library.
-                if (gone.id.rfind("com.apple.", 0) != 0 &&
-                    gone.bundle_path.rfind("/Applications/", 0) == 0 && gone.bundle_path.find("..") == std::string::npos &&
-                    gone.bundle_path.size() > 18 && gone.bundle_path.find('\'') == std::string::npos) {
-                    std::string b = gone.bundle_path;
-                    std::thread([&streamer, b] {
-                        streamer.quick("pkill -f '" + b + "/Contents/MacOS/'; sudo rm -rf '" + b + "'", nullptr, 60000);
-                    }).detach();
-                }
                 std::error_code rec;
                 std::filesystem::remove(wsm_root + "\\runtime\\apps\\icons\\" + gone.id + ".ico", rec);
                 std::filesystem::remove(wsm_root + "\\runtime\\apps\\icons\\" + gone.id + ".png", rec);
             }
-            bool removed = apps.remove_app(app_id);
-            // Taken off on purpose: the app sync mustn't bring it back (Apple's apps stay in macOS;
-            // others until their removal there has finished).
-            if (removed) std::ofstream(wsm_root + "\\runtime\\config\\hidden-apps.txt", std::ios::app) << app_id << "\n";
-            resp = http_response(200, "OK", std::string("{\"ok\":") + (removed ? "true" : "false") + "}");
+            const bool removed_from_registry = !app_id.empty() && apps.remove_app(app_id);
+            const bool is_system_app = wsm::runtime::is_apple_system_bundle_id(app_id);
+            const bool can_remove_guest = wsm::runtime::is_removable_guest_bundle(app_id, bundle_path);
+            if (removed_from_registry || can_remove_guest) {
+                std::lock_guard<std::mutex> lk(pending_remove_mu);
+                wsm::runtime::add_hidden_app_id(hidden_file, app_id);
+            }
+            // Release locks before running SSH commands so /api/health and /api/apps stay responsive.
+            apps_lock.unlock();
+            lock.unlock();
+
+            bool guest_removed = false;
+            bool pending_guest_removal = false;
+            if (can_remove_guest) {
+                const bool vm_live = (runtime.status().state == wsm::runtime::RtState::Running) && streamer.watching();
+                if (vm_live) {
+                    const int rc = streamer.quick(wsm::runtime::build_guest_remove_command(bundle_path), nullptr, 30000, true);
+                    if (rc == 0) {
+                        guest_removed = true;
+                        std::lock_guard<std::mutex> lk(pending_remove_mu);
+                        wsm::runtime::clear_pending_guest_removal(pending_remove_file, app_id, bundle_path);
+                        wsm::runtime::remove_hidden_app_id(hidden_file, app_id);
+                        wsm::core::log_event(wsm_root, wsm::core::LogLevel::Info, "apps",
+                                             "removed app from macOS: " + bundle_path);
+                    }
+                }
+                if (!guest_removed) {
+                    std::lock_guard<std::mutex> lk(pending_remove_mu);
+                    pending_guest_removal = wsm::runtime::queue_pending_guest_removal(pending_remove_file, app_id, bundle_path);
+                    wsm::core::log_event(wsm_root, wsm::core::LogLevel::Info, "apps",
+                                         "queued app removal for next macOS boot: " + bundle_path);
+                }
+            }
+            const bool ok = removed_from_registry || guest_removed || pending_guest_removal;
+            std::ostringstream rm_json;
+            rm_json << "{\"ok\":" << (ok ? "true" : "false")
+                    << ",\"removedFromRegistry\":" << (removed_from_registry ? "true" : "false")
+                    << ",\"guestRemoved\":" << (guest_removed ? "true" : "false")
+                    << ",\"pendingGuestRemoval\":" << (pending_guest_removal ? "true" : "false")
+                    << ",\"isSystemApp\":" << (is_system_app ? "true" : "false")
+                    << ",\"bundlePath\":\"" << json_escape_str(bundle_path) << "\"}";
+            resp = http_response(200, "OK", rm_json.str());
         } else if (method == "POST" && path == "/api/apps/install") {
             std::string file = extract_http_body(req);
             uint64_t job = installer.start(file, true);

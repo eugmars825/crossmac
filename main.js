@@ -452,7 +452,7 @@ ipcMain.handle("launch-bottle", async (_event, bottleId) => {
   );
 });
 
-ipcMain.handle("uninstall-bottle", (_event, bottleId) => {
+ipcMain.handle("uninstall-bottle", async (_event, bottleId) => {
   return bottles.uninstallBottle(String(bottleId));
 });
 

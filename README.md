@@ -12,13 +12,13 @@
 <p align="center">
   <a href="https://crossmac.pages.dev/"><strong>Live Website</strong></a> ·
   <a href="https://crossmac.pages.dev/#overview"><strong>Demo Reel</strong></a> ·
-  <a href="https://github.com/eugmars825/crossmac/releases/tag/v1.2.2"><strong>Download v1.2.2</strong></a> ·
+  <a href="https://github.com/eugmars825/crossmac/releases/tag/v1.2.3"><strong>Download v1.2.3</strong></a> ·
   <a href="COMPATIBILITY.md"><strong>Tested Apps</strong></a> ·
   <a href="DESIGN.md"><strong>Design System</strong></a> ·
   <a href="SECURITY.md"><strong>Security &amp; Verify</strong></a>
 </p>
 
-> **Latest Release:** `v1.2.2` · Windows 10/11 x64 · MIT + Apache-2.0 Engine · CI Verified on `windows-2022`
+> **Latest Release:** `v1.2.3` · Windows 10/11 x64 · MIT + Apache-2.0 Engine · CI Verified on `windows-2022`
 
 <p align="center">
   <img src="docs/assets/social-preview.png" alt="CrossMac Windows 11 Sheer Glass banner showing Mode 1 Zero-VM native bottles, Mode 2 built-in macOS engine, Coherence windows, 1-drag file copy, and auto-updates" width="880"><br>
@@ -129,7 +129,8 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
 
 | Version | Status | Date | Highlights |
 | :--- | :--- | :--- | :--- |
-| **[v1.2.2](https://github.com/eugmars825/crossmac/releases/tag/v1.2.2)** | Latest | 2026-12-31 | One-drag Finder and Mac Desktop copy, bidirectional `Ctrl+C`/`Ctrl+V` file copy-paste, engine auto-upgrade with 1-click **Restart Engine Now**, `MacOS VM` admin password (`wsm`) Show/Copy/Change and Tray copy, Settings **CrossMac updates** scanner with SHA-256 verified 1-click install, Inspector `Done / Open` footer, foreground window pop-out, and Coherence `layer=101` Finder fix |
+| **[v1.2.3](https://github.com/eugmars825/crossmac/releases/tag/v1.2.3)** | Latest | 2027-01-02 | Single-bottle removal uninstalls the Mac app from `MacOS VM` (live when running, queued for next boot when stopped; built-in Apple apps protected), automatic `%LOCALAPPDATA%\CrossMac\macos-runtime` root resolution and wrong-root daemon auto-recovery, and revised `v1.3.0`/`v1.4.0`/`v1.5.0` roadmap |
+| **[v1.2.2](https://github.com/eugmars825/crossmac/releases/tag/v1.2.2)** | Prior | 2026-12-31 | One-drag Finder and Mac Desktop copy, bidirectional `Ctrl+C`/`Ctrl+V` file copy-paste, engine auto-upgrade with 1-click **Restart Engine Now**, `MacOS VM` admin password (`wsm`) Show/Copy/Change and Tray copy, Settings **CrossMac updates** scanner with SHA-256 verified 1-click install, Inspector `Done / Open` footer, foreground window pop-out, and Coherence `layer=101` Finder fix |
 | **[v1.2.0](https://github.com/eugmars825/crossmac/releases/tag/v1.2.0)** | Prior | 2026-12-30 | Sidebar `macOS VM` tab (Coherence vs. Mac Desktop, Pause 0% CPU, Guide, Keyboard Shortcuts), Windows System Tray menu with optional Keep in Tray on Close, `~/Windows` drive sharing with Open `~/Windows` in Finder and drag-and-drop onto Mode 2 Bottle cards / shared drop box, UI Scale / Compact Disk / Auto-Start, and C++ path/UTF-8 hardening |
 | **[v1.1.4](https://github.com/eugmars825/crossmac/releases/tag/v1.1.4)** | Archive | 2026-12-27 | Bundled MSVC-compiled Apache-2.0 engine, 1-click fresh setup, live macOS app sync & auto-reinstall, `EPERM` update fallback |
 | **[v1.1.3](https://github.com/eugmars825/crossmac/releases/tag/v1.1.3)** | Archive | 2026-12-27 | Junction-safe updates, `vms.toml` auto-reconciliation, daemon-first `.dmg` install, cancellable Inspector |
@@ -140,19 +141,20 @@ See **[COMPATIBILITY.md](COMPATIBILITY.md)** for full details or **[Submit a Tes
 
 ## Roadmap
 
-- **`v1.3.0` (Planned)**: Opt-in iPhone and iPad Developer Simulator tab inside Mode 2 macOS (`xcrun simctl` and built-in `wsm-sim-tune.sh` tuning).
-- **`v1.4.0` (Planned)**: Opt-in Android `.apk` Bottles reusing CrossMac's Bottles grid, WHPX/Vulkan setup, and rootless app windows.
+- **`v1.3.0` (Planned)**: Opt-in **iPhone, iPad, and watchOS** Developer Simulator tab inside Mode 2 macOS (`xcrun simctl` for iOS, iPadOS, and paired Apple Watch simulators, plus built-in `wsm-sim-tune.sh` tuning).
+- **`v1.4.0` (Planned)**: Opt-in **Windows 10 / 11 Sandbox VM** (bring your own Windows 10 or 11 `.iso`, link it, and run; CrossMac never redistributes Windows ISOs) sharing the same feature set as `MacOS VM`: sidebar tab, Coherence/windowed mode, Pause (`0%` CPU), System Tray controls, 1-drag file copy, two-way `Ctrl+C`/`Ctrl+V` file and clipboard sharing, shared host drives, UI scale, and Compact Disk.
+- **`v1.5.0` (Planned)**: Opt-in **WSA / Android `.apk` Bottles** (Windows Subsystem for Android / Android runtime) reusing CrossMac's Bottles grid, WHPX/Vulkan setup, and the same `MacOS VM` controls: sidebar tab, rootless Coherence app windows, Pause (`0%` CPU), System Tray controls, 1-drag file copy, two-way file and clipboard sharing, and shared host folder.
 
 ## Install & Verify Checksums
 
-Download `v1.2.2` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.2.2)**:
-- `CrossMac-1.2.2-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` handler and in-place upgrades.
-- `CrossMac-1.2.2-win-x64-Portable.zip`: standalone portable build.
-- `SHA256SUMS-1.2.2.txt`: SHA-256 verification checksums.
+Download `v1.2.3` from **[GitHub Releases](https://github.com/eugmars825/crossmac/releases/tag/v1.2.3)**:
+- `CrossMac-1.2.3-win-x64-Setup.exe`: one-click per-user Windows installer with optional `.dmg` handler and in-place upgrades.
+- `CrossMac-1.2.3-win-x64-Portable.zip`: standalone portable build.
+- `SHA256SUMS-1.2.3.txt`: SHA-256 verification checksums.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.2-win-x64-Setup.exe
-Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.2-win-x64-Portable.zip
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.3-win-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\CrossMac-1.2.3-win-x64-Portable.zip
 ```
 
 See **[SECURITY.md](SECURITY.md)** for SmartScreen info and how to inspect or trigger reproducible Windows builds via **[CrossMac CI](.github/workflows/ci.yml)** and **[Build Windows Release](.github/workflows/release-build.yml)**.

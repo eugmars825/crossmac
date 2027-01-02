@@ -536,7 +536,7 @@ function setBottleMode(bottleId, mode) {
   return hydrateBottle(bottleDir);
 }
 
-function uninstallBottle(bottleId) {
+async function uninstallBottle(bottleId, options = {}) {
   const bottleDir = resolveBottleDir(bottleId);
   const manifestPath = path.join(bottleDir, "bottle.json");
   if (!fs.existsSync(manifestPath)) {
@@ -560,7 +560,82 @@ function uninstallBottle(bottleId) {
   winOs.removeShortcut(winOs.desktopShortcutPath(meta.name));
   winOs.removeShortcut(winOs.startMenuShortcutPath(meta.name));
 
-  return { ok: true, trashId, bottleId, name: meta.name, hadDesktop, hadStartMenu };
+  const bundleId = String(meta.bundleId || "").trim();
+  const guestBundlePath = String(meta.guestBundlePath || "").trim();
+  const isVmBottle =
+    meta.launchMode === "external-runner" ||
+    meta.preferredMode === "external" ||
+    meta.recipeId === "wsm-sync" ||
+    Boolean(meta.options?.wsmSynced) ||
+    Boolean(guestBundlePath);
+  const vmRemoval = {
+    attempted: false,
+    ok: true,
+    removedFromRegistry: false,
+    guestRemoved: false,
+    pendingGuestRemoval: false,
+    isSystemApp: bundleId.toLowerCase().startsWith("com.apple."),
+    bundlePath: guestBundlePath,
+    error: "",
+  };
+
+  if (options.removeFromVm !== false && bundleId) {
+    const daemonBaseUrl = options.daemonBaseUrl || wsmDaemon.DEFAULT_WSMD_BASE;
+    let shouldRemove = false;
+    let ensureRunning = false;
+    let wsmInfo = options.wsmInfo || null;
+
+    if (isVmBottle) {
+      if (!wsmInfo && !options.daemonBaseUrl) {
+        wsmInfo = optionalRunner.findOptionalWsm();
+      }
+      if (options.daemonBaseUrl || (wsmInfo && (wsmInfo.wsmPath || wsmInfo.provisioned))) {
+        shouldRemove = true;
+        ensureRunning = !options.daemonBaseUrl;
+      }
+    } else {
+      // Pure Mode 1 bottles never start wsmd.exe; only remove from VM if already running and registered.
+      const healthy = await wsmDaemon.isWsmdHealthy({ baseUrl: daemonBaseUrl, timeoutMs: 1200 }).catch(() => false);
+      if (healthy) {
+        try {
+          const listRes = await wsmDaemon.requestWsmd("GET", "/api/apps", null, {
+            baseUrl: daemonBaseUrl,
+            timeoutMs: 2500,
+          });
+          const apps = listRes.ok && listRes.data ? optionalRunner.parseWsmAppsOutput(JSON.stringify(listRes.data)) : [];
+          const match = apps.find((a) => String(a?.id || "").trim().toLowerCase() === bundleId.toLowerCase());
+          if (match) {
+            shouldRemove = true;
+            ensureRunning = false;
+          }
+        } catch { /* ignore read-only probe error for Mode 1 bottle */ }
+      }
+    }
+
+    if (shouldRemove) {
+      vmRemoval.attempted = true;
+      try {
+        const res = await wsmDaemon.removeAppViaWsmd(bundleId, {
+          baseUrl: daemonBaseUrl,
+          wsmInfo,
+          ensureRunning,
+          guestBundlePath,
+        });
+        vmRemoval.ok = Boolean(res.ok);
+        vmRemoval.removedFromRegistry = Boolean(res.removedFromRegistry);
+        vmRemoval.guestRemoved = Boolean(res.guestRemoved);
+        vmRemoval.pendingGuestRemoval = Boolean(res.pendingGuestRemoval);
+        vmRemoval.isSystemApp = Boolean(res.isSystemApp);
+        vmRemoval.bundlePath = String(res.bundlePath || guestBundlePath || "");
+        vmRemoval.error = String(res.error || "");
+      } catch (err) {
+        vmRemoval.ok = false;
+        vmRemoval.error = String(err?.message || err);
+      }
+    }
+  }
+
+  return { ok: true, trashId, bottleId, name: meta.name, hadDesktop, hadStartMenu, vmRemoval };
 }
 
 async function restoreBottle(trashId, restoreShortcuts = { desktop: true, startMenu: true }) {

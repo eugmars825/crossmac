@@ -12,6 +12,7 @@ const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "crossmac-v120-test-"));
 process.env.CROSSMAC_HOME = tmpHome;
 
 const appUpdater = require("../engine/app-updater");
+const paths = require("../engine/paths");
 const wsmDaemon = require("../engine/wsm-daemon");
 const wsmPassword = require("../engine/wsm-password");
 const trayMenu = require("../engine/tray-menu");
@@ -229,7 +230,7 @@ async function main() {
     });
 
     await test("v1.2.2 isEngineOutdated, getWsmDaemonSnapshot, shutdownWsmdDaemon, restartWsmdDaemon, checkAppViaWsmd quiet, tray & UI wiring", async () => {
-      assert.equal(wsmDaemon.EXPECTED_ENGINE_VERSION, "1.2.2");
+      assert.equal(wsmDaemon.EXPECTED_ENGINE_VERSION, "1.2.3");
       assert.deepEqual([...wsmDaemon.REQUIRED_ENGINE_FEATURES], [
         "open-file",
         "clipboard-files",
@@ -237,35 +238,51 @@ async function main() {
         "desktop-drop-copy",
         "daemon-shutdown",
         "window-activate",
+        "app-remove-sync",
       ]);
 
       const fullFeatures = [...wsmDaemon.REQUIRED_ENGINE_FEATURES];
       const expectedExe = path.resolve("C:\\CrossMac\\resources\\tools\\macos-engine\\wsmd.exe");
+      const expectedRoot = path.resolve("C:\\Users\\Test\\AppData\\Local\\CrossMac\\macos-runtime");
       assert.equal(wsmDaemon.isEngineOutdated(null), true);
       assert.equal(wsmDaemon.isEngineOutdated({ ok: true }), true);
       assert.equal(
-        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.2", features: fullFeatures.slice(0, -1) }),
+        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.3", features: fullFeatures.slice(0, -1) }),
         true
       );
       assert.equal(
-        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.2", features: fullFeatures.filter((f) => f !== "window-activate") }),
+        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.3", features: fullFeatures.filter((f) => f !== "window-activate") }),
         true
       );
       assert.equal(
-        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.1", features: fullFeatures }),
+        wsmDaemon.isEngineOutdated({ ok: true, engine_version: "1.2.2", features: fullFeatures }),
         true
       );
       assert.equal(
         wsmDaemon.isEngineOutdated(
-          { ok: true, engine_version: "1.2.2", features: fullFeatures, exe_path: "C:\\Old\\wsmd.exe" },
+          { ok: true, engine_version: "1.2.3", features: fullFeatures, exe_path: "C:\\Old\\wsmd.exe" },
           { expectedWsmdPath: expectedExe }
         ),
         true
       );
       assert.equal(
         wsmDaemon.isEngineOutdated(
-          { ok: true, engine_version: "1.2.2", features: fullFeatures, exe_path: expectedExe },
+          { ok: true, engine_version: "1.2.3", features: fullFeatures, exe_path: expectedExe },
           { expectedWsmdPath: expectedExe }
+        ),
+        false
+      );
+      assert.equal(
+        wsmDaemon.isEngineOutdated(
+          { ok: true, engine_version: "1.2.3", features: fullFeatures, wsm_root: "C:\\Users\\Test\\AppData\\Local\\WSM" },
+          { expectedWsmRoot: expectedRoot }
+        ),
+        true
+      );
+      assert.equal(
+        wsmDaemon.isEngineOutdated(
+          { ok: true, engine_version: "1.2.3", features: fullFeatures, wsm_root: expectedRoot },
+          { expectedWsmRoot: expectedRoot }
         ),
         false
       );
@@ -321,12 +338,12 @@ async function main() {
         assert.equal(outdatedSnap.serviceRunning, true);
         assert.equal(outdatedSnap.engineOutdated, true);
         assert.equal(outdatedSnap.engineVersion, "1.2.1");
-        assert.equal(outdatedSnap.expectedEngineVersion, "1.2.2");
+        assert.equal(outdatedSnap.expectedEngineVersion, "1.2.3");
 
-        healthPayload = { ok: true, engine_version: "1.2.2", features: fullFeatures };
+        healthPayload = { ok: true, engine_version: "1.2.3", features: fullFeatures };
         const freshSnap = await wsmDaemon.getWsmDaemonSnapshot({ baseUrl });
         assert.equal(freshSnap.engineOutdated, false);
-        assert.equal(freshSnap.engineVersion, "1.2.2");
+        assert.equal(freshSnap.engineVersion, "1.2.3");
 
         const chk = await wsmDaemon.checkAppViaWsmd("com.example.App", { baseUrl, quiet: true });
         assert.equal(chk.ok, true);
@@ -345,7 +362,7 @@ async function main() {
         assert.equal(downSnap.serviceRunning, false);
         assert.equal(downSnap.engineOutdated, false);
         assert.equal(downSnap.health, null);
-        assert.equal(downSnap.expectedEngineVersion, "1.2.2");
+        assert.equal(downSnap.expectedEngineVersion, "1.2.3");
       } finally {
         await closeServer(srv);
       }
@@ -1130,6 +1147,113 @@ async function main() {
       assert.ok(appSrc.includes("getAppUpdateState"), "Missing getAppUpdateState wiring in ui/app.js");
       assert.equal(mainSrc.includes("opts?.releaseInfo"), false, "main.js must not trust renderer-supplied opts?.releaseInfo");
       assert.equal(appSrc.includes("downloadAndInstallAppUpdate({ releaseInfo"), false, "ui/app.js must not pass untrusted releaseInfo");
+    });
+
+    await test("uninstallBottle removes Mode 2 apps from wsmd/guest, handles queued and system apps, and leaves pure Mode 1 bottles isolated", async () => {
+      const seen = [];
+      let registeredApps = [{ id: "com.eugmars825.camup", name: "CamUP", version: "0.4.0", bundlePath: "/Applications/CamUP.app" }];
+      let removeHandler = () => ({ ok: true, removedFromRegistry: true, guestRemoved: true, pendingGuestRemoval: false, isSystemApp: false });
+      const srv = http.createServer((req, res) => {
+        let body = "";
+        req.on("data", (c) => { body += c.toString("utf8"); });
+        req.on("end", () => {
+          seen.push({ method: req.method, url: req.url, body });
+          res.setHeader("Content-Type", "application/json");
+          if (req.url === "/api/health") {
+            res.end(JSON.stringify({ status: "ok", service: "wsmd" }));
+          } else if (req.url === "/api/apps") {
+            res.end(JSON.stringify(registeredApps));
+          } else if (req.url === "/api/apps/remove" && req.method === "POST") {
+            res.end(JSON.stringify(removeHandler(body)));
+          } else {
+            res.statusCode = 404;
+            res.end(JSON.stringify({ ok: false }));
+          }
+        });
+      });
+      await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+      const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+
+      const writeTestBottle = (id, meta) => {
+        const dir = path.join(paths.bottlesDir(), id);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, "bottle.json"), JSON.stringify(meta, null, 2) + "\n", "utf8");
+        return dir;
+      };
+
+      try {
+        // 1. Mode 2 bottle with running VM -> immediate guest removal.
+        seen.length = 0;
+        writeTestBottle("com.eugmars825.camup", {
+          id: "com.eugmars825.camup",
+          name: "CamUP",
+          bundleId: "com.eugmars825.camup",
+          launchMode: "external-runner",
+          preferredMode: "external",
+          supportsNative: false,
+          guestBundlePath: "/Applications/CamUP.app",
+        });
+        const r1 = await bottles.uninstallBottle("com.eugmars825.camup", { daemonBaseUrl: baseUrl });
+        assert.equal(r1.ok, true);
+        assert.equal(r1.vmRemoval.attempted, true);
+        assert.equal(r1.vmRemoval.ok, true);
+        assert.equal(r1.vmRemoval.guestRemoved, true);
+        assert.equal(r1.vmRemoval.pendingGuestRemoval, false);
+        const rm1 = seen.find((s) => s.url === "/api/apps/remove");
+        assert.ok(rm1, "Expected POST /api/apps/remove for Mode 2 bottle");
+        assert.equal(rm1.body, "com.eugmars825.camup\n/Applications/CamUP.app");
+
+        // 2. Mode 2 bottle with stopped VM -> queued removal on next boot.
+        seen.length = 0;
+        removeHandler = () => ({ ok: true, removedFromRegistry: true, guestRemoved: false, pendingGuestRemoval: true, isSystemApp: false });
+        writeTestBottle("app.vela.browser", {
+          id: "app.vela.browser",
+          name: "Vela Browser",
+          bundleId: "app.vela.browser",
+          launchMode: "external-runner",
+          preferredMode: "external",
+          supportsNative: false,
+          guestBundlePath: "/Applications/Vela Browser.app",
+        });
+        const r2 = await bottles.uninstallBottle("app.vela.browser", { daemonBaseUrl: baseUrl });
+        assert.equal(r2.vmRemoval.attempted, true);
+        assert.equal(r2.vmRemoval.guestRemoved, false);
+        assert.equal(r2.vmRemoval.pendingGuestRemoval, true);
+
+        // 3. Built-in Apple system app -> library-only removal flagged isSystemApp.
+        seen.length = 0;
+        removeHandler = () => ({ ok: true, removedFromRegistry: true, guestRemoved: false, pendingGuestRemoval: false, isSystemApp: true });
+        writeTestBottle("com.apple.Safari", {
+          id: "com.apple.Safari",
+          name: "Safari",
+          bundleId: "com.apple.Safari",
+          launchMode: "external-runner",
+          preferredMode: "external",
+          supportsNative: false,
+          guestBundlePath: "/Applications/Safari.app",
+        });
+        const r3 = await bottles.uninstallBottle("com.apple.Safari", { daemonBaseUrl: baseUrl });
+        assert.equal(r3.vmRemoval.attempted, true);
+        assert.equal(r3.vmRemoval.isSystemApp, true);
+        assert.equal(r3.vmRemoval.guestRemoved, false);
+
+        // 4. Pure Mode 1 native bottle not in /api/apps -> never calls POST /api/apps/remove.
+        seen.length = 0;
+        registeredApps = [];
+        writeTestBottle("com.example.nativeapp", {
+          id: "com.example.nativeapp",
+          name: "Native App",
+          bundleId: "com.example.nativeapp",
+          launchMode: "electron",
+          preferredMode: "native",
+          supportsNative: true,
+        });
+        const r4 = await bottles.uninstallBottle("com.example.nativeapp", { daemonBaseUrl: baseUrl });
+        assert.equal(r4.vmRemoval.attempted, false);
+        assert.equal(seen.some((s) => s.url === "/api/apps/remove"), false);
+      } finally {
+        await closeServer(srv);
+      }
     });
 
     console.log(`\nALL ${passed} TESTS PASSED`);

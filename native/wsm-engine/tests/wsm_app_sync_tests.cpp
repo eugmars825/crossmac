@@ -1,4 +1,6 @@
 #include "wsm/app_registry.hpp"
+#include "wsm/app_removal.hpp"
+#include "wsm/paths.hpp"
 #include "wsm/guest_app_path.hpp"
 #include "wsm/runtime_password.hpp"
 #include "wsm/setup_assistant.hpp"
@@ -779,6 +781,82 @@ int main() {
         CHECK(!passing.update(true, 310, size, limit));
         wsm::runtime::BackInRecovery writing;    // still installing
         for (int t = 0; t < 1200; t += 10) CHECK(!writing.update(true, t, size + t * 5000000ull, limit));
+    }
+    {
+        // CrossMac: single-bottle removal must validate guest /Applications bundles safely and
+        // persist queued removals/hidden IDs cleanly across VM restarts.
+        CHECK(wsm::runtime::is_apple_system_bundle_id("com.apple.Safari"));
+        CHECK(wsm::runtime::is_apple_system_bundle_id("COM.APPLE.Finder"));
+        CHECK(!wsm::runtime::is_apple_system_bundle_id("com.eugmars825.camup"));
+
+        CHECK(wsm::runtime::is_removable_guest_bundle("com.eugmars825.camup", "/Applications/CamUP.app"));
+        CHECK(wsm::runtime::is_removable_guest_bundle("com.example.tool", "/Applications/Vendor/Tool.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.apple.Safari", "/Applications/Safari.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.custom.safari", "/Applications/Safari.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.custom.app", "/System/Applications/App Store.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.custom.app", "/Applications/../etc/foo.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.custom.app", "/Applications/Bad'Quote.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.custom.app", "/Applications/Bad;cmd.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.custom.app", "/Applications/NotAnApp"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("com.custom.app", "/Applications/a/b/c.app"));
+        CHECK(!wsm::runtime::is_removable_guest_bundle("", "/Applications/CamUP.app"));
+
+        const std::string cmd = wsm::runtime::build_guest_remove_command("/Applications/CamUP.app");
+        CHECK(cmd.find("pkill -f '/Applications/CamUP.app/Contents/MacOS/'") != std::string::npos);
+        CHECK(cmd.find("sudo -n rm -rf '/Applications/CamUP.app'") != std::string::npos);
+        CHECK(cmd.find("[ ! -d '/Applications/CamUP.app' ]") != std::string::npos);
+
+        const fs::path rm_dir = fs::temp_directory_path() / L"wsm_app_removal_test";
+        std::error_code rm_ec;
+        fs::remove_all(rm_dir, rm_ec);
+        fs::create_directories(rm_dir, rm_ec);
+        const std::string pending_file = (rm_dir / "pending-remove-apps.txt").string();
+        const std::string hidden_file = (rm_dir / "hidden-apps.txt").string();
+
+        CHECK(!wsm::runtime::queue_pending_guest_removal(pending_file, "com.apple.Safari", "/Applications/Safari.app"));
+        CHECK(wsm::runtime::queue_pending_guest_removal(pending_file, "com.eugmars825.camup", "/Applications/CamUP.app"));
+        CHECK(wsm::runtime::queue_pending_guest_removal(pending_file, "com.eugmars825.camup", "/Applications/CamUP.app"));
+        CHECK(wsm::runtime::queue_pending_guest_removal(pending_file, "app.vela.browser", "/Applications/Vela Browser.app"));
+        auto queued = wsm::runtime::load_pending_guest_removals(pending_file);
+        CHECK(queued.size() == 2);
+        CHECK(queued[0].id == "com.eugmars825.camup");
+        CHECK(queued[0].bundle_path == "/Applications/CamUP.app");
+        CHECK(queued[1].id == "app.vela.browser");
+
+        CHECK(wsm::runtime::clear_pending_guest_removal(pending_file, "COM.EUGMARS825.CAMUP", ""));
+        queued = wsm::runtime::load_pending_guest_removals(pending_file);
+        CHECK(queued.size() == 1);
+        CHECK(wsm::runtime::clear_pending_guest_removal(pending_file, "", "/Applications/Vela Browser.app"));
+        CHECK(wsm::runtime::load_pending_guest_removals(pending_file).empty());
+        CHECK(!fs::exists(pending_file));
+
+        CHECK(wsm::runtime::add_hidden_app_id(hidden_file, "com.eugmars825.camup"));
+        CHECK(!wsm::runtime::add_hidden_app_id(hidden_file, "COM.EUGMARS825.CAMUP"));
+        CHECK(wsm::runtime::add_hidden_app_id(hidden_file, "app.vela.browser"));
+        CHECK(wsm::runtime::remove_hidden_app_id(hidden_file, "com.eugmars825.camup"));
+        CHECK(wsm::runtime::remove_hidden_app_id(hidden_file, "app.vela.browser"));
+        CHECK(!fs::exists(hidden_file));
+
+        fs::remove_all(rm_dir, rm_ec);
+    }
+    {
+        // CrossMac: standalone wsmd.exe without WSM_ROOT must resolve %LOCALAPPDATA%\CrossMac\macos-runtime.
+        const fs::path local_dir = fs::temp_directory_path() / L"wsm_crossmac_root_test";
+        std::error_code ec;
+        fs::remove_all(local_dir, ec);
+        fs::create_directories(local_dir, ec);
+        CHECK(wsm::core::resolve_crossmac_managed_root("").empty());
+        CHECK(wsm::core::resolve_crossmac_managed_root(local_dir.string()).empty());
+
+        const fs::path managed = local_dir / "CrossMac" / "macos-runtime";
+        fs::create_directories(managed / "runtime", ec);
+        CHECK(wsm::core::resolve_crossmac_managed_root(local_dir.string()) == managed.string());
+
+        fs::create_directories(managed / "runtime" / "config", ec);
+        { std::ofstream(managed / "runtime" / "config" / "runtime-ready.json") << "{}"; }
+        CHECK(wsm::core::resolve_crossmac_managed_root(local_dir.string()) == managed.string());
+
+        fs::remove_all(local_dir, ec);
     }
     std::cout << "App paths, registry and password transaction tests passed.\n";
     return 0;

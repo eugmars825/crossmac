@@ -1209,16 +1209,34 @@ async function removeBottleWithUndo(bottle) {
   try {
     const removed = await api.uninstallBottle(bottle.id);
     await refreshBottles({ silent: true });
-    toast(`Removed ${removed.name}`, {
-      undoFn: async () => {
-        await api.restoreBottle(removed.trashId, {
-          desktop: removed.hadDesktop,
-          startMenu: removed.hadStartMenu,
-        });
-        await refreshBottles({ silent: true });
-        toast(`Restored ${removed.name}`);
-      },
-    });
+    await refreshSystemApps().catch(() => null);
+    renderVmQuickApps();
+    const vr = removed.vmRemoval;
+    const undoFn = async () => {
+      await api.restoreBottle(removed.trashId, {
+        desktop: removed.hadDesktop,
+        startMenu: removed.hadStartMenu,
+      });
+      await refreshBottles({ silent: true });
+      await refreshSystemApps().catch(() => null);
+      renderVmQuickApps();
+      toast(`Restored ${removed.name}`);
+    };
+    if (vr?.attempted) {
+      if (!vr.ok) {
+        toast(`Removed ${removed.name} bottle, but could not remove it from MacOS VM: ${vr.error || "engine unavailable"}`, { isError: true });
+      } else if (vr.isSystemApp) {
+        toast(`Removed ${removed.name} bottle (built-in macOS app stays available in MacOS VM)`, { undoFn });
+      } else if (vr.guestRemoved) {
+        toast(`Removed ${removed.name} from Bottles and MacOS VM`);
+      } else if (vr.pendingGuestRemoval) {
+        toast(`Removed ${removed.name} (will uninstall from MacOS VM next time it starts)`);
+      } else {
+        toast(`Removed ${removed.name}`);
+      }
+    } else {
+      toast(`Removed ${removed.name}`, { undoFn });
+    }
   } catch (err) {
     toast(cleanErr(err), { isError: true });
   }

@@ -18,6 +18,7 @@ const trashDir = () => path.join(getHome(), ".trash");
 const runtimesDir = () => path.join(getHome(), "runtimes");
 const cacheDir = () => path.join(getHome(), "cache");
 const configPath = () => path.join(getHome(), "settings.json");
+const macOsRuntimeDir = () => path.join(getHome(), "macos-runtime");
 
 function find7z() {
   const candidates = [];
@@ -135,6 +136,7 @@ module.exports = {
   runtimesDir,
   cacheDir,
   configPath,
+  macOsRuntimeDir,
   find7z,
   findBundledMacOsEngineDir,
   findBundledMacOsEngineBin,

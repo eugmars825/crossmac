@@ -21,6 +21,7 @@ const REQUIRED_ENGINE_FEATURES = Object.freeze([
   "desktop-drop-copy",
   "daemon-shutdown",
   "window-activate",
+  "app-remove-sync",
 ]);
 
 function readExpectedEngineVersion() {
@@ -147,7 +148,21 @@ async function getHealthInfo({ baseUrl = DEFAULT_WSMD_BASE } = {}) {
   }
 }
 
-function isEngineOutdated(healthData, { expectedVersion = EXPECTED_ENGINE_VERSION, expectedWsmdPath = null } = {}) {
+function resolveExpectedWsmRoot(wsmInfo) {
+  const fromInfo = typeof wsmInfo?.wsmRoot === "string" ? wsmInfo.wsmRoot.trim() : "";
+  if (fromInfo) return fromInfo;
+  try {
+    const managed = paths.macOsRuntimeDir();
+    if (managed && fs.existsSync(managed)) return managed;
+  } catch { /* ignore fs errors */ }
+  return "";
+}
+
+function isEngineOutdated(healthData, {
+  expectedVersion = EXPECTED_ENGINE_VERSION,
+  expectedWsmdPath = null,
+  expectedWsmRoot = null,
+} = {}) {
   if (!healthData || typeof healthData !== "object") return true;
   if (!Array.isArray(healthData.features)) return true;
   const featureSet = new Set(healthData.features.map((f) => String(f || "").trim()));
@@ -162,6 +177,12 @@ function isEngineOutdated(healthData, { expectedVersion = EXPECTED_ENGINE_VERSIO
   if (expectedWsmdPath) {
     const exePath = typeof healthData.exe_path === "string" ? healthData.exe_path.trim() : "";
     if (exePath && path.resolve(exePath).toLowerCase() !== path.resolve(expectedWsmdPath).toLowerCase()) {
+      return true;
+    }
+  }
+  if (expectedWsmRoot) {
+    const gotRoot = typeof healthData.wsm_root === "string" ? healthData.wsm_root.trim() : "";
+    if (gotRoot && path.resolve(gotRoot).toLowerCase() !== path.resolve(expectedWsmRoot).toLowerCase()) {
       return true;
     }
   }
@@ -246,10 +267,11 @@ async function ensureWsmdRunning(wsmInfo, {
   autoUpgradeIfStopped = true,
 } = {}) {
   const health = await getHealthInfo({ baseUrl });
+  const expectedWsmRoot = baseUrl === DEFAULT_WSMD_BASE ? resolveExpectedWsmRoot(wsmInfo) : "";
   if (health.ok) {
     if (autoUpgradeIfStopped && baseUrl === DEFAULT_WSMD_BASE && !paths.isIsolatedTestMode()) {
       const expectedWsmdPath = findWsmdExecutable(wsmInfo);
-      if (expectedWsmdPath && isEngineOutdated(health.data, { expectedWsmdPath })) {
+      if (expectedWsmdPath && isEngineOutdated(health.data, { expectedWsmdPath, expectedWsmRoot })) {
         const [vmRes, setupRes] = await Promise.allSettled([
           requestWsmd("GET", "/api/vm/status", null, { baseUrl, timeoutMs: 2000 }),
           requestWsmd("GET", "/api/setup/progress", null, { baseUrl, timeoutMs: 2000 }),
@@ -266,7 +288,13 @@ async function ensureWsmdRunning(wsmInfo, {
           const isProvisioning = Boolean(
             setupState && setupState !== "idle" && setupState !== "ready" && setupState !== "failed"
           );
-          const isVmStopped = vmState === "stopped" || ((vmState === "idle" || vmState === "") && vmPid === 0);
+          const isVmStopped = vmPid === 0 && (
+            vmState === "stopped" ||
+            vmState === "off" ||
+            vmState === "not_installed" ||
+            vmState === "idle" ||
+            vmState === ""
+          );
           if (isVmStopped && !isProvisioning) {
             const shut = await shutdownWsmdDaemon({ baseUrl, wsmInfo, stopVmFirst: false });
             if (!shut.stopped) return true;
@@ -295,7 +323,7 @@ async function ensureWsmdRunning(wsmInfo, {
     detached: true,
     stdio: "ignore",
     windowsHide: true,
-    env: wsmInfo?.wsmRoot ? { ...process.env, WSM_ROOT: wsmInfo.wsmRoot } : process.env,
+    env: expectedWsmRoot ? { ...process.env, WSM_ROOT: expectedWsmRoot } : process.env,
   });
   proc.on("error", () => {});
   proc.unref();
@@ -348,13 +376,14 @@ async function restartWsmdDaemon(wsmInfo, {
 
   const health = await getHealthInfo({ baseUrl });
   const expectedWsmdPath = baseUrl === DEFAULT_WSMD_BASE ? findWsmdExecutable(wsmInfo) : null;
+  const expectedWsmRoot = baseUrl === DEFAULT_WSMD_BASE ? resolveExpectedWsmRoot(wsmInfo) : "";
   return {
     ok: true,
     restarted: true,
     health: health.data || null,
     engineVersion: String(health.data?.engine_version || ""),
     expectedEngineVersion: EXPECTED_ENGINE_VERSION,
-    engineOutdated: isEngineOutdated(health.data, { expectedWsmdPath }),
+    engineOutdated: isEngineOutdated(health.data, { expectedWsmdPath, expectedWsmRoot }),
   };
 }
 
@@ -383,7 +412,8 @@ async function getWsmDaemonSnapshot({ baseUrl = DEFAULT_WSMD_BASE, wsmInfo = nul
   }
 
   const expectedWsmdPath = baseUrl === DEFAULT_WSMD_BASE ? findWsmdExecutable(wsmInfo) : null;
-  const engineOutdated = isEngineOutdated(health.data, { expectedWsmdPath });
+  const expectedWsmRoot = baseUrl === DEFAULT_WSMD_BASE ? resolveExpectedWsmRoot(wsmInfo) : "";
+  const engineOutdated = isEngineOutdated(health.data, { expectedWsmdPath, expectedWsmRoot });
 
   const [
     vmRes,
@@ -885,12 +915,33 @@ async function checkAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE, quiet = 
   };
 }
 
-async function removeAppViaWsmd(bundleId, { baseUrl = DEFAULT_WSMD_BASE } = {}) {
+async function removeAppViaWsmd(
+  bundleId,
+  {
+    baseUrl = DEFAULT_WSMD_BASE,
+    wsmInfo = null,
+    ensureRunning = false,
+    guestBundlePath = "",
+  } = {}
+) {
   const id = String(bundleId || "").trim();
   if (!id) throw new Error("Bundle ID is required to remove a macOS app.");
-  const res = await requestWsmd("POST", "/api/apps/remove", id, { baseUrl, timeoutMs: 10000 });
+  if (ensureRunning && baseUrl === DEFAULT_WSMD_BASE) {
+    await ensureWsmdRunning(wsmInfo, { baseUrl });
+  }
+  const cleanPath = String(guestBundlePath || "").trim();
+  const body = cleanPath ? `${id}\n${cleanPath}` : id;
+  const res = await requestWsmd("POST", "/api/apps/remove", body, { baseUrl, timeoutMs: 35000 });
+  const data = res.data || {};
   return {
-    ok: Boolean(res.ok && res.data?.ok !== false),
+    ok: Boolean(res.ok && data.ok !== false),
+    removedFromRegistry: Boolean(data.removedFromRegistry),
+    guestRemoved: Boolean(data.guestRemoved),
+    pendingGuestRemoval: Boolean(data.pendingGuestRemoval),
+    isSystemApp: Boolean(data.isSystemApp || id.toLowerCase().startsWith("com.apple.")),
+    bundlePath: String(data.bundlePath || cleanPath || ""),
+    statusCode: res.statusCode,
+    error: res.ok ? "" : sanitizeRuntimeText(data.error || `HTTP ${res.statusCode}`),
   };
 }
 

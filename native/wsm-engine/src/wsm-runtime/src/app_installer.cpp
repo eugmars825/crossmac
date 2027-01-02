@@ -1,4 +1,5 @@
 #include "wsm/app_installer.hpp"
+#include "wsm/app_removal.hpp"
 #include "wsm/guest_app_path.hpp"
 #include "wsm/shell_integration.hpp"
 
@@ -354,6 +355,8 @@ void AppInstaller::run(uint64_t, std::string path, bool open_after, bool builtin
             registry_.upsert(info);
             registry_.save();
         }
+        clear_pending_guest_removal(root_ + "\\runtime\\config\\pending-remove-apps.txt", a.id, a.app);
+        remove_hidden_app_id(root_ + "\\runtime\\config\\hidden-apps.txt", a.id);
         std::string lnk;
         create_app_start_menu_shortcut(a.name, a.id, fs::exists(ico, ec) ? ico : std::string(), lnk);
         ids.push_back(a.id);

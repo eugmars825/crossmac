@@ -7,12 +7,26 @@
 
 namespace wsm::core {
 
+inline std::string resolve_crossmac_managed_root(const std::string& local_app_dir) {
+    namespace fs = std::filesystem;
+    if (local_app_dir.empty()) return "";
+    const fs::path candidate = fs::path(local_app_dir) / "CrossMac" / "macos-runtime";
+    std::error_code ec;
+    if (fs::exists(candidate / "runtime" / "config" / "runtime-ready.json", ec) ||
+        fs::exists(candidate / "runtime" / "reims-ctl" / "vms" / "wsm-default" / "vm.toml", ec) ||
+        fs::is_directory(candidate / "runtime", ec)) {
+        return candidate.string();
+    }
+    return "";
+}
+
 // Portable, machine-agnostic WSM path resolver.
 // Priority:
 //   1. %WSM_ROOT% environment variable (if set)
 //   2. %LOCALAPPDATA%\WSM\root.txt (user-selected storage folder in WSM Manager)
 //   3. Directory containing the executable if it contains a `runtime` or `ui` sibling
-//   4. %LOCALAPPDATA%\WSM (universal default on any Windows 10/11 PC)
+//   4. %LOCALAPPDATA%\CrossMac\macos-runtime (when managed by CrossMac)
+//   5. %LOCALAPPDATA%\WSM (universal default on any Windows 10/11 PC)
 inline std::string resolve_wsm_root() {
     namespace fs = std::filesystem;
 
@@ -50,7 +64,13 @@ inline std::string resolve_wsm_root() {
         }
     }
 
-    // 4. Universal fallback: %LOCALAPPDATA%\WSM
+    // 4. CrossMac-managed runtime (%LOCALAPPDATA%\CrossMac\macos-runtime)
+    if (local_app[0] != '\0') {
+        const std::string managed = resolve_crossmac_managed_root(local_app);
+        if (!managed.empty()) return managed;
+    }
+
+    // 5. Universal fallback: %LOCALAPPDATA%\WSM
     if (local_app[0] != '\0') {
         return (fs::path(local_app) / "WSM").string();
     }
